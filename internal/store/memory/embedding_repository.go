@@ -165,3 +165,35 @@ func (r EmbeddingRepository) ListAll(_ context.Context) ([]domain.EmbeddingRecor
 	})
 	return out, nil
 }
+
+var _ ports.EmbeddingLookup = EmbeddingRepository{}
+
+// ListByEntityIDs returns the stored vectors of the given entities only,
+// ordered by creation time. Ids without a stored vector are absent.
+func (r EmbeddingRepository) ListByEntityIDs(_ context.Context, entityType string, entityIDs []string) ([]domain.EmbeddingRecord, error) {
+	r.state.mu.RLock()
+	defer r.state.mu.RUnlock()
+	out := make([]domain.EmbeddingRecord, 0, len(entityIDs))
+	seen := make(map[string]struct{}, len(entityIDs))
+	for _, id := range entityIDs {
+		if _, dup := seen[id]; dup {
+			continue
+		}
+		seen[id] = struct{}{}
+		v, ok := r.state.embeddings[embeddingKey{EntityID: id, EntityType: entityType}]
+		if !ok {
+			continue
+		}
+		out = append(out, domain.EmbeddingRecord{
+			EntityID:   v.EntityID,
+			EntityType: v.EntityType,
+			Vector:     copyFloat32Slice(v.Vector),
+			Model:      v.Model,
+			Dimensions: v.Dimensions,
+			CreatedAt:  v.CreatedAt,
+			CreatedBy:  v.CreatedBy,
+		})
+	}
+	sort.SliceStable(out, func(i, j int) bool { return out[i].CreatedAt.Before(out[j].CreatedAt) })
+	return out, nil
+}

@@ -23,7 +23,11 @@ import (
 //
 // candidateClaimIDs acts as a hard allowlist when non-nil; an empty
 // (but non-nil) map matches nothing, by design (a tenant scoped to
-// zero claims must not see a corpus-wide dump).
+// zero claims must not see a corpus-wide dump). A non-nil allowlist is
+// read through the primary key (ListByEntityIDs), so scoring a few
+// hundred candidates no longer reads every claim vector in the brain
+// (#584). Both paths visit rows in the same order, so the stable sort
+// ranks ties identically.
 func (r EmbeddingRepository) SearchClaimsByVector(
 	ctx context.Context,
 	queryVector []float32,
@@ -38,17 +42,24 @@ func (r EmbeddingRepository) SearchClaimsByVector(
 	if candidateClaimIDs != nil && len(candidateClaimIDs) == 0 {
 		return nil, nil
 	}
-	rows, err := r.q.ListEmbeddingsByEntityType(ctx, "claim")
+	var (
+		rows []sqlcgen.Embedding
+		err  error
+	)
+	if candidateClaimIDs != nil {
+		ids := make([]string, 0, len(candidateClaimIDs))
+		for id := range candidateClaimIDs {
+			ids = append(ids, id)
+		}
+		rows, err = r.rawByEntityIDs(ctx, "claim", ids)
+	} else {
+		rows, err = r.q.ListEmbeddingsByEntityType(ctx, "claim")
+	}
 	if err != nil {
 		return nil, fmt.Errorf("list claim embeddings: %w", err)
 	}
 	hits := make([]ports.ClaimSimilarityHit, 0, len(rows))
 	for _, row := range rows {
-		if candidateClaimIDs != nil {
-			if _, ok := candidateClaimIDs[row.EntityID]; !ok {
-				continue
-			}
-		}
 		// Confine to the query embedder's model space (empty = no filter).
 		if model != "" && row.Model != model {
 			continue

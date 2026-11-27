@@ -8,6 +8,21 @@ notable changes.
 
 ## [Unreleased]
 
+### Fixed
+
+- **Each recall read every stored vector, so its cost grew with the brain (#584).** On SQLite
+  one recall read all episode vectors and read all belief vectors twice: once for the
+  corpus-wide top 50, and once more for the candidate re-rank, which loaded the whole table
+  and filtered IDs in Go. That came to about 650 MB per recall on a 156k-vector brain.
+  Vectors are now read by ID through the primary key (`ports.EmbeddingLookup`, implemented
+  on every backend), and the candidate allowlist is pushed into SQL. A recall runs the
+  corpus-wide belief search once and shares the result. Above 2,000 episodes, episode
+  similarity is scored over the best 200 keyword matches plus the source episodes of the
+  nearest beliefs, instead of over every episode; at or below 2,000 it stays exact.
+  Measured on a copy of the live brain with LoCoMo planted (465 questions): recall@5/20/100
+  unchanged and the top 6 identical. On 60 real prompts the top 6 was identical and the
+  median recall went from 2.4 s to 1.4 s.
+
 ## [0.138.0] — 2026-11-27
 
 Recall on a large SQLite brain drops from tens of seconds to about two, so the recall hook

@@ -4,6 +4,7 @@ import (
 	"context"
 	"database/sql"
 	"fmt"
+	"sort"
 	"strconv"
 	"strings"
 
@@ -21,6 +22,9 @@ import (
 //
 // candidateClaimIDs acts as a hard allowlist when non-nil; an empty
 // (but non-nil) map matches nothing, by design.
+//
+// Neither path has an ORDER BY, so equal similarities come back in no
+// promised order, on the full scan as on the allowlist.
 func (r EmbeddingRepository) SearchClaimsByVector(
 	ctx context.Context,
 	queryVector []float32,
@@ -38,50 +42,72 @@ func (r EmbeddingRepository) SearchClaimsByVector(
 	// The model filter ($2) confines the scan to the query embedder's model
 	// space so vectors from a different model are never compared; an empty
 	// $2 disables it (single unnamed space — backward compatible).
-	rows, err := r.db.QueryContext(ctx, fmt.Sprintf(
+	//
+	// A non-nil allowlist is pushed into the WHERE clause in chunks, so
+	// scoring a few hundred candidates reads those rows only, not every claim
+	// vector in the namespace (#584).
+	base := fmt.Sprintf(
 		`SELECT entity_id, vector, model FROM %s WHERE entity_type = $1 AND ($2 = '' OR model = $2)`,
 		qualify(r.ns, "embeddings"),
-	), "claim", queryModel)
-	if err != nil {
-		return nil, fmt.Errorf("list claim embeddings: %w", err)
-	}
-	defer func() { _ = rows.Close() }()
-
+	)
 	hits := make([]ports.ClaimSimilarityHit, 0)
-	for rows.Next() {
-		var (
-			entityID string
-			blob     []byte
-			rowModel string
-		)
-		if err := rows.Scan(&entityID, &blob, &rowModel); err != nil {
-			return nil, fmt.Errorf("scan claim embedding: %w", err)
+	scan := func(q string, args ...any) error {
+		rows, err := r.db.QueryContext(ctx, q, args...)
+		if err != nil {
+			return fmt.Errorf("list claim embeddings: %w", err)
 		}
-		if candidateClaimIDs != nil {
-			if _, ok := candidateClaimIDs[entityID]; !ok {
+		defer func() { _ = rows.Close() }()
+		for rows.Next() {
+			var (
+				entityID string
+				blob     []byte
+				rowModel string
+			)
+			if err := rows.Scan(&entityID, &blob, &rowModel); err != nil {
+				return fmt.Errorf("scan claim embedding: %w", err)
+			}
+			vec, err := embedding.DecodeVector(blob)
+			if err != nil {
 				continue
 			}
+			sim, err := embedding.CosineSimilarity(queryVector, vec)
+			if err != nil {
+				continue
+			}
+			score := float64(sim)
+			if score < minSimilarity {
+				continue
+			}
+			hits = append(hits, ports.ClaimSimilarityHit{
+				ClaimID:    entityID,
+				Similarity: score,
+				Model:      rowModel,
+			})
 		}
-		vec, err := embedding.DecodeVector(blob)
-		if err != nil {
-			continue
+		if err := rows.Err(); err != nil {
+			return fmt.Errorf("iterate claim embeddings: %w", err)
 		}
-		sim, err := embedding.CosineSimilarity(queryVector, vec)
-		if err != nil {
-			continue
-		}
-		score := float64(sim)
-		if score < minSimilarity {
-			continue
-		}
-		hits = append(hits, ports.ClaimSimilarityHit{
-			ClaimID:    entityID,
-			Similarity: score,
-			Model:      rowModel,
-		})
+		return nil
 	}
-	if err := rows.Err(); err != nil {
-		return nil, fmt.Errorf("iterate claim embeddings: %w", err)
+	if candidateClaimIDs == nil {
+		if err := scan(base, "claim", queryModel); err != nil {
+			return nil, err
+		}
+	} else {
+		ids := make([]string, 0, len(candidateClaimIDs))
+		for id := range candidateClaimIDs {
+			ids = append(ids, id)
+		}
+		sort.Strings(ids)
+		for start := 0; start < len(ids); start += embeddingLookupBatch {
+			chunk := ids[start:min(start+embeddingLookupBatch, len(ids))]
+			in, args := numberedPlaceholders(3, chunk)
+			args = append([]any{"claim", queryModel}, args...)
+			//nolint:gosec // G202: placeholders are generated $N tokens, not user input
+			if err := scan(base+` AND entity_id IN (`+in+`)`, args...); err != nil {
+				return nil, err
+			}
+		}
 	}
 	ports.SortClaimHitsDesc(hits)
 	if topK > 0 && len(hits) > topK {
@@ -317,4 +343,56 @@ func collectEmbeddingRows(rows *sql.Rows) ([]domain.EmbeddingRecord, error) {
 		out = append(out, rec)
 	}
 	return out, rows.Err()
+}
+
+// embeddingLookupBatch bounds the ids bound into one IN list.
+const embeddingLookupBatch = 500
+
+var _ ports.EmbeddingLookup = EmbeddingRepository{}
+
+// ListByEntityIDs reads the vectors of the given entities only, instead of
+// the whole entity type (#584). Ordered by created_at, as ListAll is; ids
+// without a stored vector are absent.
+func (r EmbeddingRepository) ListByEntityIDs(ctx context.Context, entityType string, entityIDs []string) ([]domain.EmbeddingRecord, error) {
+	ids := make([]string, 0, len(entityIDs))
+	seen := make(map[string]struct{}, len(entityIDs))
+	for _, id := range entityIDs {
+		if _, ok := seen[id]; !ok {
+			seen[id] = struct{}{}
+			ids = append(ids, id)
+		}
+	}
+	out := make([]domain.EmbeddingRecord, 0, len(ids))
+	for start := 0; start < len(ids); start += embeddingLookupBatch {
+		chunk := ids[start:min(start+embeddingLookupBatch, len(ids))]
+		in, args := numberedPlaceholders(2, chunk)
+		args = append([]any{entityType}, args...)
+		//nolint:gosec // G202: placeholders are generated $N tokens, not user input
+		rows, err := r.db.QueryContext(ctx, fmt.Sprintf(`
+SELECT entity_id, entity_type, vector, model, dimensions, created_at, created_by
+FROM %s WHERE entity_type = $1 AND entity_id IN (%s)`, qualify(r.ns, "embeddings"), in), args...)
+		if err != nil {
+			return nil, fmt.Errorf("list embeddings by id: %w", err)
+		}
+		recs, err := collectEmbeddingRows(rows)
+		_ = rows.Close()
+		if err != nil {
+			return nil, err
+		}
+		out = append(out, recs...)
+	}
+	sort.SliceStable(out, func(i, j int) bool { return out[i].CreatedAt.Before(out[j].CreatedAt) })
+	return out, nil
+}
+
+// numberedPlaceholders returns "$first, $first+1, ..." for ids and the ids as
+// query arguments.
+func numberedPlaceholders(first int, ids []string) (string, []any) {
+	parts := make([]string, len(ids))
+	args := make([]any, len(ids))
+	for i, id := range ids {
+		parts[i] = "$" + strconv.Itoa(first+i)
+		args[i] = id
+	}
+	return strings.Join(parts, ","), args
 }

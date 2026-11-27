@@ -1542,8 +1542,8 @@ func (e Engine) computeClaimProvenance(ctx context.Context, claims []domain.Clai
 // retrieval technique that typically yields a +20–40% nDCG over
 // either signal alone — see the "obvious choice" v0.10 design note.
 func (e Engine) rankEventsWithFallback(ctx context.Context, question string, events []domain.Event, limit int) []domain.Event {
-	cosScores := e.cosineEventScores(ctx, question, events)
 	bm25Scores := e.bm25EventScores(ctx, question, len(events)+limit)
+	cosScores := e.cosineEventScores(ctx, question, events, bm25Scores)
 	if len(cosScores) == 0 && len(bm25Scores) == 0 {
 		return rankEvents(question, events, limit)
 	}
@@ -1553,11 +1553,24 @@ func (e Engine) rankEventsWithFallback(ctx context.Context, question string, eve
 // cosineEventScores returns a map of event id → cosine similarity
 // against the question embedding, or an empty map when embeddings
 // aren't available (so the caller can detect "no signal").
-func (e Engine) cosineEventScores(ctx context.Context, question string, events []domain.Event) map[string]float64 {
+//
+// On a store with an [ports.EmbeddingLookup] it reads only the vectors of
+// eventCosineCandidates, instead of every episode vector in the brain; see
+// that function for which episodes those are. bm25 is the lexical score
+// map the hybrid ranker will use.
+func (e Engine) cosineEventScores(ctx context.Context, question string, events []domain.Event, bm25 map[string]float64) map[string]float64 {
 	if e.embeddings == nil || e.embedClient == nil || len(events) == 0 {
 		return nil
 	}
-	stored, err := e.embeddings.ListByEntityType(ctx, "event")
+	var (
+		stored []domain.EmbeddingRecord
+		err    error
+	)
+	if lookup, ok := e.embeddings.(ports.EmbeddingLookup); ok {
+		stored, err = lookup.ListByEntityIDs(ctx, "event", e.eventCosineCandidates(ctx, question, events, bm25))
+	} else {
+		stored, err = e.embeddings.ListByEntityType(ctx, "event")
+	}
 	if err != nil || len(stored) == 0 {
 		return nil
 	}
@@ -1598,6 +1611,99 @@ func (e Engine) cosineEventScores(ctx context.Context, question string, events [
 		out[ev.ID] = float64(sim)
 	}
 	return out
+}
+
+// eventCosineExactLimit is the largest episode set whose vectors recall reads
+// in full. A run-scoped recall, or a small brain, is scored exactly as before.
+const eventCosineExactLimit = 2000
+
+// eventCosineBM25K is how many of the best lexical episodes get a cosine score
+// when the episode set is larger than eventCosineExactLimit.
+const eventCosineBM25K = 200
+
+// eventCosineCandidates chooses the episodes whose vectors recall reads.
+//
+// Up to eventCosineExactLimit episodes, it is all of them, and ranking is
+// unchanged. Above that, whole-corpus recall used to read every episode vector,
+// 256 MB on an 88k-episode brain, to choose answerEventLimit (5) episodes
+// (#584). It now scores the union of:
+//
+//   - the eventCosineBM25K episodes with the best BM25 score, and
+//   - the evidence episodes of the claimCandidateK beliefs most similar to the
+//     question (topClaimVectorHits, which candidate widening reuses).
+//
+// An episode outside both sets keeps its BM25 score and gets no cosine score.
+// That is the one behaviour change: an episode that shares no ranked word with
+// the question and backs none of its 50 nearest beliefs can no longer be chosen
+// on similarity alone. Its beliefs can still enter recall through widening.
+func (e Engine) eventCosineCandidates(ctx context.Context, question string, events []domain.Event, bm25 map[string]float64) []string {
+	if len(events) <= eventCosineExactLimit {
+		ids := make([]string, len(events))
+		for i, ev := range events {
+			ids[i] = ev.ID
+		}
+		return ids
+	}
+	inSet := make(map[string]struct{}, len(events))
+	for _, ev := range events {
+		inSet[ev.ID] = struct{}{}
+	}
+	seen := make(map[string]struct{}, eventCosineBM25K+2*claimCandidateK)
+	ids := make([]string, 0, eventCosineBM25K+2*claimCandidateK)
+	add := func(id string) {
+		if _, ok := inSet[id]; !ok {
+			return
+		}
+		if _, dup := seen[id]; dup {
+			return
+		}
+		seen[id] = struct{}{}
+		ids = append(ids, id)
+	}
+	// Rank only the episodes in the set: FTS scores every stored episode, and
+	// one outside the set (retracted, or past an as-of instant) must not take
+	// a slot.
+	lexical := make(map[string]float64, len(bm25))
+	for id, score := range bm25 {
+		if _, ok := inSet[id]; ok {
+			lexical[id] = score
+		}
+	}
+	for _, id := range topScoredIDs(lexical, eventCosineBM25K) {
+		add(id)
+	}
+	hits, err := e.topClaimVectorHits(ctx, question)
+	if err == nil && len(hits) > 0 {
+		claimIDs := make([]string, len(hits))
+		for i, h := range hits {
+			claimIDs[i] = h.ClaimID
+		}
+		if links, err := e.claims.ListEvidenceByClaimIDs(ctx, claimIDs); err == nil {
+			for _, l := range links {
+				add(l.EventID)
+			}
+		}
+	}
+	return ids
+}
+
+// topScoredIDs returns the k ids with the highest score, ties broken by id so
+// the choice is deterministic.
+func topScoredIDs(scores map[string]float64, k int) []string {
+	ids := make([]string, 0, len(scores))
+	for id := range scores {
+		ids = append(ids, id)
+	}
+	sort.Slice(ids, func(i, j int) bool {
+		if scores[ids[i]] != scores[ids[j]] {
+			return scores[ids[i]] > scores[ids[j]]
+		}
+		return ids[i] < ids[j]
+	})
+	if len(ids) > k {
+		ids = ids[:k]
+	}
+	return ids
 }
 
 // bm25EventScores returns event id → BM25 relevance from the FTS5
@@ -1843,15 +1949,9 @@ func (e Engine) widenClaimCandidates(ctx context.Context, question string, claim
 			extra = append(extra, id)
 		}
 	}
-	if e.claimVectorSearch != nil && e.embedClient != nil {
-		if qv, err := e.questionVector(ctx, question); err == nil {
-			hits, err := e.claimVectorSearch.SearchClaimsByVector(ctx, qv, nil,
-				embedding.ModelIDOf(e.embedClient), claimCandidateK, claimVectorFloor)
-			if err == nil {
-				for _, h := range hits {
-					add(h.ClaimID)
-				}
-			}
+	if hits, err := e.topClaimVectorHits(ctx, question); err == nil {
+		for _, h := range hits {
+			add(h.ClaimID)
 		}
 	}
 	bm := e.bm25ClaimScores(ctx, question, claimCandidateK)

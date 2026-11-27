@@ -4,6 +4,9 @@ import (
 	"context"
 	"errors"
 	"sync"
+
+	"go.klarlabs.de/mnemos/internal/embedding"
+	"go.klarlabs.de/mnemos/internal/ports"
 )
 
 // errNoQueryVector reports an embedder that returned successfully but produced
@@ -32,6 +35,10 @@ type queryVectorMemo struct {
 	mu   sync.Mutex
 	vecs map[string][]float32
 	errs map[string]error
+	// topClaims memoises the corpus-wide belief-vector search
+	// (topClaimVectorHits). Episode ranking and candidate widening both use
+	// it, and on SQLite each call reads every belief vector in the brain.
+	topClaims map[string][]ports.ClaimSimilarityHit
 }
 
 // withQueryVectorMemo installs a per-recall embedding memo. Nested calls reuse
@@ -41,8 +48,9 @@ func withQueryVectorMemo(ctx context.Context) context.Context {
 		return ctx
 	}
 	return context.WithValue(ctx, queryVectorKey{}, &queryVectorMemo{
-		vecs: map[string][]float32{},
-		errs: map[string]error{},
+		vecs:      map[string][]float32{},
+		errs:      map[string]error{},
+		topClaims: map[string][]ports.ClaimSimilarityHit{},
 	})
 }
 
@@ -85,4 +93,42 @@ func (e Engine) embedQuestion(ctx context.Context, question string) ([]float32, 
 		return nil, errNoQueryVector
 	}
 	return vectors[0], nil
+}
+
+// topClaimVectorHits returns the claimCandidateK beliefs most similar to the
+// question across the whole brain, computed at most once per recall.
+//
+// Two steps need it: episode ranking, to choose which episode vectors are
+// worth reading (cosineEventScores), and candidate widening (ADR 0030). On a
+// store that scores in Go each call reads every belief vector, 200 MB on a
+// 68k-belief brain, so sharing it halves the belief reads of a recall (#584).
+// Errors are not memoised: the caller treats them as "no hits" anyway.
+func (e Engine) topClaimVectorHits(ctx context.Context, question string) ([]ports.ClaimSimilarityHit, error) {
+	if e.claimVectorSearch == nil || e.embedClient == nil {
+		return nil, nil
+	}
+	memo, _ := ctx.Value(queryVectorKey{}).(*queryVectorMemo)
+	if memo != nil {
+		memo.mu.Lock()
+		hits, hit := memo.topClaims[question]
+		memo.mu.Unlock()
+		if hit {
+			return hits, nil
+		}
+	}
+	qv, err := e.questionVector(ctx, question)
+	if err != nil {
+		return nil, err
+	}
+	hits, err := e.claimVectorSearch.SearchClaimsByVector(ctx, qv, nil,
+		embedding.ModelIDOf(e.embedClient), claimCandidateK, claimVectorFloor)
+	if err != nil {
+		return nil, err
+	}
+	if memo != nil {
+		memo.mu.Lock()
+		memo.topClaims[question] = hits
+		memo.mu.Unlock()
+	}
+	return hits, nil
 }
