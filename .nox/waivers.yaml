@@ -82,6 +82,7 @@ waivers:
       - cmd/mnemos/registry.go
       - cmd/mnemos/admin.go
       - cmd/mnemos/main.go
+      - internal/brainbench/reconcile_report.go
       - CLAUDE.md
       - data/eval/boundaries.yaml
       - data/eval/deduplication.yaml
@@ -95,8 +96,8 @@ waivers:
       key" matches long Go test function names. SEC-161 matches SQLite pragma
       strings ("_pragma=busy_timeout(5000)"). SEC-082 matches the message
       "auth: bearer token configured", which prints no token. AI-006 matches a
-      y/N confirmation prompt on stdin and a printed prompt-version label, not
-      LLM traffic. AGENT-004 matches CLAUDE.md describing where the session
+      y/N confirmation prompt on stdin and printed prompt-version labels (the
+      CLI and the brainbench reconcile report header), not LLM traffic. AGENT-004 matches CLAUDE.md describing where the session
       hooks send data when a hosted brain is configured. IAC-238/IAC-406 read
       eval datasets and the OpenAPI spec as Kubernetes manifests.
 
@@ -148,18 +149,45 @@ waivers:
       Deliberate. The binary is copied root-owned and the image runs as the
       non-root user "mnemos", so the runtime user cannot replace it.
 
-  - id: base-image-zlib
+  - id: base-image-os-packages
     rules: [VULN-001]
     paths: [Dockerfile]
     owner: "@felixgeelhaar"
     expires: 2027-02-15
     reason: >-
-      ALPINE-CVE-2026-4738 (zlib 1.3.2-r1) sits in the digest-pinned
-      alpine:3.21 base, and Alpine ships the fix (1.4-r0) as a package update
-      only. The Dockerfile runs apk upgrade for zlib at build time, but the
-      scanner reads the base image rather than the built layer. The mnemos
-      binary is static Go and does not link zlib. Re-pin the base once an
-      Alpine release carries 1.4-r0.
+      OS packages in the two digest-pinned base images, which the scanner
+      reads from the image rather than from the built layers. Runtime stage:
+      ALPINE-CVE-2026-4738 (zlib 1.3.2-r1) in alpine:3.21, fixed in 1.4-r0,
+      which Alpine ships only as a package update; the Dockerfile runs apk
+      upgrade for zlib at build time. Build stage: ALPINE-CVE-2026-88822,
+      -88823, -95691, -95692 and -107496 (openssl 3.5.9-r0, fixed in -r1) in
+      golang:1.27.4-alpine3.23. That stage only runs go mod download and
+      CGO_ENABLED=0 go build, which use Go's own TLS and never load openssl,
+      and nothing from it but the static binary reaches the final image. As of
+      2026-11-29 no golang:1.27.4-alpine3.23 digest with openssl -r1 is
+      published. Re-pin both bases once one is.
+
+  - id: random-container-password
+    rules: [SEC-080]
+    paths: [scripts/graphbench.sh]
+    owner: "@felixgeelhaar"
+    expires: 2027-05-29
+    reason: >-
+      PG_PASSWORD is generated per run with openssl rand for a throwaway
+      Postgres container bound to 127.0.0.1 and removed on exit. It is never a
+      committed credential; the script generates it precisely so that no
+      literal DSN password is committed.
+
+  - id: integration-stack-healthchecks
+    rules: [IAC-182]
+    paths: [test/integration/docker-compose.yml]
+    owner: "@felixgeelhaar"
+    expires: 2027-05-29
+    reason: >-
+      Disposable CI smoke stack. chronos is distroless (no shell, wget or curl),
+      so a container healthcheck cannot run in it. The job's Boot stack step
+      polls /health on both services from the runner host before the test
+      starts, which is the readiness check that matters for this stack.
 
   - id: one-shot-token-mint
     rules: [IAC-182]
@@ -183,14 +211,3 @@ waivers:
       is gone. It publishes static documentation only, with no secrets beyond
       its token. Add attestation when the deploy step is wired up.
 
-  - id: compose-latest-tags
-    rules: [IAC-231]
-    paths:
-      - benchmarks/docker-compose.yml
-    owner: "@felixgeelhaar"
-    expires: 2027-01-06
-    reason: >-
-      Accepted gap. Benchmark competitors use :latest images. The stack is
-      local and disposable, so a moved tag changes a measurement, not a
-      deployment, but pin them before this expires so benchmark runs are
-      reproducible. The integration stack is already pinned.
