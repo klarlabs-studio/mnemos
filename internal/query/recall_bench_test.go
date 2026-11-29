@@ -133,6 +133,34 @@ func (r *countingEmbeddingRepo) SearchEventsByVector(
 	return hits, err
 }
 
+// ListByEntityIDs forwards the id lookup (#584), counting the vectors it
+// materialises. Like SearchEventsByVector it must exist even when the inner
+// repo lacks it, or the engine would take the whole-table path production
+// never takes; a lookup-less inner repo is served by filtering a full read.
+func (r *countingEmbeddingRepo) ListByEntityIDs(ctx context.Context, entityType string, ids []string) ([]domain.EmbeddingRecord, error) {
+	var (
+		recs []domain.EmbeddingRecord
+		err  error
+	)
+	if l, ok := r.inner.(ports.EmbeddingLookup); ok {
+		recs, err = l.ListByEntityIDs(ctx, entityType, ids)
+	} else {
+		var all []domain.EmbeddingRecord
+		all, err = r.inner.ListByEntityType(ctx, entityType)
+		want := make(map[string]struct{}, len(ids))
+		for _, id := range ids {
+			want[id] = struct{}{}
+		}
+		for _, rec := range all {
+			if _, ok := want[rec.EntityID]; ok {
+				recs = append(recs, rec)
+			}
+		}
+	}
+	r.vectorsMaterialised += len(recs)
+	return recs, err
+}
+
 func (r *countingEmbeddingRepo) reset() {
 	r.eventSearchCalls = 0
 	r.listByTypeCalls = 0
@@ -344,7 +372,7 @@ func BenchmarkRecallLegs_SQLite(b *testing.B) {
 		c.embeds.reset()
 		b.ReportAllocs()
 		for i := 0; i < b.N; i++ {
-			c.engine.cosineEventScores(ctx, q, allEvents)
+			c.engine.cosineEventScores(ctx, q, allEvents, c.engine.bm25EventScores(ctx, q, len(allEvents)+answerEventLimit))
 		}
 		b.StopTimer()
 		b.ReportMetric(float64(c.embeds.vectorsMaterialised)/float64(b.N), "vectors/op")

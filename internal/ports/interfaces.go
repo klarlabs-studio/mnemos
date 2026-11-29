@@ -695,6 +695,21 @@ type ClaimSimilaritySearcher interface {
 	) ([]ClaimSimilarityHit, error)
 }
 
+// EmbeddingLookup is an optional [EmbeddingRepository] capability: read the
+// stored vectors of named entities without reading the rest of the type.
+//
+// Recall needs vectors for a few hundred ids out of a table that, on a real
+// brain, holds 150k vectors and half a gigabyte (#584). Reading the whole type
+// and filtering in Go made every recall cost the size of the brain in I/O.
+//
+// Rows come back in the order a full [EmbeddingRepository.ListByEntityType]
+// read would return them (created_at, then insertion order on SQLite), so a
+// caller that sorts with ties kept in read order gets the same result either
+// way. Ids with no stored vector are absent from the result, not an error.
+type EmbeddingLookup interface {
+	ListByEntityIDs(ctx context.Context, entityType string, entityIDs []string) ([]domain.EmbeddingRecord, error)
+}
+
 // EventSimilarityHit is one row of a vector-similarity search over event
 // embeddings: the event id, the cosine similarity (1.0 = identical, 0.0 =
 // orthogonal), and the model the stored vector was generated with. Callers
