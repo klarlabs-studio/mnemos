@@ -13,30 +13,33 @@ A direct, dignified comparison against the AI-memory category. Where Mnemos does
 
 ## Feature matrix
 
-| Capability | mem0 | zep / Graphiti | letta | Mnemos |
-|---|---|---|---|---|
-| Open source | ⚠️ partial (server is, hosted product isn't) | ✓ Graphiti | ✓ | ✓ MIT |
-| Self-hostable as single binary | ✗ | ✗ (needs graph DB) | ✗ (Python service) | ✓ Go binary |
-| Multi-backend storage | ⚠️ Postgres + vector store of choice | ✗ Neo4j / FalkorDB / Kuzu | ✗ Postgres + vector | ✓ SQLite / Postgres / MySQL / libSQL / memory |
-| Typed claim model | ✗ | ✗ | ✗ | ✓ fact / hypothesis / decision |
-| Contradiction detection | ✗ (graph store removed) | ⚠️ implicit via edge invalidation | ✗ | ✓ rule-based polarity / numeric / entity / temporal |
-| Evidence-back-to-source | ✗ | ⚠️ episode pointer | ✗ | ✓ first-class |
-| Replay-by-run-id | ✗ | ✗ | ✗ | ✓ first-class |
-| Bi-temporal model | ✗ | ✓ valid_at + invalid_at + created_at + expired_at | ✗ | ✓ valid_from/to + created_at |
-| Hierarchical agent memory | ✗ | ✗ | ✓ core / recall / archival | ⚠️ via status lifecycle |
-| MCP server | ⚠️ via OpenMemory project | ✓ | ✓ | ✓ |
-| Hybrid retrieval (BM25 + cosine + graph) | ✓ | ✓ | ⚠️ embedding only | ✓ |
-| Hosted offering | ✓ | ✓ Zep Cloud only | ✓ Letta Cloud | ✗ self-host only |
-| First-party Python SDK | ✓ | ✓ | ✓ | ✓ |
-| First-party TypeScript SDK | ✓ | ✓ | ✓ | ✓ |
-| First-party Go SDK | ✗ | ✓ | ✗ | ✓ |
-| Published cross-product benchmarks | ✓ LoCoMo 91.6, LongMemEval 93.4 | ⚠️ internal claims | ⚠️ MemGPT paper | ⏳ harness shipped, numbers in progress |
+| Capability | mem0 | zep / Graphiti | letta | Cognee | Mnemos |
+|---|---|---|---|---|---|
+| Open source | ⚠️ partial (server is, hosted product isn't) | ✓ Graphiti | ✓ | ✓ Apache-2.0 (production Postgres-as-graph is a licensed product) | ✓ MIT |
+| Self-hostable as single binary | ✗ | ✗ (needs graph DB) | ✗ (Python service) | ✗ (Python library; API, UI and MCP as separate services) | ✓ Go binary |
+| Multi-backend storage | ⚠️ Postgres + vector store of choice | ✗ Neo4j / FalkorDB / Kuzu | ✗ Postgres + vector | ✓ graph (Kuzu default, Neo4j, FalkorDB, Neptune, Memgraph) + vector (LanceDB, pgvector, Qdrant, Weaviate, Milvus…) | ✓ SQLite / Postgres / MySQL / libSQL / memory |
+| Typed claim model | ✗ | ✗ | ✗ | ⚠️ custom data models + ontologies, not a claim type | ✓ fact / hypothesis / decision |
+| Contradiction detection | ✗ (graph store removed) | ⚠️ implicit via edge invalidation | ✗ | ✗ not documented | ✓ rule-based polarity / numeric / entity / temporal |
+| Evidence-back-to-source | ✗ | ⚠️ episode pointer | ✗ | ⚠️ graph links back to source chunks | ✓ first-class |
+| Replay-by-run-id | ✗ | ✗ | ✗ | ✗ not documented | ✓ first-class |
+| Bi-temporal model | ✗ | ✓ valid_at + invalid_at + created_at + expired_at | ✗ | ⚠️ dates in the text become Timestamp nodes for temporal search; no recorded-time axis documented | ✓ valid_from/to + created_at |
+| Hierarchical agent memory | ✗ | ✗ | ✓ core / recall / archival | ⚠️ session lessons distilled into permanent memory | ⚠️ via status lifecycle |
+| MCP server | ⚠️ via OpenMemory project | ✓ | ✓ | ✓ cognee-mcp | ✓ |
+| Hybrid retrieval (BM25 + cosine + graph) | ✓ | ✓ | ⚠️ embedding only | ✓ graph + vector + keyword | ✓ |
+| Hosted offering | ✓ | ✓ Zep Cloud only | ✓ Letta Cloud | ✓ Cognee Cloud | ✗ self-host only |
+| First-party Python SDK | ✓ | ✓ | ✓ | ✓ | ✓ |
+| First-party TypeScript SDK | ✓ | ✓ | ✓ | ✓ | ✓ |
+| First-party Go SDK | ✗ | ✓ | ✗ | ✗ (Rust port exists) | ✓ |
+| Published cross-product benchmarks | ✓ LoCoMo 91.6, LongMemEval 93.4 | ⚠️ internal claims | ⚠️ MemGPT paper | ⚠️ self-reported BEAM (0.79 at 100K tokens, 0.67 at 10M), not cross-product | ⏳ harness shipped, numbers in progress |
+
+Cognee cells were checked against its README and docs on 2026-11-29. "Not documented" means the docs describe no such mechanism, not that one was tested and found missing.
 
 ## Where each one wins
 
 - **mem0** — easiest pip-install, biggest vector-DB ecosystem, published benchmark leaderboard.
 - **zep / Graphiti** — bi-temporal graph + real-time entity resolution + Context Block API.
 - **letta** — agent-OS framing, hierarchical memory tiers, in-context "core memory" pinning.
+- **Cognee** — knowledge graphs built from documents, code and conversations, custom ontologies, the widest choice of graph and vector backends, and session lessons distilled into permanent memory.
 - **Mnemos** — typed claims with contradiction detection, evidence-back-to-event, replay-by-run-id, true single-binary self-host.
 
 ## When to pick Mnemos specifically
