@@ -25,7 +25,7 @@ concurrency:
 
 jobs:
   ci:
-    uses: klarlabs-studio/.github/.github/workflows/go-ci.yml@afa2d2aed96a50c17f6753d389c93f5838666177 # feat/go-ci-test-timeout (klarlabs-studio/.github#96); this job holds security-events:write and inherited secrets, so the code it runs is pinned
+    uses: klarlabs-studio/.github/.github/workflows/go-ci.yml@9b468493967b46ee2dbd36a8bad2d4e23b5880d5 # main @ 2026-11-29 (klarlabs-studio/.github#96); this job holds security-events:write and inherited secrets, so the code it runs is pinned
     permissions:
       contents: read
       security-events: write
