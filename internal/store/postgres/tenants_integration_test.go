@@ -2,6 +2,7 @@ package postgres_test
 
 import (
 	"context"
+	"database/sql"
 	"fmt"
 	"testing"
 	"time"
@@ -22,7 +23,7 @@ func TestEnumerateTenants_Postgres(t *testing.T) {
 	ns := fmt.Sprintf("mnemos_enum_%d", time.Now().UnixNano())
 	base := store.SetDSNParam(baseNoNS, "namespace", ns)
 
-	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Minute) // schema bootstrap: ~50 DDL statements on a fresh namespace
 	defer cancel()
 
 	tenants := map[string]string{
@@ -37,10 +38,17 @@ func TestEnumerateTenants_Postgres(t *testing.T) {
 	t.Cleanup(func() {
 		conn, err := store.Open(context.Background(), base)
 		if err == nil {
+			// *sql.DB's ExecContext returns sql.Result. Asserting (any, error) never
+			// matched, so this cleanup silently dropped nothing and every test left
+			// its namespace behind in the shared container.
 			if raw, ok := conn.Raw.(interface {
-				ExecContext(context.Context, string, ...any) (any, error)
+				ExecContext(context.Context, string, ...any) (sql.Result, error)
 			}); ok {
-				_, _ = raw.ExecContext(context.Background(), fmt.Sprintf(`DROP SCHEMA IF EXISTS %s CASCADE`, ns))
+				if _, err := raw.ExecContext(context.Background(), fmt.Sprintf(`DROP SCHEMA IF EXISTS %s CASCADE`, ns)); err != nil {
+					t.Errorf("drop per-test namespace: %v", err)
+				}
+			} else {
+				t.Errorf("cleanup cannot exec on %T; per-test namespace left behind", conn.Raw)
 			}
 			_ = conn.Close()
 		}

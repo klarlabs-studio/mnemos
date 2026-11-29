@@ -25,7 +25,7 @@ concurrency:
 
 jobs:
   ci:
-    uses: klarlabs-studio/.github/.github/workflows/go-ci.yml@75edaf97c1274c4036460d3895dd85f9d7dbc021 # main @ 2026-10-06; this job holds security-events:write and inherited secrets, so the code it runs is pinned
+    uses: klarlabs-studio/.github/.github/workflows/go-ci.yml@9b468493967b46ee2dbd36a8bad2d4e23b5880d5 # main @ 2026-11-29 (klarlabs-studio/.github#96); this job holds security-events:write and inherited secrets, so the code it runs is pinned
     permissions:
       contents: read
       security-events: write
@@ -60,3 +60,9 @@ jobs:
       # mnemos enforces coverctl check already; pure-Go core runs fine on ubuntu.
       coverage: true
       cross-platform: false
+      # Go's default 10m per-package timeout killed cmd/mnemos and
+      # internal/brainbench under -race on the hosted runner on every run,
+      # while the tests running at that moment were only 1s in. The warden
+      # gate already runs with -timeout 30m (.warden.yaml) for the same reason.
+      test-timeout: "30m"
+      test-job-timeout-minutes: 40

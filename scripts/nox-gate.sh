@@ -13,14 +13,14 @@
 #   NOX_GATE_WRITE_BASELINE=1 scripts/nox-gate.sh   # re-baseline to current findings
 set -euo pipefail
 
-NOX_VERSION=1.34.0
-# From nox's checksums.txt for v1.34.0; its cosign bundle verifies against
-# Nox-HQ/nox/.github/workflows/release.yml@refs/tags/v1.34.0.
+NOX_VERSION=1.63.0
+# From nox's checksums.txt for v1.63.0 (linux_amd64 matches the sha256 the
+# shared go-ci pins in its nox-sha256 input).
 case "$(uname -s)/$(uname -m)" in
-  Darwin/arm64)        plat=darwin_arm64; want=d4ce37ccd9b090c5640b40b1398eaaa169400f11019930e6c52784d68d0ff9a5 ;;
-  Darwin/x86_64)       plat=darwin_amd64; want=9207fa64d4192597f891e78b2a26f153056b5870690410bba028ceb824f8759a ;;
-  Linux/x86_64)        plat=linux_amd64;  want=4a207ef6d30f260de037d5c9a77379547733c41f84f2d78d657249735fae3de0 ;;
-  Linux/aarch64|Linux/arm64) plat=linux_arm64; want=ec7c4d0f650f96e5461bf9b433fbaff42048c9d356a9b214ce5ba3f28078a812 ;;
+  Darwin/arm64)        plat=darwin_arm64; want=0a173a421ab8c108a3bd19da51e2bd6d70770a670bd6abaa24bbe178a4223bdd ;;
+  Darwin/x86_64)       plat=darwin_amd64; want=1905894e5df6173671357f23df44c59b64d61dd055d384a6f40dd4919a55738c ;;
+  Linux/x86_64)        plat=linux_amd64;  want=58c4f348675d2d965e6577bb5d040d387eea82e2d0a4baeb288721f1b0d1b453 ;;
+  Linux/aarch64|Linux/arm64) plat=linux_arm64; want=af6a4d6eb95dd0bb33f10fceac65470e0b25eea873da4b5f2bb59c5cb171527d ;;
   *) echo "nox-gate: unsupported platform $(uname -s)/$(uname -m)" >&2; exit 1 ;;
 esac
 
