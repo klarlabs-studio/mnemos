@@ -211,10 +211,17 @@ func TestPostgres_RecomputeTrustForClaims_RespectsTenantRLS(t *testing.T) {
 
 	base := open(t, "")
 	t.Cleanup(func() {
+		// *sql.DB's ExecContext returns sql.Result. Asserting (any, error) never
+		// matched, so this cleanup silently dropped nothing and every test left
+		// its namespace behind in the shared container.
 		if raw, ok := base.Raw.(interface {
-			ExecContext(context.Context, string, ...any) (any, error)
+			ExecContext(context.Context, string, ...any) (sql.Result, error)
 		}); ok {
-			_, _ = raw.ExecContext(context.Background(), fmt.Sprintf("DROP SCHEMA IF EXISTS %s CASCADE", ns))
+			if _, err := raw.ExecContext(context.Background(), fmt.Sprintf("DROP SCHEMA IF EXISTS %s CASCADE", ns)); err != nil {
+				t.Errorf("drop per-test namespace: %v", err)
+			}
+		} else {
+			t.Errorf("cleanup cannot exec on %T; per-test namespace left behind", base.Raw)
 		}
 		_ = base.Close()
 	})
