@@ -64,10 +64,12 @@ docker run -d --rm --name "${PG_NAME}" --label "${LABEL}=$$" \
 PG_PORT="$(host_port "${PG_NAME}" 5432)"
 echo "started postgres on :${PG_PORT}"
 
+# Pinned: mysql:8 floated to 8.4.13, whose entrypoint exits in its config check
+# under Docker Desktop on arm64, so every integration run failed (#584).
 docker run -d --rm --name "${MY_NAME}" --label "${LABEL}=$$" \
   -e MYSQL_ROOT_PASSWORD=mnemos -e MYSQL_DATABASE=mnemos \
   -p "127.0.0.1:${MY_PORT}:3306" \
-  mysql:8 >/dev/null
+  mysql:8.4.7 >/dev/null
 MY_PORT="$(host_port "${MY_NAME}" 3306)"
 echo "started mysql on :${MY_PORT}"
 
