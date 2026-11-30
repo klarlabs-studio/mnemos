@@ -8,6 +8,11 @@ notable changes.
 
 ## [Unreleased]
 
+## [0.139.0] — 2026-11-30
+
+A recall reads only the vectors it can rank, instead of every stored vector, so its cost no
+longer grows with the brain. The comparison page now covers Cognee.
+
 ### Fixed
 
 - **Each recall read every stored vector, so its cost grew with the brain (#584).** On SQLite
