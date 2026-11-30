@@ -78,7 +78,7 @@ def _form_fields(request: httpx.Request) -> dict[str, list[str]]:
 
 def _provider(fake: FakeCognee, **kw) -> CogneeProvider:
     client = httpx.Client(transport=httpx.MockTransport(fake))
-    return CogneeProvider(base_url="http://cognee.test", client=client, api_key="", token="", **kw)
+    return CogneeProvider(base_url="https://cognee.test", client=client, api_key="", token="", **kw)
 
 
 class CogneeProviderTest(unittest.TestCase):
@@ -162,7 +162,7 @@ class CogneeProviderTest(unittest.TestCase):
     def test_auth_headers_are_sent_when_configured(self):
         fake = FakeCognee()
         client = httpx.Client(transport=httpx.MockTransport(fake))
-        p = CogneeProvider(base_url="http://cognee.test", client=client, api_key="k", token="t")
+        p = CogneeProvider(base_url="https://cognee.test", client=client, api_key="k", token="t")
         p.add("x")
         p.query("q")
         for r in fake.requests:
@@ -174,7 +174,7 @@ class CogneeProviderTest(unittest.TestCase):
             raise httpx.ConnectError("refused", request=request)
 
         client = httpx.Client(transport=httpx.MockTransport(refuse))
-        p = CogneeProvider(base_url="http://cognee.test", client=client, api_key="", token="")
+        p = CogneeProvider(base_url="https://cognee.test", client=client, api_key="", token="")
         p.add("x")
         with self.assertRaisesRegex(RuntimeError, "Cognee not reachable"):
             p.query("q")
