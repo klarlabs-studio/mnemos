@@ -6,6 +6,8 @@ import (
 	"math"
 	"sort"
 	"strings"
+	"sync"
+	"sync/atomic"
 	"time"
 
 	"go.klarlabs.de/mnemos/internal/clock"
@@ -345,6 +347,13 @@ func (e Engine) applyRetrievalWriteBacks(ctx context.Context, opts AnswerOptions
 		defer cancel()
 		e.runRetrievalWriteBacks(bg, opts, ans)
 	}()
+	if writeBacksAwaited.Load() > 0 {
+		select {
+		case <-done:
+		case <-ctx.Done():
+		}
+		return
+	}
 	wait := time.NewTimer(retrievalWriteBackWait)
 	defer wait.Stop()
 	select {
@@ -352,6 +361,28 @@ func (e Engine) applyRetrievalWriteBacks(ctx context.Context, opts AnswerOptions
 	case <-wait.C:
 	case <-ctx.Done():
 	}
+}
+
+// writeBacksAwaited counts active AwaitWriteBacks installs. While it is
+// non-zero, every answer waits for its write-backs to finish, however long they
+// take.
+var writeBacksAwaited atomic.Int64
+
+// AwaitWriteBacks makes every recall wait for its retrieval write-backs to
+// finish before returning, instead of at most retrievalWriteBackWait, until the
+// returned restore is called. Installs nest.
+//
+// It exists for experiments that need a recall's effects to be part of its
+// result (internal/brainbench, issue #587). With the bounded wait, a write-back
+// slower than the wait (any of them, under -race on a loaded machine) runs on
+// alongside whatever the caller does next: its simulated-clock reads interleave
+// with the caller's, and the brain a later step measures depends on the
+// scheduler. Production keeps the bounded wait, so a locked store never holds
+// an answer hostage.
+func AwaitWriteBacks() (restore func()) {
+	writeBacksAwaited.Add(1)
+	var once sync.Once
+	return func() { once.Do(func() { writeBacksAwaited.Add(-1) }) }
 }
 
 const (

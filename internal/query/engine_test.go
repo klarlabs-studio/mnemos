@@ -185,6 +185,9 @@ type fakeRelationshipRepo struct {
 	// strengthenedWith, when non-nil, records each StrengthenAssociations call's id
 	// set so a test can assert the Hebbian write-back fired with the co-retrieved set.
 	strengthenedWith *[][]string
+	// strengthenDelay, when set, makes StrengthenAssociations take that long, to
+	// stand in for a write-back slowed by a loaded machine or a held lock.
+	strengthenDelay time.Duration
 }
 
 func (f fakeRelationshipRepo) Upsert(_ context.Context, _ []domain.Relationship) error { return nil }
@@ -196,6 +199,7 @@ func (f fakeRelationshipRepo) StrengthenAssociations(_ context.Context, claimIDs
 	if delta <= 0 || len(claimIDs) < 2 {
 		return 0, nil
 	}
+	time.Sleep(f.strengthenDelay)
 	if f.strengthenedWith != nil {
 		*f.strengthenedWith = append(*f.strengthenedWith, append([]string(nil), claimIDs...))
 	}

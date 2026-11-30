@@ -4,6 +4,7 @@ import (
 	"time"
 
 	"go.klarlabs.de/mnemos/internal/clock"
+	"go.klarlabs.de/mnemos/internal/query"
 )
 
 // The experiment clock.
@@ -46,5 +47,12 @@ func withSimulatedClock(fn func(*clock.Simulated) error) error {
 	sim := clock.NewSimulated(simEpoch, simTick)
 	restore := clock.Install(sim.Now)
 	defer restore()
+	// A recall's write-backs read the simulated clock too. Left to the bounded
+	// wait, one slower than it (under -race on a loaded machine) keeps reading
+	// it while the next step runs, so which instants each step gets, and the
+	// trust freshness measured from them, depend on the scheduler (#587).
+	// Waiting for them makes every clock read happen in program order.
+	awaited := query.AwaitWriteBacks()
+	defer awaited()
 	return fn(sim)
 }
