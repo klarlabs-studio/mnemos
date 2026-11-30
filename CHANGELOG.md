@@ -8,6 +8,15 @@ notable changes.
 
 ## [Unreleased]
 
+### Fixed
+
+- **`make brain-eval` could report a different `mean_trust` for the same scenario on a loaded
+  machine (#587).** A recall's write-backs run on a goroutine, and the answer waits for them
+  at most one second. Under `-race` on a busy machine they took longer and kept reading the
+  experiment's simulated clock while the next arm was measured, so the treatment arm's trust
+  freshness moved in the 13th decimal. Brainbench now waits for each recall's write-backs to
+  finish (`query.AwaitWriteBacks`); production recall keeps the one-second bound.
+
 ## [0.139.0] — 2026-11-30
 
 A recall reads only the vectors it can rank, instead of every stored vector, so its cost no
