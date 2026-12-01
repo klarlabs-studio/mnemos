@@ -28,6 +28,25 @@ from typing import Any
 
 from . import QueryResult
 
+# Per-call budget for a Mnemos command. LLM extraction on a local model can
+# take minutes per call, and the Cognee adapter already allows 600 s for its
+# ingest; a lower ceiling here would fail Mnemos for being slow, not wrong.
+_DEFAULT_TIMEOUT = 600.0
+
+
+def _command_timeout() -> float:
+    """Seconds a single Mnemos command may run (MNEMOS_BENCH_TIMEOUT overrides)."""
+    raw = os.environ.get("MNEMOS_BENCH_TIMEOUT", "")
+    if not raw:
+        return _DEFAULT_TIMEOUT
+    try:
+        value = float(raw)
+    except ValueError as exc:
+        raise ValueError(f"MNEMOS_BENCH_TIMEOUT must be a number of seconds, got {raw!r}") from exc
+    if value <= 0:
+        raise ValueError(f"MNEMOS_BENCH_TIMEOUT must be positive, got {raw!r}")
+    return value
+
 
 # ---------------------------------------------------------------------------
 # Execution helpers
@@ -40,7 +59,7 @@ def _local_exec(binary: str, *args: str, env: dict | None = None) -> tuple[int, 
         [binary, *args],
         capture_output=True,
         text=True,
-        timeout=120,
+        timeout=_command_timeout(),
         env=merged_env,
     )
     return proc.returncode, proc.stdout, proc.stderr
@@ -53,7 +72,7 @@ def _docker_exec(container: str, *args: str, env: dict | None = None) -> tuple[i
         cmd += ["-e", f"{k}={v}"]
     cmd.append(container)
     cmd += list(args)
-    proc = subprocess.run(cmd, capture_output=True, text=True, timeout=120)
+    proc = subprocess.run(cmd, capture_output=True, text=True, timeout=_command_timeout())
     return proc.returncode, proc.stdout, proc.stderr
 
 
