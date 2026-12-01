@@ -37,6 +37,13 @@
       "created_at": "2026-11-21T12:00:00Z"
     },
     {
+      "fingerprint": "2769aa323dbe9da22f5f76ba33634e72910eb86bd7f7c9ab5173bcab20b8d155",
+      "rule_id": "VULN-001",
+      "file_path": "Dockerfile",
+      "severity": "high",
+      "created_at": "2026-12-01T20:02:14.545121Z"
+    },
+    {
       "fingerprint": "2851dce9d3989c205b6461a4644f72138372e62e46f173fe0b57d51d1685ea61",
       "rule_id": "VULN-001",
       "file_path": "Dockerfile",
@@ -49,6 +56,20 @@
       "file_path": "Dockerfile",
       "severity": "medium",
       "created_at": "2026-11-21T12:00:00Z"
+    },
+    {
+      "fingerprint": "4ba6894e31cd7622efd8e8f0f1b0b37c9ee806117346fd526295e996922f6e0a",
+      "rule_id": "VULN-001",
+      "file_path": "Dockerfile",
+      "severity": "high",
+      "created_at": "2026-12-01T20:02:14.545121Z"
+    },
+    {
+      "fingerprint": "658e567cf6a6c8c361a038dba55e8bf4b1d93bfff109468a101b819f92d2ddf8",
+      "rule_id": "VULN-001",
+      "file_path": "Dockerfile",
+      "severity": "high",
+      "created_at": "2026-12-01T20:02:14.545121Z"
     },
     {
       "fingerprint": "9a110e91cae3bfbc489b1f6c2c6202b4ae9067996e83e4d6d43c3d18d2e2c866",
@@ -70,6 +91,27 @@
       "file_path": "Dockerfile",
       "severity": "high",
       "created_at": "2026-11-29T14:35:17.146514Z"
+    },
+    {
+      "fingerprint": "b1a3f6ce671fc3e30eef134af57b914352d44ee725d7000bfe66c6b6d28aa21d",
+      "rule_id": "VULN-001",
+      "file_path": "Dockerfile",
+      "severity": "high",
+      "created_at": "2026-12-01T20:02:14.545121Z"
+    },
+    {
+      "fingerprint": "e9871fef69baed20ba02f307b34ffe30dcd9144c69772d5d9721e6d86cbb2023",
+      "rule_id": "VULN-001",
+      "file_path": "Dockerfile",
+      "severity": "medium",
+      "created_at": "2026-12-01T20:02:14.545121Z"
+    },
+    {
+      "fingerprint": "ec08aaa6ee8e938507a5e08fee03c59159b1bebbb1f95266bac5291396b40cb2",
+      "rule_id": "VULN-001",
+      "file_path": "Dockerfile",
+      "severity": "high",
+      "created_at": "2026-12-01T20:02:14.545121Z"
     },
     {
       "fingerprint": "ed3664cac066d70a3acbdf9038f9912b34eb0bae0811cd427e0ae1503fedaf44",
