@@ -165,7 +165,11 @@ waivers:
       CGO_ENABLED=0 go build, which use Go's own TLS and never load openssl,
       and nothing from it but the static binary reaches the final image. As of
       2026-11-29 no golang:1.27.4-alpine3.23 digest with openssl -r1 is
-      published. Re-pin both bases once one is.
+      published. Re-pin both bases once one is. Added 2026-12-01, same stage
+      and same reasoning: ALPINE-CVE-2026-84785 (medium), -84786, -107493,
+      -107494, -121482 and -124709 (openssl 3.5.9-r0, fixed in 3.5.10-r0,
+      available from Alpine as a package update; the newest
+      golang:1.27-alpine3.23 digest is still the pinned one).
 
   - id: random-container-password
     rules: [SEC-080]
