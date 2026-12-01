@@ -5,7 +5,7 @@ Latest run per (provider, suite) pair. Re-run any with
 
 ## Cross-provider matrix (head-to-head)
 
-Adapters wired: `mnemos`, `mem0`, `zep`, `letta`. Each non-Mnemos
+Adapters wired: `mnemos`, `mem0`, `zep`, `letta`, `cognee`. Each non-Mnemos
 adapter speaks to a self-hosted instance of the upstream service:
 
 | Provider | URL env       | Auth env       | Setup                                                          |
@@ -13,17 +13,18 @@ adapter speaks to a self-hosted instance of the upstream service:
 | mem0     | `MEM0_URL`    | none (OSS)     | `docker run -p 8888:8888 mem0/mem0`                            |
 | zep      | `ZEP_URL`     | `ZEP_API_KEY`  | follow getzep/zep README; OSS server on `:8000`                |
 | letta    | `LETTA_URL`   | `LETTA_TOKEN`  | follow letta-ai/letta README; OSS server on `:8283`            |
+| cognee   | `COGNEE_URL`  | `COGNEE_API_KEY` / `COGNEE_TOKEN` | `docker run --env-file .env -p 8001:8000 cognee/cognee:main` (`.env` sets `LLM_API_KEY`), `COGNEE_URL=http://localhost:8001` beside zep |
 
-Run all four against a suite once each backend is reachable:
+Run all of them against a suite once each backend is reachable:
 
 ```sh
-for p in mnemos mem0 zep letta; do
+for p in mnemos mem0 zep letta cognee; do
   python -m benchmarks.run --provider "$p" --suite contradiction_detection
 done
 python -m benchmarks.summarize > benchmarks/RESULTS.md
 ```
 
-The mem0/zep/letta adapters do not silently pass when the upstream
+The mem0/zep/letta/cognee adapters do not silently pass when the upstream
 service is unreachable — `_check_alive` raises so the comparison is
 honest. Public head-to-head numbers land here once all four backends
 have completed runs on the same suite + dataset split.

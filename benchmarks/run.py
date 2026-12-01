@@ -11,6 +11,7 @@ from .providers.mnemos import MnemosProvider
 from .providers.mem0 import Mem0Provider
 from .providers.zep import ZepProvider
 from .providers.letta import LettaProvider
+from .providers.cognee import CogneeProvider
 from .suites import contradiction_detection, locomo, longmemeval, real_trace_recall
 
 PROVIDERS = {
@@ -18,6 +19,7 @@ PROVIDERS = {
     "mem0": Mem0Provider,
     "zep": ZepProvider,
     "letta": LettaProvider,
+    "cognee": CogneeProvider,
 }
 
 SUITES = {

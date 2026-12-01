@@ -33,6 +33,7 @@ public, the methodology is documented, and anyone can re-run it.
 | mem0 | planned | OSS, easy local install. |
 | zep | planned | OSS version (Graphiti) used. |
 | letta (MemGPT) | planned | OSS. |
+| cognee | adapter written, not yet run | OSS REST server (`cognee/cognee`). Ingests through `remember` (add + cognify + improve), retrieves `CHUNKS`, and reports improve()'s `FactConflict`s as contradictions. Needs an LLM on the server: without one, conflict review is skipped. |
 | gbrain | planned | Closed; depends on API access. |
 | Vector DB baseline | planned | Pinecone/Chroma + naive retrieve. |
 

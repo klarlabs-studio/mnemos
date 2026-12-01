@@ -126,3 +126,14 @@ services:
   #   healthcheck:
   #     test: ["CMD-SHELL", "pg_isready -U letta"]
   #     interval: 5s
+
+  # --- cognee OSS server ----------------------------------------------
+  # Adapter: benchmarks/providers/cognee.py (uncomment to enable in stack).
+  # Embedded stores by default (SQLite, LanceDB, Ladybug graph); conflict
+  # review needs an LLM, so LLM_API_KEY is required for the contradiction
+  # suite to measure anything. The port moves to 8001: zep holds 8000.
+  # cognee:
+  #   image: cognee/cognee:main
+  #   environment:
+  #     LLM_API_KEY: ${OPENAI_API_KEY:?set OPENAI_API_KEY}
+  #   ports: ["8001:8000"]
