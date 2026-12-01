@@ -13,7 +13,7 @@ adapter speaks to a self-hosted instance of the upstream service:
 | mem0     | `MEM0_URL`    | none (OSS)     | `docker run -p 8888:8888 mem0/mem0`                            |
 | zep      | `ZEP_URL`     | `ZEP_API_KEY`  | follow getzep/zep README; OSS server on `:8000`                |
 | letta    | `LETTA_URL`   | `LETTA_TOKEN`  | follow letta-ai/letta README; OSS server on `:8283`            |
-| cognee   | `COGNEE_URL`  | `COGNEE_API_KEY` / `COGNEE_TOKEN` | `docker run --env-file .env -p 8001:8000 cognee/cognee:main` (`.env` sets `LLM_API_KEY`), `COGNEE_URL=http://localhost:8001` beside zep |
+| cognee   | `COGNEE_URL`  | `COGNEE_API_KEY` / `COGNEE_TOKEN` | `docker run --env-file .env -p 8001:8000 cognee/cognee:main` (`.env` sets `LLM_API_KEY` and `ENABLE_BACKEND_ACCESS_CONTROL=false`), `COGNEE_URL=http://localhost:8001` beside zep |
 
 Run all of them against a suite once each backend is reachable:
 
