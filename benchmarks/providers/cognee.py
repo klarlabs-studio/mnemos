@@ -24,7 +24,13 @@ and run by remember()) asks the LLM to compare facts about one attribute of one
 entity drawn from at least two documents, and stores each disagreement it
 accepts as a FactConflict. It is skipped when the server has no LLM or
 EDGE_EVIDENCE_ENABLED is off, so a run with neither scores zero here for a
-configuration reason, not an architectural one. Each FactConflict's facts are
+configuration reason, not an architectural one. With Ollama it is also skipped
+for every entity unless OLLAMA_NUM_CTX is raised: the review budget is half the
+LLM's token ceiling, which for Ollama is OLLAMA_NUM_CTX (default 2048), and the
+review prompt alone is larger than the resulting ~1000 tokens. Set
+OLLAMA_NUM_CTX=16384 or more. The same value bounds graph extraction. Small
+local models also often fail the review's structured-output validation, which
+Cognee logs as "Conflict review failed for entities". Each FactConflict's facts are
 reported pairwise as contradictions, as text, so the suite's text matching maps
 them back to the input facts.
 

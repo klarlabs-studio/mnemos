@@ -131,7 +131,10 @@ services:
   # Adapter: benchmarks/providers/cognee.py (uncomment to enable in stack).
   # Embedded stores by default (SQLite, LanceDB, Ladybug graph); conflict
   # review needs an LLM, so LLM_API_KEY is required for the contradiction
-  # suite to measure anything. The port moves to 8001: zep holds 8000.
+  # suite to measure anything. With a local Ollama LLM, also set
+  # OLLAMA_NUM_CTX (16384 or more): at the 2048 default the review prompt
+  # does not fit its token budget and every entity is skipped.
+  # The port moves to 8001: zep holds 8000.
   # cognee:
   #   image: cognee/cognee:main
   #   environment:
