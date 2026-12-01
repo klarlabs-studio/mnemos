@@ -14,8 +14,8 @@ Talks to a self-hosted Cognee API server (``cognee/cognee`` image,
   per-case dataset (used for reset)
 - GET  /health — liveness
 
-Auth: the local server runs without it unless REQUIRE_AUTHENTICATION or
-backend access control is on. COGNEE_API_KEY is sent as ``X-Api-Key`` (Cognee
+Auth: since 1.6.x the server requires it by default. For a single-user local
+run, start it with ENABLE_BACKEND_ACCESS_CONTROL=false. COGNEE_API_KEY is sent as ``X-Api-Key`` (Cognee
 Cloud and API-key auth); COGNEE_TOKEN as a Bearer token (``/auth/login``).
 
 Contradictions: Cognee is the one competitor here with a documented conflict
@@ -126,14 +126,17 @@ class CogneeProvider:
         if not self._pending:
             return
         self._check_alive()
-        form: list[tuple[str, str]] = [("raw_data", text) for text in self._pending]
-        form += [
+        fields: list[tuple[str, str]] = [("raw_data", text) for text in self._pending]
+        fields += [
             ("datasetName", self._dataset_name),
             # Block until the graph is built, so the query sees it.
             ("run_in_background", "false"),
             # Run improve(), which holds the conflict review.
             ("self_improvement", "true"),
         ]
+        # A (None, value) part is a plain form field. A bare string would be
+        # sent as a file upload named "upload", which Cognee rejects with 400.
+        form = [(name, (None, value)) for name, value in fields]
         r = self._client.post(
             self._url("/api/v1/remember"),
             files=form,

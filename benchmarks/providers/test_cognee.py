@@ -63,7 +63,11 @@ class FakeCognee:
 
 
 def _form_fields(request: httpx.Request) -> dict[str, list[str]]:
-    """Parse a multipart body into {name: [values]} (text fields only)."""
+    """Parse a multipart body into {name: [values]}.
+
+    Fails on a part that carries a filename: Cognee validates raw_data and
+    datasetName as strings and rejects a file part with 400.
+    """
     content_type = request.headers["content-type"]
     boundary = content_type.split("boundary=")[1].encode()
     fields: dict[str, list[str]] = {}
@@ -72,6 +76,8 @@ def _form_fields(request: httpx.Request) -> dict[str, list[str]]:
         if b'name="' not in head:
             continue
         name = head.split(b'name="')[1].split(b'"')[0].decode()
+        if b"filename=" in head:
+            raise AssertionError(f"form field {name!r} was sent as a file upload")
         fields.setdefault(name, []).append(body.rstrip(b"\r\n").decode())
     return fields
 

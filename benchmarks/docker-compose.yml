@@ -136,4 +136,5 @@ services:
   #   image: cognee/cognee:main
   #   environment:
   #     LLM_API_KEY: ${OPENAI_API_KEY:?set OPENAI_API_KEY}
+  #     ENABLE_BACKEND_ACCESS_CONTROL: "false"  # single-user bench; auth is on by default
   #   ports: ["8001:8000"]
