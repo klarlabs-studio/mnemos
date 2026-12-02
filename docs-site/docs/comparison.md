@@ -30,9 +30,21 @@ A direct, dignified comparison against the AI-memory category. Where Mnemos does
 | First-party Python SDK | ✓ | ✓ | ✓ | ✓ | ✓ |
 | First-party TypeScript SDK | ✓ | ✓ | ✓ | ✓ | ✓ |
 | First-party Go SDK | ✗ | ✓ | ✗ | ✗ (Rust port exists) | ✓ |
-| Published cross-product benchmarks | ✓ LoCoMo 91.6, LongMemEval 93.4 | ⚠️ internal claims | ⚠️ MemGPT paper | ⚠️ self-reported BEAM (0.79 at 100K tokens, 0.67 at 10M), not cross-product | ⏳ harness shipped, numbers in progress |
+| Published cross-product benchmarks | ✓ LoCoMo 91.6, LongMemEval 93.4 | ⚠️ internal claims | ⚠️ MemGPT paper | ⚠️ self-reported BEAM (0.79 at 100K tokens, 0.67 at 10M), not cross-product | ⚠️ harness shipped; one local-model run against Cognee, tiny fixtures (see below) |
 
-Cognee cells were checked against its README and docs on 2026-11-29, and the contradiction and storage cells again on 2026-11-30, when its conflict review (documented in the API reference, missed on the first pass) and the Ladybug default graph store were found. "Not documented" means the docs describe no such mechanism, not that one was tested and found missing. The benchmark harness has a Cognee adapter (`benchmarks/providers/cognee.py`); no Cognee numbers are published yet.
+Cognee cells were checked against its README and docs on 2026-11-29, and the contradiction and storage cells again on 2026-11-30, when its conflict review (documented in the API reference, missed on the first pass) and the Ladybug default graph store were found. "Not documented" means the docs describe no such mechanism, not that one was tested and found missing. The benchmark harness has a Cognee adapter (`benchmarks/providers/cognee.py`).
+
+### First head-to-head run (2026-12-01)
+
+Both systems ran on the same local model (`llama3.1:8b` via Ollama), on the harness's in-tree seed fixtures:
+
+| Suite | n | Cognee F1 | Mnemos F1 |
+|---|---|---|---|
+| contradiction_detection | 5 | 0.20 (0 of 4 conflicts found) | 1.00 (4 of 4) |
+| locomo | 3 | 1.00 | 1.00 |
+| longmemeval | 3 | 1.00 | 1.00 |
+
+Read this as a result about one small local model, not a ranking. The fixtures are tiny, and Cognee both builds its graph and reviews conflicts with the LLM, so a larger model may change its contradiction score. Mnemos detects contradictions with rules and uses the LLM only to extract claims. Cognee on Ollama also needs `OLLAMA_NUM_CTX` raised to 16384 or more, or its conflict review skips every entity. The plan, the superseded runs and the caveats are in [`benchmarks/RESULTS.md`](https://github.com/klarlabs-studio/mnemos/blob/main/benchmarks/RESULTS.md).
 
 ## Where each one wins
 
