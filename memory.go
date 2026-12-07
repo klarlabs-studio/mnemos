@@ -427,6 +427,12 @@ type Result struct {
 	// TrustScore is the belief's canonical [0, 1] trust (ADR 0026):
 	// confidence × corroboration × freshness, plus outcome credit. It is the
 	// same value Get, the API and brain health report for this belief.
+	//
+	// It is computed when the belief is written and again whenever evidence
+	// is linked to it, so it is never a placeholder: a zero is a measured
+	// zero (no confidence, or evidence decayed to nothing), not "not yet
+	// scored". It is not the belief's Confidence, which is the asserted
+	// value trust starts from; trust discounts it for thin or stale evidence.
 	TrustScore float64
 
 	// Credibility is recall's [0, 1] ranking signal: trust combined with

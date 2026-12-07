@@ -306,8 +306,22 @@ func PersistArtifacts(ctx context.Context, conn *store.Conn, events []domain.Eve
 		return fmt.Errorf("unarchive reinforced claims: %w", err)
 	}
 
+	return RescoreTrust(ctx, conn, affected)
+}
+
+// RescoreTrust recomputes the trust of claimIDs after a write changed their
+// inputs (confidence, evidence count, latest evidence), preferring the scoped
+// recompute and falling back to a full pass on a backend without one. Every
+// write that stores a claim or links evidence to one must call it (or go
+// through PersistArtifacts): a write that skips it leaves the stored trust at
+// its previous value, or at the column default 0 for a new claim, which a
+// reader cannot tell apart from a measured zero (#598).
+func RescoreTrust(ctx context.Context, conn *store.Conn, claimIDs []string) error {
+	if len(claimIDs) == 0 {
+		return nil
+	}
 	if scoped, ok := conn.Claims.(ports.ScopedTrustScorer); ok {
-		if _, err := scoped.RecomputeTrustForClaims(ctx, affected, defaultTrustScorer()); err != nil {
+		if _, err := scoped.RecomputeTrustForClaims(ctx, claimIDs, defaultTrustScorer()); err != nil {
 			return fmt.Errorf("recompute trust: %w", err)
 		}
 		return nil
