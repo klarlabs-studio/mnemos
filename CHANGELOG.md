@@ -8,6 +8,11 @@ notable changes.
 
 ## [Unreleased]
 
+## [0.140.0] — 2026-12-07
+
+A newly remembered belief is scored for trust when it is written, instead of reading 0, and
+recall sufficiency grades the evidence behind the best answer, not how many beliefs came back.
+
 ### Fixed
 
 - **A newly remembered belief had a trust score of 0 until a later write rescored it
