@@ -142,14 +142,38 @@ func (e evidenceLinksExecutor) Execute(ctx context.Context, input any, _ axidoma
 	if err := e.conn.Claims.UpsertEvidence(ctx, in.Links); err != nil {
 		return axidomain.ExecutionResult{}, nil, fmt.Errorf("upsert evidence links: %w", err)
 	}
+	// Trust is f(confidence, evidence count, latest evidence), so a new link
+	// moves it. Writers that store a claim and then link its evidence in a
+	// separate write (MCP remember, CLI extract) never reached a rescore:
+	// the claim stayed at the column default 0, which a caller cannot tell
+	// apart from a measured zero (#598). Rescore exactly the linked claims,
+	// as PersistArtifacts does for an ingest batch.
+	if err := pipeline.RescoreTrust(ctx, e.conn, linkedClaimIDs(in.Links)); err != nil {
+		return axidomain.ExecutionResult{}, nil, fmt.Errorf("rescore evidenced claims: %w", err)
+	}
 	return axidomain.ExecutionResult{
 		Data:    writeCount{Accepted: len(in.Links)},
 		Summary: fmt.Sprintf("linked %d evidence row(s)", len(in.Links)),
 	}, ev("mnemos.write.evidence_links", map[string]any{"count": len(in.Links)}), nil
 }
 
-// EvidenceLinks upserts claim→event evidence links. Returns the number
-// accepted.
+// linkedClaimIDs returns the distinct claim ids a batch of evidence links
+// attaches to, in first-seen order.
+func linkedClaimIDs(links []domain.ClaimEvidence) []string {
+	seen := make(map[string]struct{}, len(links))
+	ids := make([]string, 0, len(links))
+	for _, l := range links {
+		if _, ok := seen[l.ClaimID]; ok || l.ClaimID == "" {
+			continue
+		}
+		seen[l.ClaimID] = struct{}{}
+		ids = append(ids, l.ClaimID)
+	}
+	return ids
+}
+
+// EvidenceLinks upserts claim→event evidence links and rescores the trust of
+// every claim they attach to. Returns the number accepted.
 func (w *Writer) EvidenceLinks(ctx context.Context, links []domain.ClaimEvidence) (int, error) {
 	out, err := dispatch[writeCount](ctx, w, actionWriteEvidenceLinks, evidenceLinksInput{Links: links})
 	return out.Accepted, err

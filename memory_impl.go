@@ -474,12 +474,16 @@ func (m *memory) RecallWithConflicts(ctx context.Context, q Query) ([]Result, []
 	return results, conflicts, nil
 }
 
-// sufficiencyOf builds the public "feeling of knowing" from a raw answer.
+// sufficiencyOf builds the public "feeling of knowing" from a raw answer. It
+// grades the best-supported belief on its own evidence, not the aggregate:
+// the aggregate's density term let unrelated recalled beliefs make a weak
+// answer sufficient, and marked a lone exact answer insufficient (#599).
 func sufficiencyOf(ans domain.Answer) Sufficiency {
+	conf := query.StrongestBeliefConfidence(ans.Claims, ans.Contradictions, clock.Now().UTC())
 	return Sufficiency{
-		Confidence: ans.Confidence,
+		Confidence: conf,
 		ClaimCount: len(ans.Claims),
-		Sufficient: len(ans.Claims) > 0 && ans.Confidence >= RecallSufficiencyFloor,
+		Sufficient: len(ans.Claims) > 0 && conf >= RecallSufficiencyFloor,
 		Floor:      RecallSufficiencyFloor,
 	}
 }

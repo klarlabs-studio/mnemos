@@ -315,6 +315,12 @@ func (e rememberClaimExecutor) Execute(ctx context.Context, input any, _ axidoma
 	if err := m.conn.Claims.UpsertEvidence(ctx, links); err != nil {
 		return axidomain.ExecutionResult{}, nil, fmt.Errorf("link evidence: %w", err)
 	}
+	// Score the new belief on the evidence just linked. Without this its trust
+	// stayed at the column default 0 until some later write happened to rescore
+	// it, and recall reported an assessed-looking zero (#598).
+	if err := pipeline.RescoreTrust(ctx, m.conn, []string{id}); err != nil {
+		return axidomain.ExecutionResult{}, nil, fmt.Errorf("score remembered claim: %w", err)
+	}
 	linkCount := len(links)
 
 	// Epistemic edge generation: relate the new claim to the existing corpus so

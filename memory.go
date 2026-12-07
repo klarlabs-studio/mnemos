@@ -427,6 +427,12 @@ type Result struct {
 	// TrustScore is the belief's canonical [0, 1] trust (ADR 0026):
 	// confidence × corroboration × freshness, plus outcome credit. It is the
 	// same value Get, the API and brain health report for this belief.
+	//
+	// It is computed when the belief is written and again whenever evidence
+	// is linked to it, so it is never a placeholder: a zero is a measured
+	// zero (no confidence, or evidence decayed to nothing), not "not yet
+	// scored". It is not the belief's Confidence, which is the asserted
+	// value trust starts from; trust discounts it for thin or stale evidence.
 	TrustScore float64
 
 	// Credibility is recall's [0, 1] ranking signal: trust combined with
@@ -452,14 +458,14 @@ type Result struct {
 	Excerpt string
 }
 
-// RecallSufficiencyFloor is the aggregate-confidence threshold at or above
-// which a recall is considered strong enough to answer on: below it (or with
-// no claims) the memory is too thin and the caller should gather more evidence
-// or abstain rather than confabulate. It mirrors the floor Mnemos uses
-// internally to gate its own corrective-retrieval pass, so the "feeling of
-// knowing" a caller reads is the same signal Mnemos acts on. The aggregate
-// confidence tops out around 0.7, so a genuinely grounded answer clears this
-// comfortably.
+// RecallSufficiencyFloor is the confidence at or above which a recall is
+// considered strong enough to answer on: below it (or with no claims) the
+// memory is too thin and the caller should gather more evidence or abstain
+// rather than confabulate. It is the same number as the floor Mnemos uses
+// internally to gate its own corrective-retrieval pass. Sufficiency applies it
+// to the best-supported recalled belief judged alone, which tops out at 0.54,
+// so a credible, fresh, uncontradicted belief clears it and a weakly evidenced
+// one does not, however many other beliefs recall returns.
 const RecallSufficiencyFloor = 0.35
 
 // Sufficiency is Mnemos's "feeling of knowing" for a recall — a deterministic
@@ -468,16 +474,28 @@ const RecallSufficiencyFloor = 0.35
 // evidence when its memory is thin, instead of stating a weakly-supported
 // conclusion as established fact.
 type Sufficiency struct {
-	// Confidence is the aggregate answer confidence in [0, 1] — a weighted
-	// blend of the recalled claims' trust, citation density, contradiction
-	// penalty, and freshness. Distinct from any single claim's Confidence.
+	// Confidence is the answer confidence in [0, 1] of the best-supported
+	// recalled belief, judged on its own evidence: a weighted blend of its
+	// credibility and freshness, less a penalty for every contradiction in the
+	// answer. Other recalled beliefs add nothing to it — they are other
+	// assertions, not evidence for this one — so recalling more cannot make an
+	// answer sufficient, and a single well-supported belief can. Distinct from
+	// any claim's own Confidence (the extractor's or caller's assertion),
+	// which it never reads directly.
+	//
+	// What it does not measure: whether the belief answers the question.
+	// Recall returns beliefs that share the question's content words (or its
+	// meaning, with an embedder); a well-supported belief about the right
+	// subject but the wrong attribute can still grade sufficient. Read the
+	// returned beliefs before relying on them.
 	Confidence float64
 
 	// ClaimCount is the number of claims the recall returned.
 	ClaimCount int
 
 	// Sufficient reports whether the recall clears the bar: Confidence at or
-	// above [RecallSufficiencyFloor] with at least one claim. When false, the
+	// above [RecallSufficiencyFloor] with at least one claim, i.e. at least
+	// one recalled belief is strong enough to answer on by itself. When false, the
 	// caller is holding thin memory and should seek evidence or abstain.
 	Sufficient bool
 
@@ -1510,10 +1528,10 @@ type Memory interface {
 	// deterministic verdict on whether the memory Mnemos holds is strong
 	// enough to answer confidently, or whether the caller should seek more
 	// evidence (or abstain) rather than confabulate. The [Sufficiency]
-	// carries the aggregate answer confidence, the claim count, and the
-	// Sufficient flag (confidence at or above [RecallSufficiencyFloor] with
-	// at least one claim). The []Result is identical to what Recall returns;
-	// no extra work beyond surfacing the confidence Recall already computes.
+	// carries the confidence of the best-supported recalled belief judged
+	// alone, the claim count, and the Sufficient flag (that confidence at or
+	// above [RecallSufficiencyFloor] with at least one claim). The []Result is
+	// identical to what Recall returns.
 	RecallWithSufficiency(ctx context.Context, q Query) ([]Result, Sufficiency, error)
 
 	// RecallWithEffort recalls under an Expected-Value-of-Control budget: it

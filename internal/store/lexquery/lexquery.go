@@ -46,6 +46,11 @@ func Terms(s string) []string {
 	return content
 }
 
+// IsStopword reports whether tok (lower-case) is a function word that Terms
+// drops. Rankers that tokenize differently from Terms use it to apply the same
+// content-word rule, so a question cannot match a record on "the" alone.
+func IsStopword(tok string) bool { return stopwords[tok] }
+
 func isSeparator(r rune) bool { return !unicode.IsLetter(r) && !unicode.IsDigit(r) }
 
 // keep drops single letters ("s" from "what's"), which match nearly every

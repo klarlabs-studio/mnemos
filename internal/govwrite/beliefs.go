@@ -61,6 +61,18 @@ func (e beliefsExecutor) Execute(ctx context.Context, input any, _ axidomain.Cap
 			return axidomain.ExecutionResult{}, nil, fmt.Errorf("upsert evidence links: %w", err)
 		}
 	}
+	// Trust is derived here from the belief's confidence and the evidence this
+	// store holds for it (ADR 0026), never carried over from the sender, so
+	// rescore what this write touched: the claims written and every claim the
+	// batch linked evidence to, including held beliefs a restatement folded
+	// onto (#598).
+	touched := linkedClaimIDs(res.Links)
+	for _, c := range res.Claims {
+		touched = append(touched, c.ID)
+	}
+	if err := pipeline.RescoreTrust(ctx, e.conn, touched); err != nil {
+		return axidomain.ExecutionResult{}, nil, fmt.Errorf("rescore written beliefs: %w", err)
+	}
 	out := BeliefsResult{Accepted: len(in.Claims), Folded: res.Folded(), Remapped: res.Remap}
 	return axidomain.ExecutionResult{
 		Data:    out,

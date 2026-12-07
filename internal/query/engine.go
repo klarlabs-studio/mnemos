@@ -10,6 +10,8 @@ import (
 	"sync/atomic"
 	"time"
 
+	"go.klarlabs.de/mnemos/internal/store/lexquery"
+
 	"go.klarlabs.de/mnemos/internal/clock"
 	"go.klarlabs.de/mnemos/internal/domain"
 	"go.klarlabs.de/mnemos/internal/embedding"
@@ -1376,6 +1378,30 @@ func computeConfidence(claims []domain.Claim, contradictions []domain.Relationsh
 	return confidence
 }
 
+// StrongestBeliefConfidence is the answer confidence of the best-supported
+// belief in claims, each judged alone: computeConfidence over that one belief,
+// with every contradiction in the answer still subtracting. It is what recall
+// sufficiency gates on (#599).
+//
+// The aggregate counts retrieved beliefs as citation density, so breadth stood
+// in for support in both directions: four lexically related beliefs that did
+// not answer the question lifted a weak answer over the floor, and an exact,
+// well-evidenced belief recalled alone fell under it because nothing else came
+// back. Corroboration of a belief is already in its trust (the evidence behind
+// it, with dependent sources counted as repeats); other beliefs are other
+// assertions, not more evidence for this one. A single belief can reach 0.54
+// here (0.4 credibility + 0.04 density + 0.1 recency), so the 0.35 floor still
+// needs a credible, fresh, uncontradicted belief to pass.
+func StrongestBeliefConfidence(claims []domain.Claim, contradictions []domain.Relationship, now time.Time) float64 {
+	best := 0.0
+	for _, c := range claims {
+		if v := computeConfidence([]domain.Claim{c}, contradictions, now); v > best {
+			best = v
+		}
+	}
+	return best
+}
+
 // expandClaimsByHops does a BFS through the relationship graph from the
 // given seed claims, returning the newly-discovered claims (not the seeds
 // themselves). hopDistance is mutated in place: each newly-seen claim is
@@ -2189,6 +2215,25 @@ func docTokens(text string) []string {
 	return out
 }
 
+// contentTokens drops the function words from question tokens, keeping them
+// all only when nothing else remains — the rule lexquery.Terms applies to the
+// full-text leg. This ranker is the fallback when that leg finds nothing and
+// no embedder is configured; scoring on "the" or "is" there made every record
+// sharing a function word a hit, so an unrelated question retrieved a belief
+// and recall graded it sufficient (#599).
+func contentTokens(tokens []string) []string {
+	out := make([]string, 0, len(tokens))
+	for _, t := range tokens {
+		if !lexquery.IsStopword(t) {
+			out = append(out, t)
+		}
+	}
+	if len(out) == 0 {
+		return tokens
+	}
+	return out
+}
+
 // rankEvents scores events against the question using BM25, a standard
 // information retrieval algorithm that accounts for term frequency,
 // inverse document frequency, and document length normalization.
@@ -2197,7 +2242,7 @@ func rankEvents(question string, events []domain.Event, limit int) []domain.Even
 		return nil
 	}
 
-	qTokens := docTokens(question)
+	qTokens := contentTokens(docTokens(question))
 	if len(qTokens) == 0 {
 		return nil
 	}
