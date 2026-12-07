@@ -10,6 +10,22 @@ notable changes.
 
 ### Fixed
 
+- **A newly remembered belief had a trust score of 0 until a later write rescored it
+  (#598).** MCP `remember`, `remember_belief`, CLI `extract`, REST `POST /v1/beliefs` and
+  gRPC `AppendBeliefs` stored a claim and linked its evidence without rescoring trust. So
+  recall reported `trust_score` 0 for a 0.95-confidence decision, and a reader could not
+  tell that from a measured zero. Every write that links evidence now rescores the claims it
+  touched (`pipeline.RescoreTrust`, the same scoped rescore `PersistArtifacts` uses). Trust
+  is still derived from confidence, evidence and freshness, never copied from confidence.
+- **Recall sufficiency followed how much was recalled, not the evidence behind it (#599).**
+  Without an embedder, the fallback ranker matched stop words, so a question about anything
+  retrieved any belief containing "the", and that recall was graded sufficient. Sufficiency
+  also read the aggregate answer confidence, whose citation-density term counts recalled
+  beliefs. Unrelated beliefs could lift a weak answer over the floor, and a single exact
+  answer fell under it. The fallback ranker now ignores stop words, and sufficiency grades
+  the best-supported belief on its own (`query.StrongestBeliefConfidence`).
+  `Sufficiency.Confidence` now reports that per-belief value. The 0.35 floor is unchanged.
+
 - **`make brain-eval` could report a different `mean_trust` for the same scenario on a loaded
   machine (#587).** A recall's write-backs run on a goroutine, and the answer waits for them
   at most one second. Under `-race` on a busy machine they took longer and kept reading the
