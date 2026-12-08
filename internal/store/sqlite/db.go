@@ -781,6 +781,16 @@ CREATE TABLE IF NOT EXISTS relate_token_state (
 			"error", err)
 	}
 
+	// Beliefs written before #598 were never scored and still read trust 0
+	// (#602). Same rule again: what this pass scores stays scored, and what it
+	// could not reach is retried on the next open.
+	if n, err := reconcileUnscoredTrust(db); err != nil {
+		slog.Warn("never-scored beliefs not reconciled yet; they read trust 0 until a later open finishes",
+			"scored", n, "error", err)
+	} else if n > 0 {
+		slog.Info("scored beliefs written without trust before v0.140.0", "scored", n)
+	}
+
 	return nil
 }
 

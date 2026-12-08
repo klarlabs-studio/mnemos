@@ -103,7 +103,9 @@ func printTrustBackfillPlan(p trustBackfillPlan) {
 	for _, v := range versions {
 		label := v
 		if label == "" {
-			label = "(unversioned, trust/v1)"
+			// Scored before versioning (trust/v1), or never scored at all:
+			// a pre-v0.140.0 remember left the column defaults (#602).
+			label = "(unversioned: trust/v1 or never scored)"
 		}
 		fmt.Printf("    %-26s %d\n", label, p.ByVersion[v])
 	}
