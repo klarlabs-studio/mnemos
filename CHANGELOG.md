@@ -8,6 +8,23 @@ notable changes.
 
 ## [Unreleased]
 
+### Fixed
+
+- **Beliefs remembered before v0.140.0 still read trust 0 after upgrading (#602).** #598
+  fixed the writes but not the rows already written. A pre-v0.140.0 `remember`,
+  `remember_belief`, `extract` or id-addressed belief write left trust at the column default:
+  0, with no computed-at instant and no model version. On an upgraded brain, recall reported
+  trust 0 for evidenced 0.95-confidence decisions and graded them insufficient (0.344 against
+  the 0.35 floor). A fresh brain holding the same records graded 0.441. Opening a SQLite or
+  libSQL brain now scores those beliefs from the evidence they already carry, with the same
+  scoped rescore every write uses. It scores only beliefs that were never scored and that have
+  at least one live evidence link. A belief with no evidence keeps its 0, a measured or
+  versioned score is left alone, and confidence, evidence and history are not changed. The
+  pass runs in bounded batches, stamps what it scores, and resumes on the next open if
+  interrupted. **Postgres and MySQL brains are not reconciled on open:** run
+  `mnemos recompute-trust --stale` once after upgrading. It selects the same rows (listed as
+  `unversioned: trust/v1 or never scored`) and rescores them in verified batches.
+
 ## [0.140.0] — 2026-12-07
 
 A newly remembered belief is scored for trust when it is written, instead of reading 0, and
