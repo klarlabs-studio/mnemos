@@ -88,6 +88,7 @@ Four kinds of document live here, kept apart so each is trusted for what it is.
 - [Setting up mnemos as a global brain for Claude Code — UX walkthrough](notes/global-brain-setup-ux.md)
 - [Making the brain better — research synthesis](notes/RESEARCH-brain-enhancements.md)
 - [Toward a perfect agent brain — research synthesis, part 2](notes/RESEARCH-perfect-agent-brain.md)
+- [Recall ranking baseline: direct answers vs incidental context (#605)](notes/recall-ranking-baseline-605.md)
 - [Brainstorm: a central brain that also holds repo-isolated knowledge](notes/design/central-plus-repo-brain.md)
 - [Show HN draft — Mnemos](notes/launch/hn-show.md)
 - [LinkedIn launch draft — Mnemos](notes/launch/linkedin.md)
