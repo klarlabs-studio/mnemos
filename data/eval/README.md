@@ -20,6 +20,7 @@ data/eval/
 ├── relationship_detection.yaml   # Relate engine eval (12 cases)
 ├── llm_extraction.yaml           # LLM extraction tests (requires API key)
 ├── retrieval.yaml                # Ranker comparison, MRR per strategy
+├── recall_ranking.yaml           # Direct answers vs incidental context through Recall (#605); measures, never gates
 └── brainbench/                   # Cognitive-process A/B experiments (see below)
 ```
 
@@ -38,6 +39,12 @@ go test ./data/eval/ -run TestPrecisionRecall -v
 
 # Relationship detection precision/recall
 go test ./data/eval/ -run TestRelationshipDetection -v
+
+# Recall ranking baseline (#605): top-1, recall@k, sufficiency, contradictions
+go test ./data/eval/ -run TestRecallRankingBaseline -v
+# ...plus a real local embedding arm (synthetic text only), JSON report
+MNEMOS_RECALL_EVAL_OLLAMA_EMBED=nomic-embed-text MNEMOS_RECALL_EVAL_REPORT=/tmp/rr.json \
+  go test ./data/eval/ -run TestRecallRankingBaseline -v
 
 # Robustness tests (substring matching for noisy inputs)
 go test ./data/eval/ -run TestRobustness -v
