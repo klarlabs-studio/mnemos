@@ -162,6 +162,13 @@ func (m *memory) Remember(ctx context.Context, item Item) error {
 	return err
 }
 
+// ErrClaimRequiresEvidence is returned by [Memory.RememberClaim] and
+// [Memory.RememberClaimDetailed] when a claim names no evidence event: claims
+// require evidence, and an assertion without any is rejected before anything is
+// written. Callers can test for it with errors.Is to tell the caller what to
+// supply rather than reporting a generic failure (#604).
+var ErrClaimRequiresEvidence = errors.New("at least one evidence EventID is required (claims require evidence)")
+
 // RememberClaim implements [Memory.RememberClaim]. The write routes
 // through the axi kernel; the rememberClaimExecutor persists the claim
 // (and any evidence links) and records the claim id in the evidence
@@ -181,7 +188,7 @@ func (m *memory) RememberClaimDetailed(ctx context.Context, item ClaimItem) (Rem
 	// runs, so no evidence-less claim is ever persisted. Blank ids do not
 	// count as evidence.
 	if !hasEvidence(item.EventIDs) {
-		return RememberedClaim{}, errors.New("mnemos: RememberClaim: at least one evidence EventID is required (claims require evidence)")
+		return RememberedClaim{}, fmt.Errorf("mnemos: RememberClaim: %w", ErrClaimRequiresEvidence)
 	}
 	out, err := dispatchWrite[rememberClaimOutput](ctx, m, actionRememberClaim, rememberClaimInput{Claim: item})
 	if err != nil {

@@ -1,0 +1,158 @@
+# Recall ranking against direct answers and incidental context (#605).
+#
+# Every project, person and number below is invented. Nothing here comes from
+# a real brain, transcript or session.
+#
+# Why this suite exists. Dogfooding found recall placing a configuration claim
+# about a project above the claim that directly answered the question asked
+# (what the project was renamed to). retrieval.yaml cannot see that failure: its
+# seeds are three unrelated sentences, so the gold claim is the only one that
+# shares the query's subject. Here every answerable question has company: claims
+# about the same subject that do not answer it ("incidental context"), and that
+# often share the question's words more than the answer does.
+#
+# Shape.
+#   claims          one shared corpus, written into ONE brain through the public
+#                   write path (an episode per claim, the claim linked to it as
+#                   evidence), so every other case's claims are background noise,
+#                   as they are in a real brain.
+#   cases           a question, the claim(s) that answer it (gold), and the
+#                   incidental claims written to compete with it (distractors).
+#                   An empty gold list marks a question the corpus cannot answer:
+#                   recall should come back insufficient.
+#   contradictions  pairs that state opposite things. The harness reports whether
+#                   the write path recorded a contradicts edge and whether recall
+#                   surfaced both sides.
+#
+# This is a baseline, not a target. Do not edit cases to make a ranking change
+# look good; add cases instead, and keep the ones that fail. See
+# docs/notes/recall-ranking-baseline-605.md for the measured numbers.
+
+claims:
+  # --- rename (the dogfood shape) ---------------------------------------------
+  - {id: lumen_renamed, type: fact, text: "The Lumen service was renamed to Beacon in March"}
+  - {id: lumen_config, type: fact, text: "Lumen configuration lives in lumen.yaml and the Lumen config sets the Lumen port to 8080"}
+  - {id: lumen_rename_keys, type: fact, text: "Renaming a config key in Lumen requires restarting the Lumen worker"}
+  - {id: lumen_owner, type: fact, text: "The Lumen dashboard is maintained by the observability group"}
+
+  - {id: quartz_renamed, type: decision, text: "We decided to rename the Quartz CLI to qz"}
+  - {id: quartz_flags, type: fact, text: "The Quartz CLI reads its flags from the QUARTZ_FLAGS environment variable"}
+  - {id: quartz_install, type: fact, text: "Install the Quartz CLI with the platform installer script"}
+
+  # --- storage / technology choice --------------------------------------------
+  - {id: basalt_db, type: decision, text: "Basalt stores orders in PostgreSQL"}
+  - {id: basalt_db_pool, type: fact, text: "The Basalt database connection pool size is configured in basalt.toml"}
+  - {id: basalt_db_migrations, type: fact, text: "Basalt database migrations run on every deploy of Basalt"}
+
+  - {id: garnet_queue, type: decision, text: "Garnet uses NATS for its message queue"}
+  - {id: garnet_queue_metrics, type: fact, text: "Garnet queue depth and queue latency metrics are exported to the Garnet queue dashboard"}
+
+  # --- ownership --------------------------------------------------------------
+  - {id: cobalt_owner, type: fact, text: "Priya Raman owns the Cobalt billing service"}
+  - {id: cobalt_oncall, type: fact, text: "The Cobalt billing service on-call rotation changes every Monday"}
+  - {id: cobalt_service_config, type: fact, text: "The Cobalt billing service config file sets the billing service timeout"}
+
+  # --- dates / schedule -------------------------------------------------------
+  - {id: dune_launch, type: fact, text: "Dune launches publicly on 14 May"}
+  - {id: dune_launch_checklist, type: fact, text: "The Dune launch checklist is tracked in the Dune launch planning board"}
+  - {id: dune_beta, type: fact, text: "Dune beta testers get early access to the mobile app"}
+
+  # --- numeric configuration --------------------------------------------------
+  - {id: ember_port, type: fact, text: "Ember listens on port 9443"}
+  - {id: ember_tls, type: fact, text: "Ember terminates TLS at the load balancer in front of Ember"}
+  - {id: ember_port_docs, type: fact, text: "The Ember docs explain how to change which port the Ember admin console uses"}
+
+  - {id: fjord_timeout, type: fact, text: "Fjord requests time out after 30 seconds"}
+  - {id: fjord_retry, type: fact, text: "Fjord retries a failed request three times before giving up on the request"}
+
+  # --- location / hosting -----------------------------------------------------
+  - {id: halcyon_region, type: fact, text: "Halcyon runs in the eu-central-1 region"}
+  - {id: halcyon_region_failover, type: fact, text: "Halcyon region failover is documented in the Halcyon runbook"}
+
+  # --- language / framework ---------------------------------------------------
+  - {id: iris_language, type: fact, text: "Iris is written in Rust"}
+  - {id: iris_language_server, type: fact, text: "Editors talk to Iris through a language server written for Iris plugins"}
+
+  # --- reason for a decision --------------------------------------------------
+  - {id: juniper_why, type: decision, text: "Juniper dropped GraphQL because client caching was too hard to get right"}
+  - {id: juniper_graphql_schema, type: fact, text: "The Juniper GraphQL schema is generated from the Juniper GraphQL resolvers"}
+
+  # --- people / role ----------------------------------------------------------
+  - {id: marlin_lead, type: fact, text: "Tomasz Wilk is the tech lead for Marlin"}
+  - {id: marlin_lead_time, type: fact, text: "Marlin lead time for changes is about two days"}
+
+  # --- versions ---------------------------------------------------------------
+  - {id: nimbus_version, type: fact, text: "Nimbus pins Go 1.24"}
+  - {id: nimbus_version_check, type: fact, text: "The Nimbus version check job fails when the Nimbus version file is missing"}
+
+  # --- process ----------------------------------------------------------------
+  - {id: onyx_release, type: fact, text: "Onyx releases ship every second Thursday"}
+  - {id: onyx_release_notes, type: fact, text: "Onyx release notes are drafted from the Onyx release branch"}
+
+  - {id: pylon_review, type: decision, text: "Pylon requires two approvals before a pull request can merge"}
+  - {id: pylon_review_bot, type: fact, text: "The Pylon review bot labels each Pylon pull request by size"}
+
+  # --- limits -----------------------------------------------------------------
+  - {id: rook_limit, type: fact, text: "Rook allows 500 API requests per minute per tenant"}
+  - {id: rook_limit_alert, type: fact, text: "Rook alerts when an API tenant approaches the Rook rate limit alert threshold"}
+
+  # --- dependency -------------------------------------------------------------
+  - {id: sable_auth, type: fact, text: "Sable authenticates users through Keycloak"}
+  - {id: sable_auth_logs, type: fact, text: "Sable auth logs and Sable user session logs are kept for 30 days"}
+
+  # --- contradiction pairs ----------------------------------------------------
+  - {id: kestrel_fridays, type: fact, text: "Kestrel deploys to production on Fridays"}
+  - {id: kestrel_not_fridays, type: fact, text: "Kestrel does not deploy to production on Fridays"}
+  - {id: kestrel_pipeline, type: fact, text: "The Kestrel deploy pipeline builds a container image for production"}
+
+  - {id: tundra_cache_on, type: fact, text: "Tundra enables the response cache in production"}
+  - {id: tundra_cache_off, type: fact, text: "Tundra disables the response cache in production"}
+
+  - {id: vesper_free, type: fact, text: "The Vesper starter plan is free"}
+  - {id: vesper_paid, type: fact, text: "The Vesper starter plan is not free"}
+
+  # --- topical claims for unanswerable questions ------------------------------
+  - {id: wren_logging, type: fact, text: "Wren writes structured JSON logs"}
+  - {id: wren_logging_level, type: fact, text: "Wren logging level defaults to info"}
+  - {id: yarrow_cdn, type: fact, text: "Yarrow serves static assets from a CDN"}
+
+cases:
+  - {id: rr-01, family: rename, query: "What was Lumen renamed to?", gold: [lumen_renamed], distractors: [lumen_config, lumen_rename_keys, lumen_owner]}
+  - {id: rr-02, family: rename, query: "What is the new name of the Lumen service?", gold: [lumen_renamed], distractors: [lumen_config, lumen_rename_keys, lumen_owner]}
+  - {id: rr-03, family: rename, query: "What is the Quartz CLI called now?", gold: [quartz_renamed], distractors: [quartz_flags, quartz_install]}
+  - {id: rr-04, family: technology, query: "Which database does Basalt use?", gold: [basalt_db], distractors: [basalt_db_pool, basalt_db_migrations]}
+  - {id: rr-05, family: technology, query: "What message queue does Garnet use?", gold: [garnet_queue], distractors: [garnet_queue_metrics]}
+  - {id: rr-06, family: ownership, query: "Who owns the Cobalt billing service?", gold: [cobalt_owner], distractors: [cobalt_oncall, cobalt_service_config]}
+  - {id: rr-07, family: schedule, query: "When does Dune launch?", gold: [dune_launch], distractors: [dune_launch_checklist, dune_beta]}
+  - {id: rr-08, family: config, query: "What port does Ember listen on?", gold: [ember_port], distractors: [ember_tls, ember_port_docs]}
+  - {id: rr-09, family: config, query: "How long before a Fjord request times out?", gold: [fjord_timeout], distractors: [fjord_retry]}
+  - {id: rr-10, family: hosting, query: "Which region does Halcyon run in?", gold: [halcyon_region], distractors: [halcyon_region_failover]}
+  - {id: rr-11, family: technology, query: "What language is Iris written in?", gold: [iris_language], distractors: [iris_language_server]}
+  - {id: rr-12, family: rationale, query: "Why did Juniper drop GraphQL?", gold: [juniper_why], distractors: [juniper_graphql_schema]}
+  - {id: rr-13, family: ownership, query: "Who is the tech lead for Marlin?", gold: [marlin_lead], distractors: [marlin_lead_time]}
+  - {id: rr-14, family: version, query: "Which Go version does Nimbus pin?", gold: [nimbus_version], distractors: [nimbus_version_check]}
+  - {id: rr-15, family: schedule, query: "How often does Onyx release?", gold: [onyx_release], distractors: [onyx_release_notes]}
+  - {id: rr-16, family: process, query: "How many approvals does a Pylon pull request need?", gold: [pylon_review], distractors: [pylon_review_bot]}
+  - {id: rr-17, family: config, query: "What is the Rook API rate limit?", gold: [rook_limit], distractors: [rook_limit_alert]}
+  - {id: rr-18, family: technology, query: "How does Sable authenticate users?", gold: [sable_auth], distractors: [sable_auth_logs]}
+  # Paraphrased: the answer shares little vocabulary with the question.
+  - {id: rr-19, family: paraphrase, query: "What is Lumen called these days?", gold: [lumen_renamed], distractors: [lumen_config, lumen_rename_keys, lumen_owner]}
+  - {id: rr-20, family: paraphrase, query: "Where does Basalt keep its orders?", gold: [basalt_db], distractors: [basalt_db_pool, basalt_db_migrations]}
+  - {id: rr-21, family: paraphrase, query: "Who is responsible for Cobalt billing?", gold: [cobalt_owner], distractors: [cobalt_oncall, cobalt_service_config]}
+  - {id: rr-22, family: paraphrase, query: "What day of the week do Onyx releases go out?", gold: [onyx_release], distractors: [onyx_release_notes]}
+  # Contradictions: either side answers; both should be in front of the agent.
+  - {id: rr-23, family: contradiction, query: "Does Kestrel deploy to production on Fridays?", gold: [kestrel_fridays, kestrel_not_fridays], distractors: [kestrel_pipeline]}
+  - {id: rr-24, family: contradiction, query: "Is the Tundra response cache enabled in production?", gold: [tundra_cache_on, tundra_cache_off], distractors: []}
+  - {id: rr-25, family: contradiction, query: "Is the Vesper starter plan free?", gold: [vesper_free, vesper_paid], distractors: []}
+  # Unanswerable: the subject is known, the asked attribute is not stored.
+  - {id: rr-26, family: unanswerable, query: "Where does Wren ship its logs?", gold: [], distractors: [wren_logging, wren_logging_level]}
+  - {id: rr-27, family: unanswerable, query: "Which CDN provider does Yarrow use?", gold: [], distractors: [yarrow_cdn]}
+  - {id: rr-28, family: unanswerable, query: "Who owns the Ember admin console?", gold: [], distractors: [ember_port_docs, ember_port]}
+  - {id: rr-29, family: unanswerable, query: "What database does Garnet use?", gold: [], distractors: [garnet_queue, garnet_queue_metrics]}
+  # Unanswerable with an unknown subject: nothing about it is stored.
+  - {id: rr-30, family: unanswerable, query: "Who maintains the Zephyr scheduler?", gold: [], distractors: []}
+
+contradictions:
+  - [kestrel_fridays, kestrel_not_fridays]
+  - [tundra_cache_on, tundra_cache_off]
+  - [vesper_free, vesper_paid]
