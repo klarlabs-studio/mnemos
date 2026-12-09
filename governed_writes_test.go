@@ -2,6 +2,7 @@ package mnemos_test
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"strings"
 	"sync"
@@ -133,6 +134,11 @@ func TestRememberClaim_RejectsClaimWithoutEvidence(t *testing.T) {
 	if err == nil {
 		t.Fatal("RememberClaim with no evidence returned nil error; expected rejection")
 	}
+	// Callers (the CLI's `claim record`) tell the user what to supply on this
+	// error, so it must stay identifiable (#604).
+	if !errors.Is(err, mnemos.ErrClaimRequiresEvidence) {
+		t.Errorf("RememberClaim error = %v, want errors.Is ErrClaimRequiresEvidence", err)
+	}
 	if id != "" {
 		t.Errorf("RememberClaim returned non-empty id %q on rejection", id)
 	}
@@ -159,6 +165,9 @@ func TestRememberClaim_RejectsBlankEvidenceIDs(t *testing.T) {
 	})
 	if err == nil {
 		t.Fatal("RememberClaim with blank EventIDs returned nil error; expected rejection")
+	}
+	if !errors.Is(err, mnemos.ErrClaimRequiresEvidence) {
+		t.Errorf("RememberClaim error = %v, want errors.Is ErrClaimRequiresEvidence", err)
 	}
 }
 
