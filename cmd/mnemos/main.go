@@ -261,6 +261,8 @@ func main() {
 		recomputeContested(flags.DryRun, flags)
 	case "recompute-half-life":
 		handleRecomputeHalfLife(args, flags)
+	case "orphans":
+		handleOrphans(args, flags)
 	case "dedup":
 		handleDedupe(args, flags)
 	case "prune":
@@ -1523,6 +1525,7 @@ func printUsage() {
 	fmt.Println("    [--batch N]                        resumable batches (the upgrade path)")
 	fmt.Println("  recompute-contested [--dry-run]      Clear contested status the current heuristic no longer assigns")
 	fmt.Println("  recompute-half-life [--dry-run]      Backfill the per-claim freshness half-life on rows that have none")
+	fmt.Println("  orphans [--list] [repair [--apply]]  Inventory beliefs without a stored source; preview or apply verified repairs")
 	fmt.Println("    [--batch N]                        (every row predating the #331 fix); never overwrites a value already set")
 	fmt.Println("  dedup [--threshold T] [--force]      Merge near-duplicate claims by embedding similarity (dry-run by default)")
 	fmt.Println("  prune --narration [--dry-run]        Deprecate stored conversational pollution the extraction filter now catches")

@@ -29,10 +29,16 @@ func hopAdmissionFixture(t *testing.T, seed, hop domain.Claim, now time.Time) En
 
 	events := fakeEventRepo{events: []domain.Event{
 		{ID: "ev_seed", RunID: "r", Content: "Seed event about cache eviction policy", Timestamp: now},
+		// The neighbour's own source: every belief traces to an episode, and
+		// one without a stored source is not answer support (#610).
+		{ID: "ev_hop", RunID: "r", Content: "Background note on queue sizing", Timestamp: now},
 	}}
 	repo := fakeClaimRepo{
-		claims:   []domain.Claim{seed},
-		evidence: []domain.ClaimEvidence{{ClaimID: seed.ID, EventID: "ev_seed"}},
+		claims: []domain.Claim{seed},
+		evidence: []domain.ClaimEvidence{
+			{ClaimID: seed.ID, EventID: "ev_seed"},
+			{ClaimID: hop.ID, EventID: "ev_hop"},
+		},
 	}
 	wrapper := hopFakeClaimRepo{fakeClaimRepo: repo, all: []domain.Claim{seed, hop}}
 	edge := domain.Relationship{

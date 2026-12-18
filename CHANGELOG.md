@@ -10,6 +10,22 @@ notable changes.
 
 ### Fixed
 
+- **Beliefs without a stored source could support answers, and brain health could not say why
+  they had none (#610).** `orphan_claims` was one number. `mnemos orphans` is a read-only
+  inventory of the live beliefs that splits it by cause: `missing_link` (no evidence link
+  recorded), `missing_source` (linked to an episode that is not stored) and `unsupported`
+  (every link closed, or every linked episode retracted). Each belief is listed with whether it
+  may support an answer and why. Without `--list` it prints counts only. Recall now keeps
+  these beliefs out of answer support on the two paths that do not start from a retrieved
+  episode, claim search and hop expansion. Beliefs reached through an episode already had
+  evidence. Nothing is deleted or rewritten. `mnemos orphans repair` previews by default.
+  With `--apply` it reattaches a `missing_link` belief only to its original source: one stored,
+  unretracted episode of the belief's recorded `source_document`, ingested before the
+  belief, that states the belief verbatim. The source is checked again at write time, the
+  write goes through the governed writer, each link is journaled (`evidence_repair`), and a
+  repeat links nothing. `missing_source` and `unsupported` beliefs are never repaired, and
+  links are never guessed.
+
 - **Beliefs remembered before v0.140.0 still read trust 0 after upgrading (#602).** #598
   fixed the writes but not the rows already written. A pre-v0.140.0 `remember`,
   `remember_belief`, `extract` or id-addressed belief write left trust at the column default:
