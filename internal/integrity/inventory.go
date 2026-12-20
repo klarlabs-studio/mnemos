@@ -7,6 +7,7 @@ import (
 
 	"go.klarlabs.de/mnemos/internal/domain"
 	"go.klarlabs.de/mnemos/internal/ports"
+	"go.klarlabs.de/mnemos/internal/recorded"
 	"go.klarlabs.de/mnemos/internal/retraction"
 )
 
@@ -39,7 +40,7 @@ type Repos struct {
 	Journal ports.JournalRepository
 }
 
-// idBatch bounds the ids in one ListByIDs/ListClosedEvidenceByClaimIDs call.
+// idBatch bounds the ids in one ListByIDs call.
 const idBatch = 500
 
 // Inventory classifies every live belief. It writes nothing.
@@ -87,7 +88,7 @@ func classifyAll(ctx context.Context, r Repos, claims []domain.Claim, links []do
 		}
 	}
 	sort.Strings(unlinked)
-	closed, err := closedLinks(ctx, r.Claims, unlinked)
+	closed, err := recorded.ClosedEvidenceByClaim(ctx, r.Claims, unlinked)
 	if err != nil {
 		return Report{}, err
 	}
@@ -173,21 +174,6 @@ func retractedEvents(ctx context.Context, journal ports.JournalRepository, store
 	for id, h := range hist {
 		if h.RetractedAt(timeZero) {
 			out[id] = true
-		}
-	}
-	return out, nil
-}
-
-// closedLinks returns the closed evidence history of claimIDs, by claim.
-func closedLinks(ctx context.Context, claims ports.ClaimRepository, claimIDs []string) (map[string][]domain.ClosedEvidence, error) {
-	out := map[string][]domain.ClosedEvidence{}
-	for start := 0; start < len(claimIDs); start += idBatch {
-		got, err := claims.ListClosedEvidenceByClaimIDs(ctx, claimIDs[start:min(len(claimIDs), start+idBatch)])
-		if err != nil {
-			return nil, fmt.Errorf("list closed evidence: %w", err)
-		}
-		for _, c := range got {
-			out[c.ClaimID] = append(out[c.ClaimID], c)
 		}
 	}
 	return out, nil
