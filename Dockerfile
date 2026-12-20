@@ -8,7 +8,7 @@
 # needs the other's inputs.
 ARG BINARY_SOURCE=source
 
-FROM golang:1.27.4-alpine3.23@sha256:f70850ef6ce341e8b6427f677049145d63c0b7ce002d4d7e3d464828b1b96dcd AS binary-source
+FROM golang:1.27.5-alpine3.25@sha256:116c17d8c68fa18fe4d06e6701246279c4640780f2b45d91282fa33b3bc8e3b1 AS binary-source
 WORKDIR /src
 COPY go.mod go.sum ./
 RUN go mod download
