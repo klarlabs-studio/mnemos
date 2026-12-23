@@ -77,6 +77,36 @@ func TestEngineExtract_BindsShortAnswerToItsQuestion(t *testing.T) {
 			notWant: []string{"Which region hosts the orders-api primary database? Not sure"},
 		},
 		{
+			name: "a non-answer with more words is not bound",
+			content: "user: Which region hosts the orders-api primary database?\n" +
+				"assistant: Not sure yet.",
+			notWant: []string{"Which region hosts the orders-api primary database? Not sure yet"},
+		},
+		{
+			name: "a non-answer followed by an apology is not bound",
+			content: "user: Which region hosts the orders-api primary database?\n" +
+				"assistant: no idea, sorry.",
+			notWant: []string{"Which region hosts the orders-api primary database? no idea, sorry"},
+		},
+		{
+			name: "a non-answer that only starts like one word of an entry is still an answer",
+			content: "user: Which flag guards the orders-api canaries?\n" +
+				"assistant: notary-check.",
+			want: []string{"Which flag guards the orders-api canaries? notary-check"},
+		},
+		{
+			name: "a period inside a host name does not end the question",
+			content: "assistant: Which port does api.example.com listen on?\n" +
+				"user: 8443.",
+			want: []string{"Which port does api.example.com listen on? 8443"},
+		},
+		{
+			name: "a period inside a version does not end the question",
+			content: "assistant: Which flag did release v2.3 remove?\n" +
+				"user: The legacy auth flag.",
+			want: []string{"Which flag did release v2.3 remove? The legacy auth flag"},
+		},
+		{
 			name: "an acknowledgement is not bound",
 			content: "user: What about the orders-api canaries?\n" +
 				"assistant: Okay, checking now.",

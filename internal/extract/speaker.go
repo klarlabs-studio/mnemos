@@ -218,7 +218,7 @@ func answeredQuestion(line, next dialogueLine) (lead, question, answer string, o
 		return "", "", "", false
 	}
 	body = strings.TrimRight(body, "?")
-	start := strings.LastIndexAny(body, ".!?") + 1
+	start := lastSentenceEnd(body) + 1
 	question = strings.TrimSpace(body[start:])
 	words := strings.Fields(strings.ReplaceAll(question, "’", "'"))
 	if len(words) < 2 || !whQuestionWords[strings.ToLower(words[0])] {
@@ -231,6 +231,21 @@ func answeredQuestion(line, next dialogueLine) (lead, question, answer string, o
 	return body[:start], question, answer, true
 }
 
+// lastSentenceEnd returns the index of the last punctuation mark in s that
+// ends a sentence, or -1. A mark ends a sentence only when whitespace or the
+// end of s follows it: the periods in "api.example.com" and "v2.3" do not.
+func lastSentenceEnd(s string) int {
+	for i := len(s) - 1; i >= 0; i-- {
+		if strings.IndexByte(".!?", s[i]) < 0 {
+			continue
+		}
+		if i == len(s)-1 || s[i+1] == ' ' || s[i+1] == '\t' {
+			return i
+		}
+	}
+	return -1
+}
+
 // isBareAnswer reports whether a reply is a value rather than a statement: one
 // sentence, short, with no finite verb, and not a line of code.
 func isBareAnswer(answer string) bool {
@@ -241,7 +256,7 @@ func isBareAnswer(answer string) bool {
 	if len(words) > maxBoundAnswerWords || finiteVerbRE.MatchString(answer) {
 		return false
 	}
-	if nonAnswers[strings.ToLower(answer)] || nonAnswers[strings.ToLower(strings.Trim(words[0], ",.;:"))] {
+	if opensWithNonAnswer(answer) {
 		return false
 	}
 	return !isCodeLine(answer)
@@ -250,9 +265,41 @@ func isBareAnswer(answer string) bool {
 // nonAnswers are replies, or the openers of replies, that decline or
 // acknowledge a question instead of answering it. Bound to the question they
 // would store it as answered.
-var nonAnswers = toSet("sure", "ok", "okay", "alright", "thanks", "hmm", "unsure",
-	"maybe", "dunno", "idk", "no idea", "not sure", "not yet", "good question",
-	"unknown", "tbd", "n/a")
+var nonAnswers = []string{"sure", "ok", "okay", "alright", "thanks", "hmm", "unsure",
+	"maybe", "dunno", "idk", "no idea", "no clue", "not sure", "not yet", "not certain",
+	"good question", "unknown", "tbd", "n/a", "sorry"}
+
+// opensWithNonAnswer reports whether a reply is a non-answer or opens with
+// one: "Not sure yet" and "no idea, sorry" decline the question as surely as
+// "not sure" does. An entry matches whole words only, so "notary-check" or
+// "okay-list" is still an answer.
+func opensWithNonAnswer(answer string) bool {
+	lower := strings.ToLower(strings.TrimSpace(answer))
+	for _, na := range nonAnswers {
+		rest, ok := strings.CutPrefix(lower, na)
+		if !ok {
+			continue
+		}
+		if rest == "" || strings.IndexByte(" ,;:.", rest[0]) >= 0 {
+			return true
+		}
+	}
+	return false
+}
+
+// Sentences returns the sentences rule-based extraction takes from content,
+// split and cleaned exactly as [Engine.Extract] splits them before it makes
+// each one a claim. Evidence repair (#610) verifies a belief against an
+// episode with it: the belief must be one of these sentences, not text that
+// merely occurs inside one, where a denial, a condition or a quotation would
+// also match.
+func Sentences(content string) []string {
+	content = strings.TrimSpace(content)
+	if content == "" {
+		return nil
+	}
+	return extractCandidates(content)
+}
 
 // extractCandidates is the rule-based engine's candidate splitter: speaker
 // aware for a labelled conversation, unchanged for everything else.
