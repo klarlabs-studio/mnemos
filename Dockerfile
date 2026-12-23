@@ -9,6 +9,10 @@
 ARG BINARY_SOURCE=source
 
 FROM golang:1.27.5-alpine3.25@sha256:116c17d8c68fa18fe4d06e6701246279c4640780f2b45d91282fa33b3bc8e3b1 AS binary-source
+# ALPINE-CVE-2026-124747 in the image's busybox 1.38.0-r9, fixed in
+# 1.38.0-r12. No golang:1.27.5-alpine3.25 digest ships the fix yet; re-pin
+# once one does and drop this line (waiver build-stage-busybox-cve-2026-124747).
+RUN apk upgrade --no-cache busybox
 WORKDIR /src
 COPY go.mod go.sum ./
 RUN go mod download
