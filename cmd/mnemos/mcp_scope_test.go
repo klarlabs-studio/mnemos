@@ -32,7 +32,7 @@ func TestDSNOverride_ContextRoundTripAndPrecedence(t *testing.T) {
 
 func TestMergeScopedQuery_RepoWinsAndTagsProvenance(t *testing.T) {
 	repo := recallOutput{
-		Answer: "repo answer",
+		Answerability: domain.AnswerabilitySupported, Answer: "repo answer",
 		Claims: []domain.Claim{
 			{ID: "r1", Text: "uses Kafka"},
 			{ID: "r2", Text: "shared fact"},
@@ -41,7 +41,7 @@ func TestMergeScopedQuery_RepoWinsAndTagsProvenance(t *testing.T) {
 		Timeline:       []string{"ev-repo"},
 	}
 	global := recallOutput{
-		Answer: "global answer",
+		Answerability: domain.AnswerabilitySupported, Answer: "global answer",
 		Claims: []domain.Claim{
 			{ID: "g1", Text: "shared fact"}, // duplicate text → repo wins
 			{ID: "g2", Text: "general pref"},
@@ -78,7 +78,7 @@ func TestMergeScopedQuery_RepoWinsAndTagsProvenance(t *testing.T) {
 
 func TestMergeScopedQuery_FallsBackToGlobalAnswer(t *testing.T) {
 	repo := recallOutput{} // repo found nothing
-	global := recallOutput{Answer: "global answer", Claims: []domain.Claim{{ID: "g1", Text: "x"}}}
+	global := recallOutput{Answerability: domain.AnswerabilitySupported, Answer: "global answer", Claims: []domain.Claim{{ID: "g1", Text: "x"}}}
 	out := mergeScopedQuery(repo, global, query.PrecedenceTenantWins)
 	if out.Answer != "global answer" {
 		t.Errorf("empty repo → global answer; got %q", out.Answer)
@@ -90,7 +90,7 @@ func TestMergeScopedQuery_FallsBackToGlobalAnswer(t *testing.T) {
 func TestMergeScopedQuery_PrecedencePolicies(t *testing.T) {
 	repoFn := func() recallOutput {
 		return recallOutput{
-			Answer: "repo answer",
+			Answerability: domain.AnswerabilitySupported, Answer: "repo answer",
 			Claims: []domain.Claim{
 				{ID: "r1", Text: "shared fact"},       // duplicate of g1
 				{ID: "r2", Text: "the API is stable"}, // conflicts with g2
@@ -99,7 +99,7 @@ func TestMergeScopedQuery_PrecedencePolicies(t *testing.T) {
 	}
 	globalFn := func() recallOutput {
 		return recallOutput{
-			Answer: "global answer",
+			Answerability: domain.AnswerabilitySupported, Answer: "global answer",
 			Claims: []domain.Claim{
 				{ID: "g1", Text: "shared fact"},
 				{ID: "g2", Text: "the API is not stable"},

@@ -2307,6 +2307,9 @@ type searchRequest struct {
 	// Visibility controls workspace isolation: "personal", "team" (default), or "org".
 	// personal – only personal claims; team – personal+team; org – all claims.
 	Visibility string `json:"visibility,omitempty"`
+	// IncludeCandidates adds diagnostics.candidates: the ranked retrieval
+	// candidates, apart from the answer's evidence (#612).
+	IncludeCandidates bool `json:"include_candidates,omitempty"`
 }
 
 type searchScope struct {
@@ -2332,9 +2335,22 @@ type searchClaimDTO struct {
 	TrustScore float64 `json:"trust_score"`
 }
 
+// searchResponse follows the recall answerability contract (#612,
+// docs/recall-answerability.md): on insufficient_evidence, beliefs,
+// citations, dissonances and verdicts are empty, total and confidence are 0,
+// and candidates appear only under diagnostics when include_candidates is set.
 type searchResponse struct {
-	Query          string                 `json:"query"`
-	Claims         []searchClaimDTO       `json:"beliefs"`
+	Query string `json:"query"`
+	// Answerability is "supported" or "insufficient_evidence", judged on the
+	// beliefs this response returns (after filters and top_k).
+	Answerability domain.Answerability `json:"answerability"`
+	Claims        []searchClaimDTO     `json:"beliefs"`
+	// Citations lists the returned beliefs that support the answer.
+	Citations []string `json:"citations"`
+	// Confidence is the answer's confidence over its supporting beliefs; 0
+	// when insufficient. The candidate-set score is
+	// diagnostics.candidate_confidence.
+	Confidence     float64                `json:"confidence"`
 	Contradictions []relationshipDTO      `json:"dissonances"`
 	Total          int                    `json:"total"`
 	TopK           int                    `json:"top_k"`
@@ -2348,6 +2364,51 @@ type searchResponse struct {
 	// Verdicts contains one structured resolution entry per contradicting
 	// claim pair. Only populated when consumer=agent.
 	Verdicts []verdictDTO `json:"verdicts,omitempty"`
+	// Related is present on an insufficient_evidence response, without being
+	// asked for: the beliefs closest to the query, which are NOT evidence.
+	Related *searchRelatedDTO `json:"related,omitempty"`
+	// Diagnostics is present only when include_candidates was set.
+	Diagnostics *searchDiagnosticsDTO `json:"diagnostics,omitempty"`
+}
+
+// searchRelatedDTO is the REST shape of recallRelated (#612).
+type searchRelatedDTO struct {
+	Note    string                  `json:"note"`
+	Total   int                     `json:"total"`
+	Entries []searchRelatedEntryDTO `json:"entries"`
+}
+
+// searchRelatedEntryDTO names a related belief and the retrieval signals that
+// put it there. It carries no confidence field: nothing in it is a confidence
+// in an answer.
+type searchRelatedEntryDTO struct {
+	ID            string  `json:"id"`
+	Text          string  `json:"text"`
+	Type          string  `json:"type"`
+	Status        string  `json:"status"`
+	TrustScore    float64 `json:"trust_score"`
+	RetrievalRank int     `json:"retrieval_rank"`
+	TermCoverage  float64 `json:"term_coverage"`
+}
+
+// searchDiagnosticsDTO carries the retrieval candidates of a search, apart
+// from its evidence. Candidates are not evidence.
+type searchDiagnosticsDTO struct {
+	Candidates []searchCandidateDTO `json:"candidates"`
+	// CandidateConfidence is the confidence blend over every candidate —
+	// what this endpoint's answer was graded on before #612.
+	CandidateConfidence float64 `json:"candidate_confidence"`
+	// Dissonances are the contradictions touching the returned candidates,
+	// kept apart from the answer's own dissonances (empty when unsupported).
+	Dissonances []relationshipDTO `json:"dissonances"`
+}
+
+// searchCandidateDTO is one ranked candidate with its scores.
+type searchCandidateDTO struct {
+	searchClaimDTO
+	Rank         int     `json:"rank"`
+	TermCoverage float64 `json:"term_coverage"`
+	Supports     bool    `json:"supports"`
 }
 
 // makeSearchHandler returns the /v1/search handler. Hybrid retrieval:
@@ -2382,6 +2443,14 @@ func makeSearchHandler(conn *store.Conn) http.HandlerFunc {
 			req.AsOf = r.URL.Query().Get("as_of")
 			req.RecordedAsOf = r.URL.Query().Get("recorded_as_of")
 			req.Consumer = r.URL.Query().Get("consumer")
+			if v := r.URL.Query().Get("include_candidates"); v != "" {
+				b, err := strconv.ParseBool(v)
+				if err != nil {
+					writeError(w, http.StatusBadRequest, "include_candidates must be a boolean")
+					return
+				}
+				req.IncludeCandidates = b
+			}
 		case http.MethodPost:
 			if err := decodeJSON(r, &req); err != nil {
 				writeError(w, http.StatusBadRequest, fmt.Sprintf("decode body: %v", err))
@@ -2498,24 +2567,58 @@ func runSearch(ctx context.Context, conn *store.Conn, req searchRequest) (search
 	return searchResult{req: req, asOf: asOf, recordedAsOf: recordedAsOf, answer: answer, claims: filtered, total: total}, nil
 }
 
-// response renders the result as the REST /v1/search body.
-func (res searchResult) response() searchResponse {
-	req := res.req
-	dto := make([]searchClaimDTO, 0, len(res.claims))
-	for _, c := range res.claims {
-		dto = append(dto, searchClaimDTO{
-			ID:         c.ID,
-			Text:       c.Text,
-			Type:       string(c.Type),
-			Status:     string(c.Status),
-			Confidence: c.Confidence,
-			TrustScore: c.TrustScore,
-		})
+// supportingReturned lists, in rank order, the returned claims the engine
+// judged to support the question.
+func (res searchResult) supportingReturned() []string {
+	if res.answer.Answerability != domain.AnswerabilitySupported {
+		return nil
 	}
+	in := make(map[string]struct{}, len(res.answer.SupportingClaimIDs))
+	for _, id := range res.answer.SupportingClaimIDs {
+		in[id] = struct{}{}
+	}
+	var out []string
+	for _, c := range res.claims {
+		if _, ok := in[c.ID]; ok {
+			out = append(out, c.ID)
+		}
+	}
+	return out
+}
 
-	contradictions := make([]relationshipDTO, 0, len(res.answer.Contradictions))
-	for _, rel := range res.answer.Contradictions {
-		contradictions = append(contradictions, relationshipDTO{
+// citedClaims returns the returned claims named in citations. confidence is
+// computed over them, so it describes the support this response shows even
+// when filters or top_k dropped other supporting beliefs.
+func (res searchResult) citedClaims(citations []string) []domain.Claim {
+	in := make(map[string]struct{}, len(citations))
+	for _, id := range citations {
+		in[id] = struct{}{}
+	}
+	var out []domain.Claim
+	for _, c := range res.claims {
+		if _, ok := in[c.ID]; ok {
+			out = append(out, c)
+		}
+	}
+	return out
+}
+
+func toSearchClaimDTO(c domain.Claim) searchClaimDTO {
+	return searchClaimDTO{
+		ID:         c.ID,
+		Text:       c.Text,
+		Type:       string(c.Type),
+		Status:     string(c.Status),
+		Confidence: c.Confidence,
+		TrustScore: c.TrustScore,
+	}
+}
+
+// toRelationshipDTOs renders relationships for the REST wire; never nil.
+func toRelationshipDTOs(rels []domain.Relationship) []relationshipDTO {
+	out := make([]relationshipDTO, 0, len(rels))
+	for _, rel := range rels {
+		out = append(out, relationshipDTO{
 			ID:          rel.ID,
 			Type:        string(rel.Type),
 			FromClaimID: rel.FromClaimID,
@@ -2523,7 +2626,105 @@ func (res searchResult) response() searchResponse {
 			CreatedAt:   rel.CreatedAt.UTC().Format(time.RFC3339),
 		})
 	}
+	return out
+}
 
+// related lists the returned beliefs that share a content term with the
+// query, as recallRelated does for the CLI and MCP.
+func (res searchResult) related() *searchRelatedDTO {
+	r := newRecallRelated(domain.Answer{Claims: res.claims, ClaimTermCoverage: res.answer.ClaimTermCoverage})
+	out := &searchRelatedDTO{Note: r.Note, Total: r.Total, Entries: make([]searchRelatedEntryDTO, 0, len(r.Entries))}
+	for _, e := range r.Entries {
+		out.Entries = append(out.Entries, searchRelatedEntryDTO{
+			ID: e.Belief.ID, Text: e.Belief.Text, Type: e.Belief.Type, Status: e.Belief.Status,
+			TrustScore: e.Belief.TrustScore, RetrievalRank: e.RetrievalRank, TermCoverage: e.TermCoverage,
+		})
+	}
+	return out
+}
+
+// response renders the result as the REST /v1/search body.
+func (res searchResult) response() searchResponse {
+	req := res.req
+	citations := res.supportingReturned()
+	var diagnostics *searchDiagnosticsDTO
+	if req.IncludeCandidates {
+		candidateIDs := make([]string, 0, len(res.claims))
+		for _, c := range res.claims {
+			candidateIDs = append(candidateIDs, c.ID)
+		}
+		diagnostics = &searchDiagnosticsDTO{
+			Candidates:          make([]searchCandidateDTO, 0, len(res.claims)),
+			CandidateConfidence: query.ConfidenceOver(res.claims, res.answer.Contradictions),
+			Dissonances:         toRelationshipDTOs(query.ContradictionsTouching(res.answer.Contradictions, candidateIDs)),
+		}
+		cited := make(map[string]struct{}, len(citations))
+		for _, id := range citations {
+			cited[id] = struct{}{}
+		}
+		for i, c := range res.claims {
+			_, ok := cited[c.ID]
+			diagnostics.Candidates = append(diagnostics.Candidates, searchCandidateDTO{
+				searchClaimDTO: toSearchClaimDTO(c), Rank: i + 1,
+				TermCoverage: res.answer.ClaimTermCoverage[c.ID], Supports: ok,
+			})
+		}
+	}
+	if len(citations) == 0 {
+		// Insufficient evidence (#612): nothing in the body may read as
+		// support. The applied filters still echo, so a caller can see a
+		// filter or top_k is what left no support.
+		return searchResponse{
+			Query:          req.Query,
+			Answerability:  domain.AnswerabilityInsufficientEvidence,
+			Claims:         []searchClaimDTO{},
+			Citations:      []string{},
+			Contradictions: []relationshipDTO{},
+			TopK:           req.TopK,
+			AppliedFilters: res.appliedFilters(),
+			Related:        res.related(),
+			Diagnostics:    diagnostics,
+		}
+	}
+	dto := make([]searchClaimDTO, 0, len(res.claims))
+	for _, c := range res.claims {
+		dto = append(dto, toSearchClaimDTO(c))
+	}
+
+	contradictions := toRelationshipDTOs(res.answer.Contradictions)
+
+	verdictDTOs := make([]verdictDTO, 0, len(res.answer.Verdicts))
+	for _, v := range res.answer.Verdicts {
+		verdictDTOs = append(verdictDTOs, verdictDTO{
+			WinnerClaimID:    v.WinnerClaimID,
+			LoserClaimID:     v.LoserClaimID,
+			Confidence:       v.Confidence,
+			Rationale:        v.Rationale,
+			Action:           string(v.Action),
+			EscalationReason: v.EscalationReason,
+		})
+	}
+
+	return searchResponse{
+		Query:                    req.Query,
+		Answerability:            domain.AnswerabilitySupported,
+		Claims:                   dto,
+		Citations:                citations,
+		Confidence:               query.ConfidenceOver(res.citedClaims(citations), res.answer.Contradictions),
+		Contradictions:           contradictions,
+		Total:                    res.total,
+		TopK:                     req.TopK,
+		AppliedFilters:           res.appliedFilters(),
+		AutoResolved:             res.answer.AutoResolved,
+		ContradictionExplanation: res.answer.ContradictionExplanation,
+		Verdicts:                 verdictDTOs,
+		Diagnostics:              diagnostics,
+	}
+}
+
+// appliedFilters echoes the filters a search ran with.
+func (res searchResult) appliedFilters() map[string]interface{} {
+	req := res.req
 	applied := map[string]interface{}{}
 	if req.RunID != "" {
 		applied["run_id"] = req.RunID
@@ -2545,30 +2746,7 @@ func (res searchResult) response() searchResponse {
 			applied["status"] = req.Filters.Status
 		}
 	}
-
-	verdictDTOs := make([]verdictDTO, 0, len(res.answer.Verdicts))
-	for _, v := range res.answer.Verdicts {
-		verdictDTOs = append(verdictDTOs, verdictDTO{
-			WinnerClaimID:    v.WinnerClaimID,
-			LoserClaimID:     v.LoserClaimID,
-			Confidence:       v.Confidence,
-			Rationale:        v.Rationale,
-			Action:           string(v.Action),
-			EscalationReason: v.EscalationReason,
-		})
-	}
-
-	return searchResponse{
-		Query:                    req.Query,
-		Claims:                   dto,
-		Contradictions:           contradictions,
-		Total:                    res.total,
-		TopK:                     req.TopK,
-		AppliedFilters:           applied,
-		AutoResolved:             res.answer.AutoResolved,
-		ContradictionExplanation: res.answer.ContradictionExplanation,
-		Verdicts:                 verdictDTOs,
-	}
+	return applied
 }
 
 // makeClaimSubresourceHandler routes requests under /v1/beliefs/<id>/<subresource>.

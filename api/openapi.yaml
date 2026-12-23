@@ -665,12 +665,22 @@ paths:
         configured) + relationship-graph hop expansion to rank
         claims for the query. Filter DSL covers run_id, type,
         status, scope, point-in-time, and trust threshold.
+
+        Answerability (#612, docs/recall-answerability.md):
+        `answerability` is `supported` or `insufficient_evidence`. When it
+        is `insufficient_evidence`, `beliefs`, `citations`, `dissonances`
+        and `verdicts` are empty and `total` and `confidence` are 0;
+        `related` lists, without being asked for, the beliefs closest to
+        the query, which are not evidence; the full retrieval candidates
+        appear only under `diagnostics` when `include_candidates` is set. A backend failure is a 5xx, never an
+        `insufficient_evidence` body.
       parameters:
         - { name: query, in: query, required: true, schema: { type: string } }
         - { name: run_id, in: query, schema: { type: string } }
         - { name: top_k, in: query, schema: { type: integer, minimum: 1, maximum: 200 } }
         - { name: min_trust, in: query, schema: { type: number, format: double, minimum: 0, maximum: 1 } }
         - { name: as_of, in: query, schema: { type: string, format: date-time } }
+        - { name: include_candidates, in: query, schema: { type: boolean }, description: "Return the ranked retrieval candidates under diagnostics.candidates. Candidates are not evidence." }
       responses:
         "200":
           description: Search hits
@@ -680,6 +690,11 @@ paths:
                 type: object
                 properties:
                   query: { type: string }
+                  answerability: { type: string, enum: [supported, insufficient_evidence] }
+                  citations: { type: array, items: { type: string }, description: "IDs of the returned beliefs that support the answer." }
+                  confidence: { type: number, format: double, description: "Answer confidence over the supporting beliefs; 0 when insufficient." }
+                  related: { $ref: "#/components/schemas/SearchRelated" }
+                  diagnostics: { $ref: "#/components/schemas/SearchDiagnostics" }
                   top_k: { type: integer }
                   total: { type: integer }
                   applied_filters:
@@ -743,6 +758,7 @@ paths:
                   properties:
                     type: { type: string, enum: [fact, hypothesis, decision] }
                     status: { type: string, enum: [active, contested, resolved, deprecated] }
+                include_candidates: { type: boolean, description: "Return the ranked retrieval candidates under diagnostics.candidates. Candidates are not evidence." }
       responses:
         "200":
           description: Search hits
@@ -752,6 +768,11 @@ paths:
                 type: object
                 properties:
                   query: { type: string }
+                  answerability: { type: string, enum: [supported, insufficient_evidence] }
+                  citations: { type: array, items: { type: string } }
+                  confidence: { type: number, format: double }
+                  related: { $ref: "#/components/schemas/SearchRelated" }
+                  diagnostics: { $ref: "#/components/schemas/SearchDiagnostics" }
                   top_k: { type: integer }
                   total: { type: integer }
                   applied_filters: { type: object }
@@ -2030,6 +2051,56 @@ components:
         belief_id: { type: string }
         episode_id: { type: string }
       required: [belief_id, episode_id]
+    SearchRelated:
+      type: object
+      description: |
+        Present on an insufficient_evidence response only, without being
+        asked for: the returned beliefs that share at least one content
+        term with the query, in rank order. They are NOT evidence: none of
+        them states an answer. No entry carries a confidence.
+      properties:
+        note: { type: string, description: "Says in words that the entries are not evidence." }
+        total: { type: integer, description: "How many returned beliefs are close; entries lists the first five." }
+        entries:
+          type: array
+          maxItems: 5
+          items:
+            type: object
+            properties:
+              id: { type: string }
+              text: { type: string }
+              type: { type: string }
+              status: { type: string }
+              trust_score: { type: number, format: double }
+              retrieval_rank: { type: integer, description: "1-based position recall ranked the belief at." }
+              term_coverage: { type: number, format: double, description: "Share of the query's content terms the belief contains." }
+    SearchDiagnostics:
+      type: object
+      description: |
+        Present only when include_candidates was set. Retrieval candidates,
+        kept apart from the answer's evidence: a candidate with
+        supports=false shares some of the question's words and answers
+        nothing.
+      properties:
+        candidate_confidence: { type: number, format: double, description: "Confidence blend over every candidate, supporting or not." }
+        candidates:
+          type: array
+          items:
+            type: object
+            properties:
+              id: { type: string }
+              text: { type: string }
+              type: { type: string }
+              status: { type: string }
+              confidence: { type: number, format: double }
+              trust_score: { type: number, format: double }
+              rank: { type: integer }
+              term_coverage: { type: number, format: double, description: "Share of the question's content terms the belief contains." }
+              supports: { type: boolean }
+        dissonances:
+          type: array
+          description: "Contradictions recorded among the returned candidates. Not part of the answer: an insufficient_evidence answer's own dissonances stay empty."
+          items: { $ref: "#/components/schemas/Association" }
     Verdict:
       type: object
       description: |

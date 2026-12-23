@@ -67,9 +67,17 @@ func TestMCPStructuredContent_MatchesOutputSchema(t *testing.T) {
 	cases := map[string]any{
 		// The #503 shape: beliefs without a confidence decomposition.
 		"query_knowledge": newRecallOutput(domain.Answer{
+			Answerability: domain.AnswerabilitySupported, SupportingClaimIDs: []string{"cl_1"},
 			Claims: []domain.Claim{{ID: "cl_1", Text: "the queue drains hourly", Type: domain.ClaimTypeFact,
 				Status: domain.ClaimStatusActive, Confidence: 0.8, CreatedAt: time.Unix(0, 0).UTC()}},
-		}),
+		}, false),
+		// #612: an unsupported answer with its candidates under diagnostics.
+		"query_knowledge, insufficient with candidates": newRecallOutput(domain.Answer{
+			Answerability: domain.AnswerabilityInsufficientEvidence,
+			Claims: []domain.Claim{{ID: "cl_2", Text: "the queue has a dashboard", Type: domain.ClaimTypeFact,
+				Status: domain.ClaimStatusActive, Confidence: 0.8, CreatedAt: time.Unix(0, 0).UTC()}},
+			ClaimTermCoverage: map[string]float64{"cl_2": 0.5},
+		}, true),
 		// An empty answer: every slice and map nil.
 		"query_knowledge, empty": recallOutput{},
 		"list_beliefs, empty":    mcpListClaimsOutput{},

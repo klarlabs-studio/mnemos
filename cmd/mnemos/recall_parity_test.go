@@ -101,10 +101,15 @@ func TestRecallParity_EverySurfaceAgrees(t *testing.T) {
 	recorded := recordedAt.Format(time.RFC3339Nano)
 	asOf := time.Now().UTC().Add(time.Minute).Format(time.RFC3339Nano)
 
+	// CLI, MCP and REST project recall through the answerability contract
+	// (#612): when the question is not supported their beliefs are empty, so
+	// ranking parity is compared on the ranked candidates they return as
+	// diagnostics, and answerability must agree across them.
+	answerability := map[string]domain.Answerability{}
 	type surface func(t *testing.T, recordedAsOf string) []string
 	surfaces := map[string]surface{
 		"cli": func(t *testing.T, recordedAsOf string) []string {
-			args := []string{"--at", asOf}
+			args := []string{"--include-candidates", "--at", asOf}
 			if recordedAsOf != "" {
 				args = append(args, "--recorded-at", recordedAsOf)
 			}
@@ -117,24 +122,27 @@ func TestRecallParity_EverySurfaceAgrees(t *testing.T) {
 			if err := json.Unmarshal([]byte(out), &got); err != nil {
 				t.Fatalf("cli output: %v\n%s", err, out)
 			}
-			return claimIDs(got.Claims)
+			answerability["cli"] = got.Answerability
+			return candidateIDs(t, got)
 		},
 		"mcp query_knowledge": func(t *testing.T, recordedAsOf string) []string {
-			got, err := mcpRunQueryScoped(ctx, mcpQueryInput{Question: question, AsOf: asOf, RecordedAsOf: recordedAsOf})
+			got, err := mcpRunQueryScoped(ctx, mcpQueryInput{Question: question, AsOf: asOf, RecordedAsOf: recordedAsOf, IncludeCandidates: true})
 			if err != nil {
 				t.Fatalf("query_knowledge: %v", err)
 			}
-			return claimIDs(got.Claims)
+			answerability["mcp query_knowledge"] = got.Answerability
+			return candidateIDs(t, got)
 		},
 		"mcp recall_at_time": func(t *testing.T, recordedAsOf string) []string {
-			got, err := mcpRunRecallAtTime(ctx, mcpRecallAtTimeInput{Question: question, AsOf: asOf, RecordedAsOf: recordedAsOf})
+			got, err := mcpRunRecallAtTime(ctx, mcpRecallAtTimeInput{Question: question, AsOf: asOf, RecordedAsOf: recordedAsOf, IncludeCandidates: true})
 			if err != nil {
 				t.Fatalf("recall_at_time: %v", err)
 			}
-			return claimIDs(got.Claims)
+			answerability["mcp recall_at_time"] = got.Answerability
+			return candidateIDs(t, got)
 		},
 		"rest /v1/search": func(t *testing.T, recordedAsOf string) []string {
-			q := url.Values{"query": {question}, "as_of": {asOf}}
+			q := url.Values{"query": {question}, "as_of": {asOf}, "include_candidates": {"true"}}
 			if recordedAsOf != "" {
 				q.Set("recorded_as_of", recordedAsOf)
 			}
@@ -150,8 +158,12 @@ func TestRecallParity_EverySurfaceAgrees(t *testing.T) {
 			if err := json.NewDecoder(resp.Body).Decode(&body); err != nil {
 				t.Fatalf("rest decode: %v", err)
 			}
-			ids := make([]string, 0, len(body.Claims))
-			for _, c := range body.Claims {
+			answerability["rest /v1/search"] = body.Answerability
+			if body.Diagnostics == nil {
+				t.Fatal("rest: include_candidates returned no diagnostics")
+			}
+			ids := make([]string, 0, len(body.Diagnostics.Candidates))
+			for _, c := range body.Diagnostics.Candidates {
 				ids = append(ids, c.ID)
 			}
 			return ids
@@ -221,8 +233,27 @@ func TestRecallParity_EverySurfaceAgrees(t *testing.T) {
 						name, got, referenceName, reference)
 				}
 			}
+			for name, a := range answerability {
+				if a == "" || a != answerability["cli"] {
+					t.Errorf("answerability: %s = %q, cli = %q; every surface must give the same verdict", name, a, answerability["cli"])
+				}
+			}
 		})
 	}
+}
+
+// candidateIDs returns the ranked candidate IDs of a recall output's
+// diagnostics block.
+func candidateIDs(t *testing.T, out recallOutput) []string {
+	t.Helper()
+	if out.Diagnostics == nil {
+		t.Fatal("includeCandidates returned no diagnostics")
+	}
+	ids := make([]string, 0, len(out.Diagnostics.Candidates))
+	for _, c := range out.Diagnostics.Candidates {
+		ids = append(ids, c.Belief.ID)
+	}
+	return ids
 }
 
 // startParityGRPC serves conn over gRPC with the daemon surfaces attached, as
