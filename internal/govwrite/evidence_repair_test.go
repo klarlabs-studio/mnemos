@@ -38,7 +38,7 @@ func integrityBrain(t *testing.T) (*govwrite.Writer, *store.Conn) {
 		{ID: "ev_a", Content: "The ledger service retries payments three times.", Metadata: src("/docs/a.md"), Timestamp: t0, IngestedAt: t0},
 		{ID: "ev_b", Content: "Notes. The billing queue drains every five minutes. End.", Metadata: src("/docs/b.md"), Timestamp: t0, IngestedAt: t0},
 		{ID: "ev_c1", Content: "The audit log is append only.", Metadata: src("/docs/c.md"), Timestamp: t0, IngestedAt: t0},
-		{ID: "ev_c2", Content: "Again: the audit log is append only.", Metadata: src("/docs/c.md"), Timestamp: t0, IngestedAt: t0},
+		{ID: "ev_c2", Content: "The audit log is append only. Reviewed again.", Metadata: src("/docs/c.md"), Timestamp: t0, IngestedAt: t0},
 		{ID: "ev_d", Content: "Invoices are archived after ninety days.", Metadata: src("/docs/d.md"), Timestamp: t0, IngestedAt: t0.Add(48 * time.Hour)},
 		{ID: "ev_e", Content: "The export job runs nightly.", Metadata: src("/docs/e.md"), Timestamp: t0, IngestedAt: t0},
 	}
@@ -206,13 +206,14 @@ func TestEvidenceRepair_LinksOnlyVerifiedOriginalSourcesIdempotentlyAndAudited(t
 		t.Fatalf("repair record = %+v", rec)
 	}
 
-	// Idempotent: the same request again links nothing and records nothing.
+	// Idempotent: the same request again links nothing and records nothing;
+	// it only rescores the belief its own earlier repair linked.
 	res, err = w.RepairEvidence(ctx, plan.Proposals, note)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(res.Linked) != 0 || len(res.Skipped) != 1 {
-		t.Fatalf("repeat repair = %+v, want nothing linked", res)
+	if len(res.Linked) != 0 || len(res.Skipped) != 0 || len(res.Rescored) != 1 {
+		t.Fatalf("repeat repair = %+v, want nothing linked and the earlier repair rescored", res)
 	}
 	if rows, _ := conn.Journal.ListBySubject(ctx, "cl_repairable", 10); len(rows) != 1 {
 		t.Fatalf("repeat repair journaled again: %d rows", len(rows))

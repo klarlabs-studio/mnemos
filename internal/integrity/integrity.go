@@ -12,8 +12,8 @@
 //   - missing_source: the belief has evidence links, but none of the linked
 //     episodes is stored. The link names a source record that is gone.
 //   - unsupported: the belief's evidence was explicitly withdrawn: every link
-//     was closed (retraction, merge; ADR 0036 §8), or every linked episode is
-//     retracted (ADR 0037).
+//     was closed (retraction, merge; ADR 0036 §8), or no linked episode is
+//     stored and unretracted and at least one is retracted (ADR 0037).
 //   - supported: at least one live link reaches a stored, unretracted episode.
 //
 // Only supported beliefs are answer-eligible. Nothing here deletes or
@@ -109,6 +109,9 @@ func Classify(f Facts) Entry {
 	case backed > 0:
 		e.Class = ClassSupported
 		e.Explanation = "backed by a stored source; eligible to support answers"
+	case len(e.RetractedEventIDs) > 0 && len(e.MissingEventIDs) > 0:
+		e.Class = ClassUnsupported
+		e.Explanation = "every linked source is either retracted or not stored; excluded from answer support, history kept"
 	case len(e.RetractedEventIDs) > 0:
 		e.Class = ClassUnsupported
 		e.Explanation = "every linked source is retracted; excluded from answer support, history kept"

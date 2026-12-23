@@ -1,6 +1,7 @@
 package integrity
 
 import (
+	"strings"
 	"testing"
 	"time"
 
@@ -16,14 +17,19 @@ func TestClassify(t *testing.T) {
 		live   []string
 		closed []domain.ClosedEvidence
 		want   Class
+		// explains and notExplains are fragments the explanation must and
+		// must not contain.
+		explains, notExplains []string
 	}{
-		{"backed", []string{"ev_ok"}, nil, ClassSupported},
-		{"backed despite one dangling link", []string{"ev_ok", "ev_gone"}, nil, ClassSupported},
-		{"only dangling links", []string{"ev_gone"}, nil, ClassMissingSource},
-		{"only retracted sources", []string{"ev_retracted"}, nil, ClassUnsupported},
-		{"retracted and dangling", []string{"ev_retracted", "ev_gone"}, nil, ClassUnsupported},
-		{"every link closed", nil, closed, ClassUnsupported},
-		{"never linked", nil, nil, ClassMissingLink},
+		{"backed", []string{"ev_ok"}, nil, ClassSupported, nil, nil},
+		{"backed despite one dangling link", []string{"ev_ok", "ev_gone"}, nil, ClassSupported, nil, nil},
+		{"only dangling links", []string{"ev_gone"}, nil, ClassMissingSource, []string{"not stored"}, nil},
+		{"only retracted sources", []string{"ev_retracted"}, nil, ClassUnsupported,
+			[]string{"every linked source is retracted"}, []string{"not stored"}},
+		{"retracted and dangling", []string{"ev_retracted", "ev_gone"}, nil, ClassUnsupported,
+			[]string{"retracted", "not stored"}, []string{"every linked source is retracted"}},
+		{"every link closed", nil, closed, ClassUnsupported, []string{"closed"}, nil},
+		{"never linked", nil, nil, ClassMissingLink, nil, nil},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
@@ -41,23 +47,48 @@ func TestClassify(t *testing.T) {
 			if e.Explanation == "" {
 				t.Fatal("no explanation")
 			}
+			for _, f := range tc.explains {
+				if !strings.Contains(e.Explanation, f) {
+					t.Errorf("explanation %q does not say %q", e.Explanation, f)
+				}
+			}
+			for _, f := range tc.notExplains {
+				if strings.Contains(e.Explanation, f) {
+					t.Errorf("explanation %q wrongly says %q", e.Explanation, f)
+				}
+			}
 		})
 	}
 }
 
+// TestStates pins what verifies a belief against an episode (#610): the
+// belief is a whole sentence of the episode, split as extraction splits it, or
+// a claim extraction yields from it. A word-bounded substring is not enough:
+// it also matches inside a denial, a condition or a quotation, and would make
+// a belief the episode does not assert answer support.
 func TestStates(t *testing.T) {
+	const belief = "the queue drains every five minutes"
 	for _, tc := range []struct {
-		content, text string
-		want          bool
+		name, content, text string
+		want                bool
 	}{
-		{"Notes. The billing queue drains every five minutes. End.", "the billing queue drains every five minutes", true},
-		{"The billing queue drains every five minutes", "Billing drains its queue each five minutes", false},
-		{"The cache-warmer runs", "warmer runs", false},
-		{"rerun the job", "run the job", false},
-		{"anything", "  ", false},
+		{"plain sentence", "Notes. The queue drains every five minutes. End.", belief, true},
+		{"the whole episode", "The queue drains every five minutes.", belief, true},
+		{"a denial", "It is false that the queue drains every five minutes.", belief, false},
+		{"a condition", "If the backlog grows, the queue drains every five minutes.", belief, false},
+		{"a quotation", `Bob claimed "the queue drains every five minutes" in the review.`, belief, false},
+		{"a reported claim", "Nobody believes the queue drains every five minutes anymore.", belief, false},
+		{"a paraphrase", "The queue drains every five minutes", "Billing drains its queue each five minutes", false},
+		{"inside a hyphenated word", "The cache-warmer runs", "warmer runs", false},
+		{"inside a word", "rerun the job", "run the job", false},
+		{"blank belief", "anything", "  ", false},
+		{"a question bound to its answer", "assistant: Which region hosts the primary database?\nuser: eu-west-1.",
+			"Which region hosts the primary database? eu-west-1", true},
 	} {
-		if got := States(tc.content, tc.text); got != tc.want {
-			t.Errorf("States(%q, %q) = %v, want %v", tc.content, tc.text, got, tc.want)
-		}
+		t.Run(tc.name, func(t *testing.T) {
+			if got := States(tc.content, tc.text); got != tc.want {
+				t.Errorf("States(%q, %q) = %v, want %v", tc.content, tc.text, got, tc.want)
+			}
+		})
 	}
 }

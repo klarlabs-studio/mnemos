@@ -169,12 +169,20 @@ func applyOrphanRepair(f Flags) error {
 			if err != nil {
 				return NewSystemError(err, "plan evidence repair")
 			}
+			// A repair that failed after recording a link left a belief the
+			// plan no longer proposes (it may already be linked) with stale
+			// trust; send those again so this run completes them.
+			pending, err := integrity.PendingRescores(ctx, repos)
+			if err != nil {
+				return NewSystemError(err, "read unfinished repairs")
+			}
+			request := append(append([]integrity.Proposal(nil), plan.Proposals...), pending...)
 			res := govwrite.EvidenceRepairResult{}
-			if len(plan.Proposals) > 0 {
+			if len(request) > 0 {
 				if err := job.SetStatus("saving", ""); err != nil {
 					return err
 				}
-				res, err = w.RepairEvidence(ctx, plan.Proposals, domain.ChangeNote{
+				res, err = w.RepairEvidence(ctx, request, domain.ChangeNote{
 					Reason: "orphans repair: original source verified", ChangedBy: actor,
 				})
 				if err != nil {
@@ -188,8 +196,8 @@ func applyOrphanRepair(f Flags) error {
 				}{plan, res})
 			}
 			printRepairPlan(plan)
-			fmt.Printf("\nlinked %d, skipped %d (each link journaled as %s)\n",
-				len(res.Linked), len(res.Skipped), integrity.JournalKindEvidenceRepair)
+			fmt.Printf("\nlinked %d, rescored %d from earlier repairs, skipped %d (each link journaled as %s)\n",
+				len(res.Linked), len(res.Rescored), len(res.Skipped), integrity.JournalKindEvidenceRepair)
 			for _, s := range res.Skipped {
 				fmt.Printf("  skipped %s: %s\n", s.ClaimID, strings.TrimSpace(s.Reason))
 			}

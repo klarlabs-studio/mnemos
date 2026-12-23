@@ -14,17 +14,20 @@ notable changes.
   they had none (#610).** `orphan_claims` was one number. `mnemos orphans` is a read-only
   inventory of the live beliefs that splits it by cause: `missing_link` (no evidence link
   recorded), `missing_source` (linked to an episode that is not stored) and `unsupported`
-  (every link closed, or every linked episode retracted). Each belief is listed with whether it
+  (every link closed, or no linked episode stored and unretracted, at least one retracted). Each belief is listed with whether it
   may support an answer and why. Without `--list` it prints counts only. Recall now keeps
   these beliefs out of answer support on the two paths that do not start from a retrieved
   episode, claim search and hop expansion. Beliefs reached through an episode already had
   evidence. Nothing is deleted or rewritten. `mnemos orphans repair` previews by default.
   With `--apply` it reattaches a `missing_link` belief only to its original source: one stored,
   unretracted episode of the belief's recorded `source_document`, ingested before the
-  belief, that states the belief verbatim. The source is checked again at write time, the
-  write goes through the governed writer, each link is journaled (`evidence_repair`), and a
-  repeat links nothing. `missing_source` and `unsupported` beliefs are never repaired, and
-  links are never guessed.
+  belief, that states the belief as one of its sentences, split as extraction splits them
+  (text inside a denial, a condition or a quotation does not count). The source is checked
+  again just before the write, which goes through the governed writer. Each link is
+  journaled (`evidence_repair`) before it is written and rescored after, so a failure at
+  any step is completed by the next run with one record and fresh trust; a repeat links
+  nothing. `missing_source` and `unsupported` beliefs are never repaired, and links are
+  never guessed.
 
 - **Beliefs remembered before v0.140.0 still read trust 0 after upgrading (#602).** #598
   fixed the writes but not the rows already written. A pre-v0.140.0 `remember`,
