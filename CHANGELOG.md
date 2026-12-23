@@ -41,6 +41,16 @@ notable changes.
 
 ### Fixed
 
+- **A concurrent rescore could leave a belief's trust computed from older evidence (#619).**
+  A scoped rescore, which every write, evidence repair and the on-open reconciliation run,
+  read a belief's trust inputs before the transaction that wrote its score. A second rescore
+  that read newer inputs, such as a source linked in between, could write first and then be
+  overwritten by the older score, while `trust_computed_at` called it fresh. The inputs are
+  now read inside the writing transaction: SQLite's transactions take the write lock when they
+  begin, and Postgres and MySQL lock the claim rows (in id order) before reading. A concurrent
+  rescore waits and reads after the first commits. `recompute-trust --all` keeps its
+  batched full pass.
+
 - **Beliefs without a stored source could support answers, and brain health could not say why
   they had none (#610).** `orphan_claims` was one number. `mnemos orphans` is a read-only
   inventory of the live beliefs that splits it by cause: `missing_link` (no evidence link
