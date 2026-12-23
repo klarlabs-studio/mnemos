@@ -40,9 +40,12 @@ notable changes.
   at least one live evidence link. A belief with no evidence keeps its 0, a measured or
   versioned score is left alone, and confidence, evidence and history are not changed. The
   pass runs in bounded batches, stamps what it scores, and resumes on the next open if
-  interrupted. **Postgres and MySQL brains are not reconciled on open:** run
-  `mnemos recompute-trust --stale` once after upgrading. It selects the same rows (listed as
-  `unversioned: trust/v1 or never scored`) and rescores them in verified batches.
+  interrupted. Postgres and MySQL brains are reconciled on open the same way (#602): each
+  namespace, and under row-level tenancy each tenant connection, scores its never-scored
+  evidenced beliefs in bounded batches. A partial index (Postgres) or a
+  `trust_model_version`-led index (MySQL) keeps the per-open check empty once every row is
+  scored. `mnemos recompute-trust --stale` stays the path for rescoring trust/v1 scores
+  after a model change.
 
 ## [0.140.0] — 2026-12-07
 

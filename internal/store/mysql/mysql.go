@@ -176,6 +176,7 @@ func openProvider(ctx context.Context, dsn string) (*store.Conn, error) {
 		return nil, fmt.Errorf("mysql: apply schema in %s: %w", parsed.Namespace, err)
 	}
 	backfillClaimTextKeys(ctx, db)
+	reconcileUnscoredTrust(ctx, db)
 
 	return &store.Conn{
 		Events:        EventRepository{db: db},
