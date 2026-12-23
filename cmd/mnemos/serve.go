@@ -2586,6 +2586,23 @@ func (res searchResult) supportingReturned() []string {
 	return out
 }
 
+// citedClaims returns the returned claims named in citations. confidence is
+// computed over them, so it describes the support this response shows even
+// when filters or top_k dropped other supporting beliefs.
+func (res searchResult) citedClaims(citations []string) []domain.Claim {
+	in := make(map[string]struct{}, len(citations))
+	for _, id := range citations {
+		in[id] = struct{}{}
+	}
+	var out []domain.Claim
+	for _, c := range res.claims {
+		if _, ok := in[c.ID]; ok {
+			out = append(out, c)
+		}
+	}
+	return out
+}
+
 func toSearchClaimDTO(c domain.Claim) searchClaimDTO {
 	return searchClaimDTO{
 		ID:         c.ID,
@@ -2619,7 +2636,7 @@ func (res searchResult) related() *searchRelatedDTO {
 	out := &searchRelatedDTO{Note: r.Note, Total: r.Total, Entries: make([]searchRelatedEntryDTO, 0, len(r.Entries))}
 	for _, e := range r.Entries {
 		out.Entries = append(out.Entries, searchRelatedEntryDTO{
-			ID: e.Belief.ID, Text: e.Belief.Text, Type: string(e.Belief.Type), Status: string(e.Belief.Status),
+			ID: e.Belief.ID, Text: e.Belief.Text, Type: e.Belief.Type, Status: e.Belief.Status,
 			TrustScore: e.Belief.TrustScore, RetrievalRank: e.RetrievalRank, TermCoverage: e.TermCoverage,
 		})
 	}
@@ -2638,7 +2655,7 @@ func (res searchResult) response() searchResponse {
 		}
 		diagnostics = &searchDiagnosticsDTO{
 			Candidates:          make([]searchCandidateDTO, 0, len(res.claims)),
-			CandidateConfidence: res.answer.Confidence,
+			CandidateConfidence: query.ConfidenceOver(res.claims, res.answer.Contradictions),
 			Dissonances:         toRelationshipDTOs(query.ContradictionsTouching(res.answer.Contradictions, candidateIDs)),
 		}
 		cited := make(map[string]struct{}, len(citations))
@@ -2693,7 +2710,7 @@ func (res searchResult) response() searchResponse {
 		Answerability:            domain.AnswerabilitySupported,
 		Claims:                   dto,
 		Citations:                citations,
-		Confidence:               res.answer.SupportConfidence,
+		Confidence:               query.ConfidenceOver(res.citedClaims(citations), res.answer.Contradictions),
 		Contradictions:           contradictions,
 		Total:                    res.total,
 		TopK:                     req.TopK,

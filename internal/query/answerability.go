@@ -4,6 +4,7 @@ import (
 	"strings"
 	"time"
 
+	"go.klarlabs.de/mnemos/internal/clock"
 	"go.klarlabs.de/mnemos/internal/domain"
 	"go.klarlabs.de/mnemos/internal/store/lexquery"
 )
@@ -69,9 +70,9 @@ func answerTerms(s string, question bool) []string {
 func stemTerm(t string) string {
 	switch {
 	case len(t) > 5 && strings.HasSuffix(t, "ing"):
-		t = undouble(strings.TrimSuffix(t, "ing"))
+		t = strings.TrimSuffix(t, "ing")
 	case len(t) > 4 && strings.HasSuffix(t, "ed"):
-		t = undouble(strings.TrimSuffix(t, "ed"))
+		t = strings.TrimSuffix(t, "ed")
 	case len(t) > 4 && strings.HasSuffix(t, "es"):
 		t = strings.TrimSuffix(t, "es")
 	case len(t) > 3 && strings.HasSuffix(t, "s") && !strings.HasSuffix(t, "ss"):
@@ -80,11 +81,13 @@ func stemTerm(t string) string {
 	if len(t) > 3 && strings.HasSuffix(t, "e") {
 		t = strings.TrimSuffix(t, "e")
 	}
-	return t
+	return undouble(t)
 }
 
-// undouble drops a doubled final consonant left by suffix stripping
-// ("dropp" → "drop").
+// undouble drops a doubled final consonant from every word, with or without
+// a suffix, so both sides fold alike: "dropped" → "dropp" → "drop", and
+// "installed" and "install" both → "instal" (#622 review; undoubling only
+// after a suffix left "install" unfolded and failed the strict rule).
 func undouble(t string) string {
 	n := len(t)
 	if n >= 3 && t[n-1] == t[n-2] && !strings.ContainsRune("aeiou", rune(t[n-1])) {
@@ -135,6 +138,21 @@ func assessAnswerability(question string, ans domain.Answer, now time.Time) doma
 	ans.Answerability = domain.AnswerabilitySupported
 	ans.SupportConfidence = computeConfidence(supporting, ContradictionsTouching(ans.Contradictions, ans.SupportingClaimIDs), now)
 	return ans
+}
+
+// ConfidenceOver is the answer-confidence blend over claims, counting only
+// the contradictions that touch them; 0 for no claims. A surface that returns
+// a subset of what recall judged (REST after filters and top_k) scores what
+// it returns with it, so its confidence describes the beliefs it shows.
+func ConfidenceOver(claims []domain.Claim, contradictions []domain.Relationship) float64 {
+	if len(claims) == 0 {
+		return 0
+	}
+	ids := make([]string, 0, len(claims))
+	for _, c := range claims {
+		ids = append(ids, c.ID)
+	}
+	return computeConfidence(claims, ContradictionsTouching(contradictions, ids), clock.Now().UTC())
 }
 
 // ContradictionsTouching returns the relationships in rels with an endpoint

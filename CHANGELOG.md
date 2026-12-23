@@ -29,7 +29,9 @@ notable changes.
   question. Measured on 63 synthetic questions: 0 of 18 unanswerable questions grade
   supported; of 45 answerable ones, 28 cite the right source, 13 grade insufficient (12 of
   them show the answering belief under `related`), and 4 grade supported while citing a
-  distractor that covers every question term. Paraphrases grade
+  distractor that covers every question term. Folding drops a doubled final consonant on
+  every word, so *installed* matches *install*; rerunning the 63 questions with that fix gave
+  the same counts, with no term coverage changed. Paraphrases grade
   insufficient: telling them from distractors needs a check of meaning, not of words. **Compatibility:** a client that read `beliefs`
   as "whatever recall found" should request candidates; the Claude Code recall hook and
   `/mnemos-brief` now do. The recall hook warns about contradictions from

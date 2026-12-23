@@ -51,13 +51,14 @@ and REST alike:
 |---|---|
 | `related.note` | Says in words that the entries are not evidence. |
 | `related.total` | How many recalled beliefs share at least one content term with the question. |
-| `related.entries` | The first five of them, in rank order. Each entry has the belief, its `retrieval_rank` (the 1-based position recall ranked it at) and its `term_coverage`. No entry carries a confidence. |
+| `related.entries` | The first five of them, in rank order. Each entry has the belief (`id`, `text`, `type`, `status`, `trust_score`), its `retrieval_rank` (the 1-based position recall ranked it at) and its `term_coverage`. No entry carries a confidence, at any depth. |
+| `related.entries[].tier` | MCP only, when the repo and global brains are merged: the tier the entry came from. `retrieval_rank` is that tier's rank, so two entries of different tiers can share a rank. A text both tiers hold is listed and counted once. |
 
 A belief that shares no content term with the question is not close and is
 not listed; an unknown subject gets `total: 0` and the "nothing stored is
 close" text instead of unrelated beliefs. On REST an entry is flattened (`id`,
-`text`, `type`, `status`, `trust_score`, `retrieval_rank`, `term_coverage`)
-and deliberately omits the belief's stored `confidence`.
+`text`, `type`, `status`, `trust_score`, `retrieval_rank`, `term_coverage`).
+On REST `related.total` counts the beliefs left after the filters and `top_k`.
 
 When the answer is `supported`, `beliefs` holds every recalled belief, in the
 same order as before. `citations` names the ones that support the answer. The
@@ -70,7 +71,7 @@ Each score has its own field, so no single number is read two ways:
 | field | what it measures |
 |---|---|
 | `confidence` | The answer's confidence: the trust, freshness and contradiction blend over the supporting beliefs, counting only the contradictions that touch them. `0` when the evidence is insufficient. |
-| `diagnostics.candidate_confidence` | The same blend over every candidate, supporting or not. Before #612, `confidence` reported this number. |
+| `diagnostics.candidate_confidence` | The same blend over every candidate, supporting or not; `0` when there are none. Before #612, `confidence` reported this number. On REST both numbers describe what the response returns: `confidence` over the cited beliefs returned, `candidate_confidence` over the candidates returned, after the filters and `top_k`. |
 | `diagnostics.candidates[].term_coverage` | The share of the question's content terms that the candidate's text contains. Answerability is judged on this score. |
 | `diagnostics.candidates[].supports` | Whether the candidate counts as support. |
 | `diagnostics.dissonances` | The contradictions recorded among the candidates. They are not part of the answer, so an `insufficient_evidence` answer's own `dissonances` stays empty; a reader that shows the candidates, such as the recall hook, warns from this list. |
@@ -83,6 +84,10 @@ Each score has its own field, so no single number is read two ways:
 | MCP | `"includeCandidates": true` on `query_knowledge` or `recall_at_time` |
 | REST | `include_candidates=true` (GET) or `"include_candidates": true` (POST body) |
 | Go client | `client.SearchOptions{IncludeCandidates: true}`; read `SearchResponse.Diagnostics` |
+
+With `--human`, the CLI marks every listed belief that the answer cites with
+`[cited]`; the rest is related context, not evidence. `--include-candidates`
+lists the candidates on a supported answer too.
 
 Candidates are listed in rank order with a 1-based `rank`. On MCP each
 candidate carries the full belief under `belief`. On REST the candidate is the
@@ -133,6 +138,13 @@ measured once on the MCP surface without an embedding provider:
   `supported` while citing a distractor that covers every term of the
   question (rr-04: "The Basalt database connection pool…"). Citations show
   what covers the question, not a guarantee that it answers it.
+
+After a fix to the inflection folding (a doubled final consonant is now
+dropped on every word, so *installed* matches *install*, *passed* matches
+*pass*), the same 63 questions were run once more, the old and the new rule
+side by side: the counts are identical (28 / 13, 12 shown / 4 / 0 of 18), and
+no candidate's `term_coverage` changed for any of the 63, because none of them
+pairs a doubled-consonant base with its inflection.
 
 A rule that also admitted partial matches carrying a value of the asked kind
 cited 41 of 45 but graded 8 of 18 unanswerable questions supported; it was not

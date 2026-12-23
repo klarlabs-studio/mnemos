@@ -765,8 +765,12 @@ func printHumanReadableAnswer(question string, answer domain.Answer, includeCand
 		fmt.Printf("  %s\n\n", answer.AnswerText)
 	}
 
+	cited := make(map[string]bool, len(answer.SupportingClaimIDs))
+	for _, id := range answer.SupportingClaimIDs {
+		cited[id] = true
+	}
 	if len(answer.Claims) > 0 {
-		fmt.Println("  Evidence:")
+		fmt.Println("  Beliefs ([cited] supports the answer; the rest is related context, not evidence):")
 		for i, claim := range answer.Claims {
 			typeLabel := "Fact"
 			switch claim.Type {
@@ -781,7 +785,11 @@ func printHumanReadableAnswer(question string, answer domain.Answer, includeCand
 				status = " ⚠️  CONFLICT"
 			}
 
-			fmt.Printf("  %d. [%s] %s%s\n", i+1, typeLabel, claim.Text, status)
+			mark := ""
+			if cited[claim.ID] {
+				mark = "[cited] "
+			}
+			fmt.Printf("  %d. %s[%s] %s%s\n", i+1, mark, typeLabel, claim.Text, status)
 			// Trust line: only printed when the score has been
 			// computed (>0). On older DBs the column is 0 by default
 			// until the first `recompute-trust` run.
@@ -823,11 +831,29 @@ func printHumanReadableAnswer(question string, answer domain.Answer, includeCand
 		fmt.Println("")
 	}
 
+	if includeCandidates && len(answer.Claims) > 0 {
+		printCandidates(answer, cited)
+	}
+
 	if len(answer.Claims) == 0 && answer.AnswerText == "No ingested events yet." {
 		fmt.Println("  No knowledge found yet.")
 		fmt.Println("")
 		fmt.Println("  Tip: Run 'mnemos process --text <your text>' to add knowledge")
 	}
+}
+
+// printCandidates lists the ranked retrieval candidates, marking the ones
+// the answer cites; the others are not evidence.
+func printCandidates(answer domain.Answer, cited map[string]bool) {
+	fmt.Println("  Candidates (not evidence unless [cited]):")
+	for i, c := range answer.Claims {
+		mark := ""
+		if cited[c.ID] {
+			mark = "[cited] "
+		}
+		fmt.Printf("  %d. %s%s\n        term_coverage=%.2f\n", i+1, mark, c.Text, answer.ClaimTermCoverage[c.ID])
+	}
+	fmt.Printf("\n  candidate_confidence=%.2f\n", answer.Confidence)
 }
 
 // printInsufficientEvidence renders an insufficient_evidence answer: the
@@ -852,11 +878,7 @@ func printInsufficientEvidence(answer domain.Answer, includeCandidates bool) {
 	if !includeCandidates || len(answer.Claims) == 0 {
 		return
 	}
-	fmt.Println("  Candidates (not evidence):")
-	for i, c := range answer.Claims {
-		fmt.Printf("  %d. %s\n        term_coverage=%.2f\n", i+1, c.Text, answer.ClaimTermCoverage[c.ID])
-	}
-	fmt.Printf("\n  candidate_confidence=%.2f\n", answer.Confidence)
+	printCandidates(answer, nil)
 }
 
 func handleExtract(args []string, f Flags) {

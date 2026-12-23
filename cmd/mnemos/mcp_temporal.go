@@ -62,7 +62,7 @@ type mcpRecallAtTimeInput struct {
 	RunID        string `json:"runId,omitempty" jsonschema:"description=Optional run ID to scope the query"`
 	Hops         int    `json:"hops,omitempty" jsonschema:"description=BFS hop expansion depth through supports/contradicts edges (0-5)"`
 	// IncludeCandidates is query_knowledge's includeCandidates (#612).
-	IncludeCandidates bool `json:"includeCandidates,omitempty" jsonschema:"description=Also return the ranked retrieval candidates under diagnostics.candidates. Candidates are not evidence."`
+	IncludeCandidates bool `json:"includeCandidates,omitempty" jsonschema:"description=Also return the ranked retrieval candidates under diagnostics.candidates. Candidates are not evidence. Not needed for the closest beliefs: an insufficient_evidence answer lists them under related."`
 }
 
 // mcpRunRememberEvent persists a temporal event via the public library

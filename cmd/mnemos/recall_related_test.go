@@ -67,7 +67,8 @@ func TestNewRecallOutput_Related(t *testing.T) {
 
 // TestMergeScopedQuery_InsufficientCarriesRelated: when neither tier is
 // supported, the federated answer lists both tiers' related beliefs (the
-// leading tier first, no repeated text, at most maxRelated, totals added),
+// leading tier first, no repeated text, at most maxRelated, a text both tiers
+// hold counted once),
 // says so in its text, and has confidence 0.
 func TestMergeScopedQuery_InsufficientCarriesRelated(t *testing.T) {
 	tier := func(prefix string, n int, shared string) recallOutput {
@@ -77,7 +78,8 @@ func TestMergeScopedQuery_InsufficientCarriesRelated(t *testing.T) {
 			if i == 1 && shared != "" {
 				text = shared
 			}
-			r.Entries = append(r.Entries, relatedEntry{Belief: domain.Claim{ID: fmt.Sprintf("%s-%d", prefix, i), Text: text}, RetrievalRank: i, TermCoverage: 0.5})
+			r.Entries = append(r.Entries, relatedEntry{Belief: relatedBelief{ID: fmt.Sprintf("%s-%d", prefix, i), Text: text}, RetrievalRank: i, TermCoverage: 0.5})
+			r.keys = append(r.keys, relatedKey(text))
 		}
 		return recallOutput{Answerability: domain.AnswerabilityInsufficientEvidence, Answer: insufficientAnswer(r), Related: r,
 			Claims: []domain.Claim{}, Citations: []string{}}
@@ -86,8 +88,8 @@ func TestMergeScopedQuery_InsufficientCarriesRelated(t *testing.T) {
 	if out.supported() || out.Confidence != 0 || len(out.Claims) != 0 || len(out.Citations) != 0 {
 		t.Fatalf("merged insufficient answer carries support: %+v", out)
 	}
-	if out.Related == nil || out.Related.Total != 7 || len(out.Related.Entries) != maxRelated {
-		t.Fatalf("related = %+v, want total 7 and %d entries", out.Related, maxRelated)
+	if out.Related == nil || out.Related.Total != 6 || len(out.Related.Entries) != maxRelated {
+		t.Fatalf("related = %+v, want total 6 (the shared text once) and %d entries", out.Related, maxRelated)
 	}
 	if out.Related.Entries[0].Belief.ID != "repo-1" {
 		t.Errorf("leading tier not first: %s", out.Related.Entries[0].Belief.ID)
@@ -97,7 +99,7 @@ func TestMergeScopedQuery_InsufficientCarriesRelated(t *testing.T) {
 			t.Error("the global duplicate of a repo text was listed again")
 		}
 	}
-	if !strings.Contains(out.Answer, "5 of 7") || !strings.Contains(out.Answer, "not evidence") {
+	if !strings.Contains(out.Answer, "5 of 6") || !strings.Contains(out.Answer, "not evidence") {
 		t.Errorf("answer = %q", out.Answer)
 	}
 }

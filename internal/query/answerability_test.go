@@ -194,3 +194,27 @@ func TestEngineRecall_BackendFailureIsNotInsufficientEvidence(t *testing.T) {
 		}
 	}
 }
+
+// TestStemTerm_FoldsBothSidesAlike: an inflected word and its base form must
+// fold to the same term, or a belief that does contain every question term
+// fails the strict rule (#622 review): "installed" folded to "instal" while
+// "install" stayed "install".
+func TestStemTerm_FoldsBothSidesAlike(t *testing.T) {
+	for _, tc := range []struct{ inflected, base string }{
+		{"installed", "install"},
+		{"passed", "pass"},
+		{"billed", "bill"},
+		{"rolled", "roll"},
+		{"called", "call"},
+		{"dropped", "drop"},
+		{"installing", "install"},
+		{"passes", "pass"},
+	} {
+		if got, want := stemTerm(tc.inflected), stemTerm(tc.base); got != want {
+			t.Errorf("stemTerm(%q) = %q, stemTerm(%q) = %q; want the same term", tc.inflected, got, tc.base, want)
+		}
+	}
+	if TermCoverage("Who installed the Juno agent?", "Priya install the Juno agent") < 1 {
+		t.Error("a belief containing every question term, inflected differently, does not cover the question")
+	}
+}

@@ -290,6 +290,9 @@ func relatedBlock(t *testing.T, question string, body map[string]any) related {
 	if len(entries) > maxRelated || float64(len(entries)) > total {
 		t.Errorf("%q: %d related entries of total %v, want at most %d and at most total", question, len(entries), total, maxRelated)
 	}
+	if keys := confidenceKeys(block, "related"); len(keys) != 0 {
+		t.Errorf("%q: related carries confidence keys %v", question, keys)
+	}
 	out := related{total: int(total)}
 	for _, raw := range entries {
 		m := raw.(map[string]any)
@@ -302,9 +305,6 @@ func relatedBlock(t *testing.T, question string, body map[string]any) related {
 		}
 		if _, ok := m["term_coverage"].(float64); !ok {
 			t.Errorf("%q: related entry %s has no term_coverage: %v", question, id, m)
-		}
-		if _, ok := m["confidence"]; ok {
-			t.Errorf("%q: related entry %s carries a confidence: %v", question, id, m)
 		}
 		out.ids = append(out.ids, id)
 	}

@@ -172,17 +172,41 @@ type recallRelated struct {
 	// with the question; Entries lists the first maxRelated of them.
 	Total   int            `json:"total"`
 	Entries []relatedEntry `json:"entries"`
+	// keys holds the normalised text of every close belief, listed or not, so
+	// merging two tiers can count a text both hold once. Not on the wire.
+	keys []string
 }
+
+// relatedBelief is the slim shape of a related belief. It deliberately has no
+// confidence field: nothing in related is a confidence in an answer.
+type relatedBelief struct {
+	ID         string  `json:"id"`
+	Text       string  `json:"text"`
+	Type       string  `json:"type"`
+	Status     string  `json:"status"`
+	TrustScore float64 `json:"trust_score"`
+}
+
+func toRelatedBelief(c domain.Claim) relatedBelief {
+	return relatedBelief{ID: c.ID, Text: c.Text, Type: string(c.Type), Status: string(c.Status), TrustScore: c.TrustScore}
+}
+
+// relatedKey is the text identity two tiers' beliefs are compared on, as the
+// federated merge compares beliefs.
+func relatedKey(text string) string { return strings.ToLower(strings.TrimSpace(text)) }
 
 // relatedEntry is one belief near the question, with the retrieval signals
 // that put it there. Neither is a confidence in an answer.
 type relatedEntry struct {
-	Belief domain.Claim `json:"belief"`
+	Belief relatedBelief `json:"belief"`
 	// RetrievalRank is the 1-based position recall ranked the belief at.
 	RetrievalRank int `json:"retrieval_rank"`
 	// TermCoverage is the share of the question's content terms the belief
 	// contains.
 	TermCoverage float64 `json:"term_coverage"`
+	// Tier names the brain tier the entry came from ("repo" or "global")
+	// when two tiers were merged; RetrievalRank is that tier's rank.
+	Tier string `json:"tier,omitempty"`
 }
 
 // recallDiagnostics carries what retrieval found, kept apart from the
@@ -238,8 +262,9 @@ func newRecallRelated(a domain.Answer) *recallRelated {
 			continue
 		}
 		r.Total++
+		r.keys = append(r.keys, relatedKey(c.Text))
 		if len(r.Entries) < maxRelated {
-			r.Entries = append(r.Entries, relatedEntry{Belief: c, RetrievalRank: i + 1, TermCoverage: cov})
+			r.Entries = append(r.Entries, relatedEntry{Belief: toRelatedBelief(c), RetrievalRank: i + 1, TermCoverage: cov})
 		}
 	}
 	return r
