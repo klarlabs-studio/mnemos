@@ -10,6 +10,7 @@ import (
 	"go.klarlabs.de/mnemos/internal/domain"
 	"go.klarlabs.de/mnemos/internal/ports"
 	"go.klarlabs.de/mnemos/internal/store"
+	"go.klarlabs.de/mnemos/internal/testdsn"
 )
 
 // scopedScorer asserts the postgres claim repository carries the
@@ -193,12 +194,7 @@ func TestPostgres_RecomputeTrustForClaims_RespectsTenantRLS(t *testing.T) {
 
 	open := func(t *testing.T, tenant string) *store.Conn {
 		t.Helper()
-		full := dsn
-		sep := "?"
-		if contains(full, "?") {
-			sep = "&"
-		}
-		full += sep + "namespace=" + ns
+		full := testdsn.WithNamespace(t, dsn, ns)
 		if tenant != "" {
 			full += "&tenant=" + tenant
 		}

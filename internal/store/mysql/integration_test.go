@@ -5,7 +5,6 @@ import (
 	"database/sql"
 	"fmt"
 	"os"
-	"strings"
 	"testing"
 	"time"
 
@@ -13,6 +12,7 @@ import (
 	"go.klarlabs.de/mnemos/internal/ports"
 	"go.klarlabs.de/mnemos/internal/store"
 	_ "go.klarlabs.de/mnemos/internal/store/mysql"
+	"go.klarlabs.de/mnemos/internal/testdsn"
 )
 
 // requireLiveDSN gates every test in this file on TEST_MYSQL_DSN.
@@ -35,12 +35,7 @@ func withConn(t *testing.T) *store.Conn {
 	t.Helper()
 	dsn := requireLiveDSN(t)
 	ns := fmt.Sprintf("mnemos_test_%d", time.Now().UnixNano())
-	full := dsn
-	if strings.Contains(full, "?") {
-		full += "&namespace=" + ns
-	} else {
-		full += "?namespace=" + ns
-	}
+	full := testdsn.WithNamespace(t, dsn, ns)
 	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Minute) // schema bootstrap: ~50 DDL statements on a fresh namespace
 	defer cancel()
 	conn, err := store.Open(ctx, full)

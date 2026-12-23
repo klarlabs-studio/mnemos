@@ -13,6 +13,7 @@ import (
 	"go.klarlabs.de/mnemos/internal/ports"
 	"go.klarlabs.de/mnemos/internal/store"
 	_ "go.klarlabs.de/mnemos/internal/store/postgres"
+	"go.klarlabs.de/mnemos/internal/testdsn"
 )
 
 // requireLiveDSN gates every test in this file on the
@@ -40,12 +41,7 @@ func withConn(t *testing.T) *store.Conn {
 	t.Helper()
 	dsn := requireLiveDSN(t)
 	ns := fmt.Sprintf("mnemos_test_%d", time.Now().UnixNano())
-	full := dsn
-	if contains(full, "?") {
-		full += "&namespace=" + ns
-	} else {
-		full += "?namespace=" + ns
-	}
+	full := testdsn.WithNamespace(t, dsn, ns)
 	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Minute) // schema bootstrap: ~50 DDL statements on a fresh namespace
 	defer cancel()
 	conn, err := store.Open(ctx, full)
@@ -70,15 +66,6 @@ func withConn(t *testing.T) *store.Conn {
 		_ = conn.Close()
 	})
 	return conn
-}
-
-func contains(s, substr string) bool {
-	for i := 0; i+len(substr) <= len(s); i++ {
-		if s[i:i+len(substr)] == substr {
-			return true
-		}
-	}
-	return false
 }
 
 func TestPostgres_OpenBootstrapsSchema(t *testing.T) {
@@ -661,12 +648,7 @@ func TestPostgres_CrossTenantIsolation(t *testing.T) {
 
 	open := func(t *testing.T, tenant string) *store.Conn {
 		t.Helper()
-		full := dsn
-		sep := "?"
-		if contains(full, "?") {
-			sep = "&"
-		}
-		full += sep + "namespace=" + ns
+		full := testdsn.WithNamespace(t, dsn, ns)
 		if tenant != "" {
 			full += "&tenant=" + tenant
 		}

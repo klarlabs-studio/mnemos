@@ -12,6 +12,7 @@ import (
 
 	_ "github.com/jackc/pgx/v5/stdlib"
 	"go.klarlabs.de/mnemos"
+	"go.klarlabs.de/mnemos/internal/testdsn"
 
 	_ "go.klarlabs.de/mnemos/internal/store/memory"
 	_ "go.klarlabs.de/mnemos/internal/store/postgres"
@@ -51,11 +52,7 @@ func TestTenant_PostgresIsolation(t *testing.T) {
 	skipIfBypassRLS(t, dsn)
 	clearMnemosEnv(t)
 	ns := fmt.Sprintf("ten_%d", time.Now().UnixNano())
-	sep := "?"
-	if strings.Contains(dsn, "?") {
-		sep = "&"
-	}
-	base, err := mnemos.New(mnemos.WithStorage(dsn+sep+"namespace="+ns), mnemos.WithPassiveMode())
+	base, err := mnemos.New(mnemos.WithStorage(testdsn.WithNamespace(t, dsn, ns)), mnemos.WithPassiveMode())
 	if err != nil {
 		t.Fatalf("New: %v", err)
 	}
