@@ -726,7 +726,12 @@ const trustIDChunk = 1000
 
 // listTrustInputs runs the aggregate and collects its rows.
 func (r ClaimRepository) listTrustInputs(ctx context.Context, query string, args ...any) ([]trustInput, error) {
-	rows, err := r.db.QueryContext(ctx, query, args...)
+	return scanTrustInputs(r.db.QueryContext(ctx, query, args...))
+}
+
+// scanTrustInputs reads the rows of a trust input query, on the pool or
+// inside a transaction.
+func scanTrustInputs(rows *sql.Rows, err error) ([]trustInput, error) {
 	if err != nil {
 		return nil, err
 	}
@@ -759,6 +764,17 @@ func (r ClaimRepository) listTrustInputs(ctx context.Context, query string, args
 
 // applyTrustInputs scores each row and writes trust_score back in one
 // transaction. Returns the number of claims touched.
+// trustInputsReadHook, when set by a test, runs after a scoped rescore has
+// read its inputs and before it writes the score: the window in which a
+// concurrent rescore could land (#619). nil in production.
+var trustInputsReadHook func()
+
+func afterTrustInputsRead() {
+	if h := trustInputsReadHook; h != nil {
+		h()
+	}
+}
+
 func (r ClaimRepository) applyTrustInputs(ctx context.Context, inputs []trustInput, scoring domain.TrustScoring) (int, error) {
 	tx, err := r.db.BeginTx(ctx, nil)
 	if err != nil {
@@ -798,23 +814,69 @@ func (r ClaimRepository) RecomputeTrust(ctx context.Context, scoring domain.Trus
 // rather than the size of the store. Ids with no matching claim are skipped, so
 // the returned count is the number of claims actually rescored.
 func (r ClaimRepository) RecomputeTrustForClaims(ctx context.Context, claimIDs []string, scoring domain.TrustScoring) (int, error) {
-	if len(claimIDs) == 0 {
-		return 0, nil
-	}
-	var inputs []trustInput
+	written := 0
 	for start := 0; start < len(claimIDs); start += trustIDChunk {
-		end := min(start+trustIDChunk, len(claimIDs))
-		placeholders, args := inPlaceholders(claimIDs[start:end])
-		//nolint:gosec // G202: placeholders are literal "?" tokens, not user input
-		q := trustInputsSelect + `WHERE c.id IN (` + placeholders + `)
-GROUP BY c.id, c.confidence`
-		chunk, err := r.listTrustInputs(ctx, q, args...)
+		n, err := r.rescoreClaims(ctx, claimIDs[start:min(start+trustIDChunk, len(claimIDs))], scoring)
 		if err != nil {
-			return 0, fmt.Errorf("list trust inputs for claims: %w", err)
+			return written, err
 		}
-		inputs = append(inputs, chunk...)
+		written += n
 	}
-	return r.applyTrustInputs(ctx, inputs, scoring)
+	return written, nil
+}
+
+// rescoreClaims locks the claim rows of ids, reads their trust inputs and
+// writes their scores in one transaction (#619). Reading the inputs before the
+// writing transaction let a concurrent rescore that had read newer inputs
+// write first and then be overwritten by the older score. Holding the rows
+// from the read on, a concurrent rescore waits and reads after this one
+// commits. Rows are locked in id order, so overlapping rescores cannot
+// deadlock. The locking read comes first: InnoDB takes the transaction's
+// snapshot at its first plain read, the input query, so that query sees every
+// link committed before the lock was granted.
+func (r ClaimRepository) rescoreClaims(ctx context.Context, ids []string, scoring domain.TrustScoring) (int, error) {
+	tx, err := r.db.BeginTx(ctx, nil)
+	if err != nil {
+		return 0, fmt.Errorf("begin trust tx: %w", err)
+	}
+	defer func() { _ = tx.Rollback() }()
+	placeholders, args := inPlaceholders(ids)
+	//nolint:gosec // G202: placeholders are literal "?" tokens, not user input
+	lock, err := tx.QueryContext(ctx, `SELECT id FROM claims WHERE id IN (`+placeholders+`) ORDER BY id FOR UPDATE`, args...)
+	if err != nil {
+		return 0, fmt.Errorf("lock claims for rescore: %w", err)
+	}
+	for lock.Next() {
+		var id string
+		if err := lock.Scan(&id); err != nil {
+			_ = lock.Close()
+			return 0, fmt.Errorf("lock claims for rescore: %w", err)
+		}
+	}
+	if err := lock.Err(); err != nil {
+		_ = lock.Close()
+		return 0, fmt.Errorf("lock claims for rescore: %w", err)
+	}
+	_ = lock.Close()
+	//nolint:gosec // G202: placeholders are literal "?" tokens, not user input
+	q := trustInputsSelect + `WHERE c.id IN (` + placeholders + `)
+GROUP BY c.id, c.confidence`
+	inputs, err := scanTrustInputs(tx.QueryContext(ctx, q, args...))
+	if err != nil {
+		return 0, fmt.Errorf("list trust inputs for claims: %w", err)
+	}
+	afterTrustInputsRead()
+	at := nullTime(scoring.At.UTC())
+	for _, in := range inputs {
+		if _, err := tx.ExecContext(ctx, `UPDATE claims SET trust_score = ?, trust_computed_at = ?, trust_model_version = ? WHERE id = ?`,
+			scoring.Score(in.toDomain()), at, scoring.ModelVersion, in.id); err != nil {
+			return 0, fmt.Errorf("update trust for %s: %w", in.id, err)
+		}
+	}
+	if err := tx.Commit(); err != nil {
+		return 0, fmt.Errorf("commit trust update: %w", err)
+	}
+	return len(inputs), nil
 }
 
 // ListTrustInputs implements [ports.TrustInputLister] with the same aggregate

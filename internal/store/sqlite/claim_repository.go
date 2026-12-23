@@ -518,14 +518,53 @@ func (r ClaimRepository) RecomputeTrust(ctx context.Context, scoring domain.Trus
 // recomputation bounded to claimIDs, so the cost of a write tracks what the
 // write touched instead of the size of the store.
 func (r ClaimRepository) RecomputeTrustForClaims(ctx context.Context, claimIDs []string, scoring domain.TrustScoring) (int, error) {
-	if len(claimIDs) == 0 {
-		return 0, nil
+	written := 0
+	for start := 0; start < len(claimIDs); start += trustWriteBatch {
+		if start > 0 {
+			if err := pause(ctx, trustBatchPause); err != nil {
+				return written, err
+			}
+		}
+		n, err := r.rescoreClaims(ctx, claimIDs[start:min(start+trustWriteBatch, len(claimIDs))], scoring)
+		if err != nil {
+			return written, err
+		}
+		written += n
 	}
-	rows, err := r.q.ListClaimTrustInputsForClaims(ctx, claimIDs)
+	return written, nil
+}
+
+// rescoreClaims reads the trust inputs of ids and writes their scores in one
+// transaction (#619). Every transaction here is BEGIN IMMEDIATE
+// (_txlock=immediate), so it holds the write lock from the read on: a
+// concurrent rescore waits for it and then reads the inputs this one may not
+// have seen, instead of writing first and being overwritten by an older score.
+func (r ClaimRepository) rescoreClaims(ctx context.Context, ids []string, scoring domain.TrustScoring) (int, error) {
+	tx, err := r.db.BeginTx(ctx, nil)
+	if err != nil {
+		return 0, fmt.Errorf("begin tx: %w", err)
+	}
+	defer func() { _ = tx.Rollback() }()
+	qtx := r.q.WithTx(tx)
+	rows, err := qtx.ListClaimTrustInputsForClaims(ctx, ids)
 	if err != nil {
 		return 0, fmt.Errorf("list trust inputs for claims: %w", err)
 	}
-	return r.applyTrustRows(ctx, toTrustRowsScoped(rows), scoring)
+	afterTrustInputsRead()
+	for _, row := range toTrustRowsScoped(rows) {
+		if err := qtx.UpdateClaimTrust(ctx, sqlcgen.UpdateClaimTrustParams{
+			TrustScore:        scoring.Score(row.toDomain()),
+			TrustComputedAt:   scoring.At.UTC().Format(time.RFC3339Nano),
+			TrustModelVersion: scoring.ModelVersion,
+			ID:                row.claimID,
+		}); err != nil {
+			return 0, fmt.Errorf("update trust for %s: %w", row.claimID, err)
+		}
+	}
+	if err := tx.Commit(); err != nil {
+		return 0, fmt.Errorf("commit trust update: %w", err)
+	}
+	return len(rows), nil
 }
 
 // trustRow is the backend-agnostic shape both trust queries produce, so the
@@ -603,6 +642,17 @@ func (r ClaimRepository) ListTrustInputs(ctx context.Context, claimIDs []string)
 		out[row.claimID] = row.toDomain()
 	}
 	return out, nil
+}
+
+// trustInputsReadHook, when set by a test, runs after a scoped rescore has
+// read its inputs and before it writes the score: the window in which a
+// concurrent rescore could land (#619). nil in production.
+var trustInputsReadHook func()
+
+func afterTrustInputsRead() {
+	if h := trustInputsReadHook; h != nil {
+		h()
+	}
 }
 
 // trustWriteBatch is how many trust updates one transaction commits.

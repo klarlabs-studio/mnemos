@@ -748,7 +748,12 @@ GROUP BY c.id, c.confidence`,
 // through the same connection as every other read, so the per-request
 // mnemos.tenant GUC and its row-level security policy still apply.
 func (r ClaimRepository) listTrustInputs(ctx context.Context, query string, args ...any) ([]trustInput, error) {
-	rows, err := r.db.QueryContext(ctx, query, args...)
+	return scanTrustInputs(r.db.QueryContext(ctx, query, args...))
+}
+
+// scanTrustInputs reads the rows of a trust input query, on the pool or
+// inside a transaction.
+func scanTrustInputs(rows *sql.Rows, err error) ([]trustInput, error) {
 	if err != nil {
 		return nil, err
 	}
@@ -783,6 +788,17 @@ func (r ClaimRepository) listTrustInputs(ctx context.Context, query string, args
 
 // applyTrustInputs scores each row and writes trust_score back in one
 // transaction. Returns the number of claims touched.
+// trustInputsReadHook, when set by a test, runs after a scoped rescore has
+// read its inputs and before it writes the score: the window in which a
+// concurrent rescore could land (#619). nil in production.
+var trustInputsReadHook func()
+
+func afterTrustInputsRead() {
+	if h := trustInputsReadHook; h != nil {
+		h()
+	}
+}
+
 func (r ClaimRepository) applyTrustInputs(ctx context.Context, inputs []trustInput, scoring domain.TrustScoring) (int, error) {
 	tx, err := r.db.BeginTx(ctx, nil)
 	if err != nil {
@@ -822,14 +838,69 @@ func (r ClaimRepository) RecomputeTrust(ctx context.Context, scoring domain.Trus
 // existing IN-list idiom), so no chunking is needed however many ids a write
 // touched — there is one bind parameter regardless of slice length.
 func (r ClaimRepository) RecomputeTrustForClaims(ctx context.Context, claimIDs []string, scoring domain.TrustScoring) (int, error) {
-	if len(claimIDs) == 0 {
-		return 0, nil
+	written := 0
+	for start := 0; start < len(claimIDs); start += trustRescoreChunk {
+		n, err := r.rescoreClaims(ctx, claimIDs[start:min(start+trustRescoreChunk, len(claimIDs))], scoring)
+		if err != nil {
+			return written, err
+		}
+		written += n
 	}
-	inputs, err := r.listTrustInputs(ctx, r.trustInputsSQL("WHERE c.id = ANY($1)"), pgArray(claimIDs))
+	return written, nil
+}
+
+// trustRescoreChunk bounds the claim rows one rescore transaction locks.
+const trustRescoreChunk = 1000
+
+// rescoreClaims locks the claim rows of ids, reads their trust inputs and
+// writes their scores in one transaction (#619). Reading the inputs before the
+// writing transaction let a concurrent rescore that had read newer inputs (a
+// source linked in between) write first and then be overwritten by the older
+// score. Holding the rows from the read on, a concurrent rescore waits and
+// reads after this one commits. Rows are locked in id order, so two rescores
+// of overlapping sets cannot deadlock. FOR UPDATE is not allowed on the
+// grouped input query, hence the separate locking read; under READ COMMITTED
+// the input query that follows sees every link committed before the lock was
+// granted.
+func (r ClaimRepository) rescoreClaims(ctx context.Context, ids []string, scoring domain.TrustScoring) (int, error) {
+	tx, err := r.db.BeginTx(ctx, nil)
+	if err != nil {
+		return 0, fmt.Errorf("begin trust tx: %w", err)
+	}
+	defer func() { _ = tx.Rollback() }()
+	lock, err := tx.QueryContext(ctx, fmt.Sprintf(`SELECT id FROM %s WHERE id = ANY($1) ORDER BY id FOR UPDATE`,
+		qualify(r.ns, "claims")), pgArray(ids))
+	if err != nil {
+		return 0, fmt.Errorf("lock claims for rescore: %w", err)
+	}
+	for lock.Next() {
+		var id string
+		if err := lock.Scan(&id); err != nil {
+			_ = lock.Close()
+			return 0, fmt.Errorf("lock claims for rescore: %w", err)
+		}
+	}
+	if err := lock.Err(); err != nil {
+		_ = lock.Close()
+		return 0, fmt.Errorf("lock claims for rescore: %w", err)
+	}
+	_ = lock.Close()
+	inputs, err := scanTrustInputs(tx.QueryContext(ctx, r.trustInputsSQL("WHERE c.id = ANY($1)"), pgArray(ids)))
 	if err != nil {
 		return 0, fmt.Errorf("list trust inputs for claims: %w", err)
 	}
-	return r.applyTrustInputs(ctx, inputs, scoring)
+	afterTrustInputsRead()
+	stmt := fmt.Sprintf(`UPDATE %s SET trust_score = $1, trust_computed_at = $2, trust_model_version = $3 WHERE id = $4`, qualify(r.ns, "claims"))
+	at := scoring.At.UTC()
+	for _, in := range inputs {
+		if _, err := tx.ExecContext(ctx, stmt, scoring.Score(in.toDomain()), at, scoring.ModelVersion, in.id); err != nil {
+			return 0, fmt.Errorf("update trust for %s: %w", in.id, err)
+		}
+	}
+	if err := tx.Commit(); err != nil {
+		return 0, fmt.Errorf("commit trust update: %w", err)
+	}
+	return len(inputs), nil
 }
 
 // ListTrustInputs implements [ports.TrustInputLister] with the same aggregate
