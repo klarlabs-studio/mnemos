@@ -22,6 +22,7 @@ Four kinds of document live here, kept apart so each is trusted for what it is.
 - [Mnemos deployment & access modes](deployment-modes.md)
 - [Telemetry](telemetry.md)
 - [Vocabulary: where each term is used](vocabulary.md)
+- [Recall answerability: supported vs insufficient evidence (#612)](recall-answerability.md)
 - [Central + repo-isolated brain workflow](repo-brain-workflow.md)
 - [Mutation testing](testing/mutation.md)
 - [Consolidation baseline (Phase 0, #382)](consolidation/baseline/README.md)

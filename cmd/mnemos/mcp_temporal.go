@@ -61,6 +61,8 @@ type mcpRecallAtTimeInput struct {
 	RecordedAsOf string `json:"recordedAsOf,omitempty" jsonschema:"description=Optional YYYY-MM-DD or RFC3339 instant; answer as the brain believed it then (status, validity and contradictions as recorded at that time). Pair with asOf: what did we believe at recordedAsOf about asOf"`
 	RunID        string `json:"runId,omitempty" jsonschema:"description=Optional run ID to scope the query"`
 	Hops         int    `json:"hops,omitempty" jsonschema:"description=BFS hop expansion depth through supports/contradicts edges (0-5)"`
+	// IncludeCandidates is query_knowledge's includeCandidates (#612).
+	IncludeCandidates bool `json:"includeCandidates,omitempty" jsonschema:"description=Also return the ranked retrieval candidates under diagnostics.candidates. Candidates are not evidence."`
 }
 
 // mcpRunRememberEvent persists a temporal event via the public library
@@ -167,10 +169,11 @@ func mcpRunRecallAtTime(ctx context.Context, input mcpRecallAtTimeInput) (recall
 		return recallOutput{}, userInputError(errors.New("asOf is required"))
 	}
 	return mcpRunQueryScoped(ctx, mcpQueryInput{
-		Question:     input.Question,
-		RunID:        input.RunID,
-		Hops:         input.Hops,
-		AsOf:         input.AsOf,
-		RecordedAsOf: input.RecordedAsOf,
+		Question:          input.Question,
+		RunID:             input.RunID,
+		Hops:              input.Hops,
+		AsOf:              input.AsOf,
+		RecordedAsOf:      input.RecordedAsOf,
+		IncludeCandidates: input.IncludeCandidates,
 	})
 }

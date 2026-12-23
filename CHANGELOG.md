@@ -8,6 +8,37 @@ notable changes.
 
 ## [Unreleased]
 
+### Changed
+
+- **Recall reports explicit answerability, and an unsupported question returns no evidence
+  (#612).** The CLI (`mnemos query`), MCP `query_knowledge` / `recall_at_time` and REST
+  `/v1/search` now return `answerability`: `supported` (with `citations` naming the
+  supporting beliefs) or `insufficient_evidence`. On `insufficient_evidence`, `beliefs`,
+  `citations`, `dissonances` and `timeline` are empty and `confidence` is 0. Before, a
+  question recall could not answer still returned unrelated beliefs and a nonzero
+  confidence, which an agent read as support. Instead, an unsupported answer lists the
+  beliefs closest to the question under `related` without being asked for: at most five,
+  with the total, each with its `retrieval_rank` and `term_coverage` and no confidence, and a
+  note and answer text saying they are not evidence; when nothing stored is close, the text
+  says so instead. The full retrieval candidates are available with
+  `--include-candidates` / `includeCandidates` / `include_candidates`, under
+  `diagnostics.candidates`, each with its `term_coverage` and `supports` flag. `confidence`
+  is now the answer's confidence over its supporting beliefs; the old candidate-set number
+  is `diagnostics.candidate_confidence`. A backend failure stays an error on every surface.
+  Support is judged deterministically: a belief must contain every content term of the
+  question. Measured on 63 synthetic questions: 0 of 18 unanswerable questions grade
+  supported; of 45 answerable ones, 28 cite the right source, 13 grade insufficient (12 of
+  them show the answering belief under `related`), and 4 grade supported while citing a
+  distractor that covers every question term. Paraphrases grade
+  insufficient: telling them from distractors needs a check of meaning, not of words. **Compatibility:** a client that read `beliefs`
+  as "whatever recall found" should request candidates; the Claude Code recall hook and
+  `/mnemos-brief` now do. The recall hook warns about contradictions from
+  `diagnostics.dissonances`, the contradictions among the candidates it shows; it used to count
+  the answer's `dissonances`, which are empty for an unsupported question, and so dropped the
+  warning while still showing both contradicting beliefs. gRPC `Search` and the Go library are
+  unchanged. See
+  [docs/recall-answerability.md](docs/recall-answerability.md).
+
 ### Fixed
 
 - **Beliefs without a stored source could support answers, and brain health could not say why

@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"strings"
 
+	"go.klarlabs.de/mnemos/internal/clock"
 	"go.klarlabs.de/mnemos/internal/domain"
 )
 
@@ -48,8 +49,18 @@ func (e Engine) Recall(ctx context.Context, req RecallRequest) (domain.Answer, e
 		return domain.Answer{}, fmt.Errorf("%w: min trust must be in [0, 1], got %g", ErrInvalidRecall, opts.MinTrust)
 	}
 	opts = opts.WithCognitiveDefaults()
+	var (
+		ans domain.Answer
+		err error
+	)
 	if run := strings.TrimSpace(req.RunID); run != "" {
-		return e.AnswerForRunWithOptions(ctx, question, run, opts)
+		ans, err = e.AnswerForRunWithOptions(ctx, question, run, opts)
+	} else {
+		ans, err = e.AnswerWithOptions(ctx, question, opts)
 	}
-	return e.AnswerWithOptions(ctx, question, opts)
+	if err != nil {
+		// A failure stays an error: it is never graded insufficient (#612).
+		return domain.Answer{}, err
+	}
+	return assessAnswerability(question, ans, clock.Now().UTC()), nil
 }

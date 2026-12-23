@@ -27,8 +27,11 @@ Run these concurrently where possible; each is independent.
 1. `knowledge_metrics` — total claims, runs, open contradictions. This is the
    headline. If it fails, the brain is unreachable: say so and stop.
 2. `query_knowledge` with a question drawn from the user's current work (the
-   repo name, the branch, the feature under discussion). If the user gave no
-   topic, use the repository name from the working directory.
+   repo name, the branch, the feature under discussion), with
+   `includeCandidates: true`. If the user gave no topic, use the repository
+   name from the working directory. A topic is not a question, so expect
+   `answerability: insufficient_evidence`; report `diagnostics.candidates` as
+   related context, never as answers.
 3. `list_dissonances` — open contradictions the agent is expected to
    reconcile. Cap what you report at the 5 most relevant; say how many were
    omitted rather than silently truncating.
@@ -42,7 +45,7 @@ Run these concurrently where possible; each is independent.
 ```bash
 mnemos metrics --human            # totals: claims, runs, contradictions
 mnemos metrics --workspace        # this workspace's scoped overlay
-mnemos query --human "<topic>"    # what the brain knows about the current work
+mnemos query --human --include-candidates "<topic>"    # related context for the current work
 mnemos quality                    # trust, staleness, contested, contradictions
 mnemos health --human             # vitals + integrity, one verdict
 ```

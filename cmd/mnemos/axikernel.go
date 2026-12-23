@@ -212,7 +212,13 @@ func runWatchFileTool(in mcpWatchFileInput, getWatcher func() (*Watcher, error))
 // to verify after the fact.
 
 func querySummary(out recallOutput) string {
-	return fmt.Sprintf("answered with %d claim(s), %d contradiction(s)", len(out.Claims), len(out.Contradictions))
+	if !out.supported() {
+		if out.Related == nil || out.Related.Total == 0 {
+			return "insufficient evidence: no claim supports the question, and nothing stored is close"
+		}
+		return fmt.Sprintf("insufficient evidence: no claim supports the question; %d related belief(s), not evidence", out.Related.Total)
+	}
+	return fmt.Sprintf("answered with %d claim(s), %d citation(s), %d contradiction(s)", len(out.Claims), len(out.Citations), len(out.Contradictions))
 }
 
 func processTextSummary(out mcpProcessTextOutput) string {

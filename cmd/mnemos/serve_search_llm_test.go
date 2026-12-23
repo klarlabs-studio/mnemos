@@ -42,7 +42,10 @@ func TestServe_SearchEndpointMakesNoLLMCalls(t *testing.T) {
 	srv := httptest.NewServer(newServerMux(conn))
 	defer srv.Close()
 
-	resp, err := http.Get(srv.URL + "/v1/search?query=" + url.QueryEscape("which language for backend services"))
+	// include_candidates: the question is not supported by the stored belief
+	// (it names no language), so beliefs is empty under #612; the candidates
+	// show recall still retrieved something.
+	resp, err := http.Get(srv.URL + "/v1/search?include_candidates=true&query=" + url.QueryEscape("which language for backend services"))
 	if err != nil {
 		t.Fatalf("get: %v", err)
 	}
@@ -54,8 +57,8 @@ func TestServe_SearchEndpointMakesNoLLMCalls(t *testing.T) {
 	if err := json.NewDecoder(resp.Body).Decode(&body); err != nil {
 		t.Fatalf("decode: %v", err)
 	}
-	if len(body.Claims) == 0 {
-		t.Fatal("search returned no claims; with none the engine skips the answer call anyway, so the assertion below would be vacuous")
+	if body.Diagnostics == nil || len(body.Diagnostics.Candidates) == 0 {
+		t.Fatal("search returned no candidates; with none the engine skips the answer call anyway, so the assertion below would be vacuous")
 	}
 	if got := completions.Load(); got != 0 {
 		t.Fatalf("/v1/search made %d LLM completion(s), want 0", got)

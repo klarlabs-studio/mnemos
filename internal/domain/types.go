@@ -994,9 +994,26 @@ const (
 	ConsumerUser Consumer = "user"
 )
 
+// Answerability is recall's explicit verdict on whether the stored beliefs
+// support an answer to the question (#612). It is only ever set on a recall
+// that ran: a query or backend failure is an error, never an Answerability.
+type Answerability string
+
+const (
+	// AnswerabilitySupported means at least one recalled belief supports the
+	// question; Answer.SupportingClaimIDs names them.
+	AnswerabilitySupported Answerability = "supported"
+	// AnswerabilityInsufficientEvidence means no recalled belief supports the
+	// question. Answer.Claims then holds retrieval candidates only, and a
+	// transport must not present them as answer evidence.
+	AnswerabilityInsufficientEvidence Answerability = "insufficient_evidence"
+)
+
 // Answer holds the result of a query, including supporting claims and contradictions.
 type Answer struct {
-	AnswerText       string
+	AnswerText string
+	// Claims are the ranked recall candidates. When Answerability is
+	// AnswerabilityInsufficientEvidence none of them supports the question.
 	Claims           []Belief
 	Contradictions   []Association
 	TimelineEventIDs []string
@@ -1035,7 +1052,25 @@ type Answer struct {
 	// in the answer, based on evidence quality (trust scores, citation
 	// density, contradiction presence, and recency). A value ≥ 0.9
 	// means the answer is "never wrong on recall" grade.
+	//
+	// It is computed over every candidate in Claims, supporting or not, so it
+	// is a CANDIDATE-SET score. SupportConfidence is the answer's confidence.
 	Confidence float64
+	// Answerability is set by query.Engine.Recall (#612); empty on an Answer
+	// built by any other path.
+	Answerability Answerability
+	// SupportingClaimIDs lists, in rank order, the claims in Claims that
+	// support the question. Empty unless Answerability is supported.
+	SupportingClaimIDs []string
+	// ClaimTermCoverage maps each claim in Claims to the share of the
+	// question's content terms its text contains — the score answerability
+	// is judged on, reported so a caller can see why a candidate did not
+	// count as support.
+	ClaimTermCoverage map[string]float64
+	// SupportConfidence is the confidence of the answer: the same 0–1 blend
+	// as Confidence, computed over the supporting claims and only the
+	// contradictions touching them. 0 when the evidence is insufficient.
+	SupportConfidence float64
 }
 
 // Validate checks that the Belief has a non-empty ID and text, a confidence

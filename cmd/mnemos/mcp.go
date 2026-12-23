@@ -73,6 +73,9 @@ type mcpQueryInput struct {
 	MinTrust       float64 `json:"minTrust,omitempty" jsonschema:"description=Drop beliefs whose trust score is below this floor (0-1)"`
 	IncludeHistory bool    `json:"includeHistory,omitempty" jsonschema:"description=Also return superseded and archived beliefs"`
 	Visibility     string  `json:"visibility,omitempty" jsonschema:"description=personal, team (default) or org"`
+	// IncludeCandidates adds the diagnostics block: every ranked retrieval
+	// candidate, apart from the answer's evidence (#612).
+	IncludeCandidates bool `json:"includeCandidates,omitempty" jsonschema:"description=Also return the ranked retrieval candidates under diagnostics.candidates, each with its term_coverage and whether it supports the answer. Candidates are not evidence."`
 }
 
 type mcpProcessTextInput struct {
@@ -460,7 +463,7 @@ func handleMCP(args []string) {
 	}
 
 	srv.Tool("query_knowledge").
-		Description("Query the Mnemos knowledge base and return evidence-backed results.").
+		Description("Query the Mnemos knowledge base and return evidence-backed results. answerability is 'supported' (citations name the supporting beliefs) or 'insufficient_evidence' (beliefs, citations, dissonances and timeline are empty and confidence is 0; set includeCandidates to see what retrieval found). A failure is a tool error, never insufficient_evidence.").
 		OutputSchema(recallOutput{}).
 		Handler(func(ctx context.Context, input mcpQueryInput) (recallOutput, error) {
 			if kernel != nil {
@@ -1336,7 +1339,20 @@ func mcpRunQueryScoped(ctx context.Context, input mcpQueryInput) (recallOutput, 
 //     `contradicts` relationships on Contradictions so neither silently wins.
 func mergeScopedQuery(repo, global recallOutput, policy query.PrecedencePolicy) recallOutput {
 	globalLeads := policy == query.PrecedenceGlobalWins
-	out := recallOutput{ClaimProvenance: map[string]string{}}
+	out := recallOutput{
+		Answerability:   domain.AnswerabilityInsufficientEvidence,
+		Claims:          []domain.Claim{},
+		Citations:       []string{},
+		Contradictions:  []domain.Relationship{},
+		Timeline:        []string{},
+		ClaimProvenance: map[string]string{},
+	}
+	// The federated answer is supported when either tier's is. An
+	// insufficient tier contributes no evidence: its beliefs, citations,
+	// dissonances and timeline are already empty (#612).
+	if repo.Answerability == domain.AnswerabilitySupported || global.Answerability == domain.AnswerabilitySupported {
+		out.Answerability = domain.AnswerabilitySupported
+	}
 	seen := map[string]bool{}
 	add := func(claims []domain.Claim, tier string) {
 		for _, c := range claims {
@@ -1349,12 +1365,23 @@ func mergeScopedQuery(repo, global recallOutput, policy query.PrecedencePolicy) 
 			out.ClaimProvenance[c.ID] = tier
 		}
 	}
+	kept := func(ids []string) {
+		for _, id := range ids {
+			if out.ClaimProvenance[id] != "" {
+				out.Citations = append(out.Citations, id)
+			}
+		}
+	}
 	if globalLeads {
 		add(global.Claims, "global")
 		add(repo.Claims, "repo")
+		kept(global.Citations)
+		kept(repo.Citations)
 	} else {
 		add(repo.Claims, "repo")
 		add(global.Claims, "global")
+		kept(repo.Citations)
+		kept(global.Citations)
 	}
 
 	out.Contradictions = append(append([]domain.Relationship{}, repo.Contradictions...), global.Contradictions...)
@@ -1385,9 +1412,61 @@ func mergeScopedQuery(repo, global recallOutput, policy query.PrecedencePolicy) 
 	} else {
 		out.Answer, out.Confidence = follow.Answer, follow.Confidence
 	}
+	out.Diagnostics = mergeRecallDiagnostics(lead.Diagnostics, follow.Diagnostics)
+	if out.Answerability != domain.AnswerabilitySupported {
+		out.Related = mergeRecallRelated(lead.Related, follow.Related)
+		out.Answer, out.Confidence = insufficientAnswer(out.Related), 0
+	}
 
 	if policy == query.PrecedenceSurfaceDissonance {
 		out.Contradictions = append(out.Contradictions, scopedDissonance(repo.Claims, global.Claims)...)
+	}
+	return out
+}
+
+// mergeRecallRelated lists both tiers' related beliefs, the leading tier
+// first, without repeating a text, up to maxRelated; Total adds up both tiers.
+func mergeRecallRelated(lead, follow *recallRelated) *recallRelated {
+	out := &recallRelated{Note: relatedNote, Entries: []relatedEntry{}}
+	seen := map[string]bool{}
+	for _, r := range []*recallRelated{lead, follow} {
+		if r == nil {
+			continue
+		}
+		out.Total += r.Total
+		for _, e := range r.Entries {
+			key := strings.ToLower(strings.TrimSpace(e.Belief.Text))
+			if seen[key] || len(out.Entries) >= maxRelated {
+				continue
+			}
+			seen[key] = true
+			out.Entries = append(out.Entries, e)
+		}
+	}
+	return out
+}
+
+// mergeRecallDiagnostics concatenates two tiers' candidates, the leading
+// tier first, renumbering ranks; nil when neither tier asked for them.
+// candidate_confidence describes the leading tier, as confidence does.
+func mergeRecallDiagnostics(lead, follow *recallDiagnostics) *recallDiagnostics {
+	if lead == nil && follow == nil {
+		return nil
+	}
+	out := &recallDiagnostics{Candidates: []recallCandidate{}}
+	if lead != nil {
+		out.CandidateConfidence = lead.CandidateConfidence
+	} else {
+		out.CandidateConfidence = follow.CandidateConfidence
+	}
+	for _, d := range []*recallDiagnostics{lead, follow} {
+		if d == nil {
+			continue
+		}
+		for _, c := range d.Candidates {
+			c.Rank = len(out.Candidates) + 1
+			out.Candidates = append(out.Candidates, c)
+		}
 	}
 	return out
 }
@@ -1435,7 +1514,7 @@ func mcpRunQuery(ctx context.Context, input mcpQueryInput) (recallOutput, error)
 	if err != nil {
 		return recallOutput{}, err
 	}
-	return newRecallOutput(answer), nil
+	return newRecallOutput(answer, input.IncludeCandidates), nil
 }
 
 // recallParams maps the MCP input onto the shared recall input. Consumer is

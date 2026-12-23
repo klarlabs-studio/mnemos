@@ -598,10 +598,10 @@ func runQuery(args []string, f Flags) error {
 			// Resolve claim text for contradiction display — some
 			// contradictions may reference claims outside the answer set.
 			resolveContradictionClaimText(ctx, conn.Claims, &answer)
-			printHumanReadableAnswer(question, answer)
+			printHumanReadableAnswer(question, answer, qa.includeCandidates)
 		} else {
 			// The same serialised shape as query_knowledge.
-			response := newRecallOutput(answer)
+			response := newRecallOutput(answer, qa.includeCandidates)
 			encoded, err := json.MarshalIndent(response, "", "  ")
 			if err != nil {
 				return NewSystemError(err, "failed to encode response")
@@ -748,11 +748,18 @@ func trustBar(v float64) string {
 	return string(bar)
 }
 
-func printHumanReadableAnswer(question string, answer domain.Answer) {
+func printHumanReadableAnswer(question string, answer domain.Answer, includeCandidates bool) {
 	fmt.Println("━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━")
 	fmt.Printf("  Question: %s\n", question)
 	fmt.Println("━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━")
 	fmt.Println("")
+
+	// An unsupported answer prints no evidence: the candidates recall ranked
+	// answer nothing, and listing them under "Evidence" is what #612 removed.
+	if answer.Answerability != domain.AnswerabilitySupported {
+		printInsufficientEvidence(answer, includeCandidates)
+		return
+	}
 
 	if answer.AnswerText != "" && answer.AnswerText != "No ingested events yet." {
 		fmt.Printf("  %s\n\n", answer.AnswerText)
@@ -821,6 +828,35 @@ func printHumanReadableAnswer(question string, answer domain.Answer) {
 		fmt.Println("")
 		fmt.Println("  Tip: Run 'mnemos process --text <your text>' to add knowledge")
 	}
+}
+
+// printInsufficientEvidence renders an insufficient_evidence answer: the
+// verdict, the empty-brain tip when nothing is stored, and the retrieval
+// candidates only when asked for, labelled as candidates.
+func printInsufficientEvidence(answer domain.Answer, includeCandidates bool) {
+	if answer.AnswerText == "No ingested events yet." {
+		fmt.Println("  No knowledge found yet.")
+		fmt.Println("")
+		fmt.Println("  Tip: Run 'mnemos process --text <your text>' to add knowledge")
+		return
+	}
+	related := newRecallRelated(answer)
+	fmt.Printf("  %s\n", insufficientAnswer(related))
+	if len(related.Entries) > 0 {
+		fmt.Println("\n  Related (not evidence):")
+		for _, e := range related.Entries {
+			fmt.Printf("  - %s\n        retrieval_rank=%d term_coverage=%.2f\n", e.Belief.Text, e.RetrievalRank, e.TermCoverage)
+		}
+	}
+	fmt.Println()
+	if !includeCandidates || len(answer.Claims) == 0 {
+		return
+	}
+	fmt.Println("  Candidates (not evidence):")
+	for i, c := range answer.Claims {
+		fmt.Printf("  %d. %s\n        term_coverage=%.2f\n", i+1, c.Text, answer.ClaimTermCoverage[c.ID])
+	}
+	fmt.Printf("\n  candidate_confidence=%.2f\n", answer.Confidence)
 }
 
 func handleExtract(args []string, f Flags) {
@@ -1452,6 +1488,7 @@ func printUsage() {
 	fmt.Println("  query --at YYYY-MM-DD <question>     Point-in-time query against the temporal-validity layer")
 	fmt.Println("  query --recorded-at YYYY-MM-DD <q>   Point-in-time query against the ingestion-time layer")
 	fmt.Println("  query --include-history <question>   Include superseded claims (off by default)")
+	fmt.Println("  query --include-candidates <q>       Also list retrieval candidates (diagnostics, not evidence)")
 	fmt.Println("  query --entity <name|id> <question>  Restrict the answer to claims linked to this entity")
 	fmt.Println("  entities list [--type T]             List canonicalised entities (people/orgs/projects/...)")
 	fmt.Println("  entities show <name|id>              Show one entity and the claims linked to it")
@@ -1647,6 +1684,9 @@ type queryArgs struct {
 	// trivial one of equal similarity. Off by default; set by --salient or a truthy
 	// MNEMOS_SALIENCE.
 	salient bool
+	// includeCandidates adds the ranked retrieval candidates as diagnostics,
+	// apart from the answer's evidence (#612).
+	includeCandidates bool
 }
 
 func parseQueryArgs(args []string) (queryArgs, error) {
@@ -1709,6 +1749,9 @@ func parseQueryArgs(args []string) (queryArgs, error) {
 			questionArgs = questionArgs[2:]
 		case "--include-history":
 			out.includeHistory = true
+			questionArgs = questionArgs[1:]
+		case "--include-candidates":
+			out.includeCandidates = true
 			questionArgs = questionArgs[1:]
 		case "--prime":
 			out.prime = true
