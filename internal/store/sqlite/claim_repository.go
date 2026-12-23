@@ -4,6 +4,7 @@ import (
 	"context"
 	"database/sql"
 	"fmt"
+	"slices"
 	"sort"
 	"strings"
 	"time"
@@ -518,6 +519,7 @@ func (r ClaimRepository) RecomputeTrust(ctx context.Context, scoring domain.Trus
 // recomputation bounded to claimIDs, so the cost of a write tracks what the
 // write touched instead of the size of the store.
 func (r ClaimRepository) RecomputeTrustForClaims(ctx context.Context, claimIDs []string, scoring domain.TrustScoring) (int, error) {
+	claimIDs = sortedUniqueIDs(claimIDs)
 	written := 0
 	for start := 0; start < len(claimIDs); start += trustWriteBatch {
 		if start > 0 {
@@ -1378,4 +1380,13 @@ func visibilityOrDefault(v domain.Visibility) string {
 	default:
 		return string(domain.DefaultVisibility)
 	}
+}
+
+// sortedUniqueIDs returns a sorted copy of ids without repeats, so an id
+// named twice is scored and counted once even across a chunk border, and the
+// caller's slice is left as it was.
+func sortedUniqueIDs(ids []string) []string {
+	out := slices.Clone(ids)
+	slices.Sort(out)
+	return slices.Compact(out)
 }

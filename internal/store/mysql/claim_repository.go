@@ -5,6 +5,7 @@ import (
 	"database/sql"
 	"errors"
 	"fmt"
+	"slices"
 	"strings"
 	"time"
 
@@ -762,8 +763,6 @@ func scanTrustInputs(rows *sql.Rows, err error) ([]trustInput, error) {
 	return inputs, nil
 }
 
-// applyTrustInputs scores each row and writes trust_score back in one
-// transaction. Returns the number of claims touched.
 // trustInputsReadHook, when set by a test, runs after a scoped rescore has
 // read its inputs and before it writes the score: the window in which a
 // concurrent rescore could land (#619). nil in production.
@@ -775,6 +774,8 @@ func afterTrustInputsRead() {
 	}
 }
 
+// applyTrustInputs scores each row and writes trust_score back in one
+// transaction. Returns the number of claims touched.
 func (r ClaimRepository) applyTrustInputs(ctx context.Context, inputs []trustInput, scoring domain.TrustScoring) (int, error) {
 	tx, err := r.db.BeginTx(ctx, nil)
 	if err != nil {
@@ -814,9 +815,10 @@ func (r ClaimRepository) RecomputeTrust(ctx context.Context, scoring domain.Trus
 // rather than the size of the store. Ids with no matching claim are skipped, so
 // the returned count is the number of claims actually rescored.
 func (r ClaimRepository) RecomputeTrustForClaims(ctx context.Context, claimIDs []string, scoring domain.TrustScoring) (int, error) {
+	claimIDs = sortedUniqueIDs(claimIDs)
 	written := 0
-	for start := 0; start < len(claimIDs); start += trustIDChunk {
-		n, err := r.rescoreClaims(ctx, claimIDs[start:min(start+trustIDChunk, len(claimIDs))], scoring)
+	for start := 0; start < len(claimIDs); start += trustRescoreChunk {
+		n, err := r.rescoreClaims(ctx, claimIDs[start:min(start+trustRescoreChunk, len(claimIDs))], scoring)
 		if err != nil {
 			return written, err
 		}
@@ -824,6 +826,10 @@ func (r ClaimRepository) RecomputeTrustForClaims(ctx context.Context, claimIDs [
 	}
 	return written, nil
 }
+
+// trustRescoreChunk bounds the claim rows one rescore transaction locks. A
+// variable so a test can make chunk borders occur.
+var trustRescoreChunk = trustIDChunk
 
 // rescoreClaims locks the claim rows of ids, reads their trust inputs and
 // writes their scores in one transaction (#619). Reading the inputs before the
@@ -833,7 +839,16 @@ func (r ClaimRepository) RecomputeTrustForClaims(ctx context.Context, claimIDs [
 // commits. Rows are locked in id order, so overlapping rescores cannot
 // deadlock. The locking read comes first: InnoDB takes the transaction's
 // snapshot at its first plain read, the input query, so that query sees every
-// link committed before the lock was granted.
+// link committed before the lock was granted. Only the ids the locking read
+// returned are scored.
+//
+// InnoDB has no lock weaker than FOR UPDATE that excludes another rescore,
+// and an evidence link's foreign-key check takes a shared lock on the claim
+// row, which waits for it, as it waited for the UPDATE before. Should a
+// writer that links several beliefs in one transaction meet a rescore
+// holding them in another order, InnoDB detects the deadlock, rolls one
+// transaction back and returns an error, which the caller handles as any
+// failed write, unchanged by this function.
 func (r ClaimRepository) rescoreClaims(ctx context.Context, ids []string, scoring domain.TrustScoring) (int, error) {
 	tx, err := r.db.BeginTx(ctx, nil)
 	if err != nil {
@@ -846,22 +861,29 @@ func (r ClaimRepository) rescoreClaims(ctx context.Context, ids []string, scorin
 	if err != nil {
 		return 0, fmt.Errorf("lock claims for rescore: %w", err)
 	}
+	var locked []string
 	for lock.Next() {
 		var id string
 		if err := lock.Scan(&id); err != nil {
 			_ = lock.Close()
 			return 0, fmt.Errorf("lock claims for rescore: %w", err)
 		}
+		locked = append(locked, id)
 	}
 	if err := lock.Err(); err != nil {
 		_ = lock.Close()
 		return 0, fmt.Errorf("lock claims for rescore: %w", err)
 	}
 	_ = lock.Close()
+	if len(locked) == 0 {
+		return 0, nil
+	}
 	//nolint:gosec // G202: placeholders are literal "?" tokens, not user input
-	q := trustInputsSelect + `WHERE c.id IN (` + placeholders + `)
+	lockedPlaceholders, lockedArgs := inPlaceholders(locked)
+	//nolint:gosec // G202: placeholders are literal "?" tokens, not user input
+	q := trustInputsSelect + `WHERE c.id IN (` + lockedPlaceholders + `)
 GROUP BY c.id, c.confidence`
-	inputs, err := scanTrustInputs(tx.QueryContext(ctx, q, args...))
+	inputs, err := scanTrustInputs(tx.QueryContext(ctx, q, lockedArgs...))
 	if err != nil {
 		return 0, fmt.Errorf("list trust inputs for claims: %w", err)
 	}
@@ -1091,4 +1113,13 @@ func scanClaimRow(rows *sql.Rows) (domain.Claim, error) {
 		return domain.Claim{}, fmt.Errorf("validate persisted claim %s: %w", c.ID, err)
 	}
 	return c, nil
+}
+
+// sortedUniqueIDs returns a sorted copy of ids without repeats, so an id
+// named twice is scored and counted once even across a chunk border, and the
+// caller's slice is left as it was.
+func sortedUniqueIDs(ids []string) []string {
+	out := slices.Clone(ids)
+	slices.Sort(out)
+	return slices.Compact(out)
 }

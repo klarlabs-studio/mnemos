@@ -53,38 +53,75 @@ func TestRecomputeTrustForClaims_ConcurrentRescoreKeepsNewestInputs(t *testing.T
 	}
 	before := raceTrust(t, conn, "cl_race")
 
+	// B reports the step it is on; A's window is measured from the moment B
+	// reaches a step, so B counts as blocked only after sitting at one step
+	// for raceWait, never because it had not started yet.
+	const (
+		stageAppend int32 = iota + 1
+		stageLink
+		stageRescore
+		stageDone
+	)
 	var fired atomic.Bool
-	bDone := make(chan error, 1)
+	var stage atomic.Int32
+	var bErr error
+	bFinished := make(chan struct{})
 	trustInputsReadHook = func() {
 		if !fired.CompareAndSwap(false, true) {
 			return // B's own rescore
 		}
 		go func() {
-			err := appendEvent("ev_race_2", "An independent second source confirms the queue drains every five minutes.", t0.Add(24*time.Hour))
-			if err == nil {
-				err = conn.Claims.UpsertEvidence(ctx, []domain.ClaimEvidence{{ClaimID: "cl_race", EventID: "ev_race_2"}})
+			defer close(bFinished)
+			stage.Store(stageAppend)
+			bErr = appendEvent("ev_race_2", "An independent second source confirms the queue drains every five minutes.", t0.Add(24*time.Hour))
+			if bErr == nil {
+				stage.Store(stageLink)
+				bErr = conn.Claims.UpsertEvidence(ctx, []domain.ClaimEvidence{{ClaimID: "cl_race", EventID: "ev_race_2"}})
 			}
-			if err == nil {
-				_, err = scorer.RecomputeTrustForClaims(ctx, ids, scoring)
+			if bErr == nil {
+				stage.Store(stageRescore)
+				_, bErr = scorer.RecomputeTrustForClaims(ctx, ids, scoring)
 			}
-			bDone <- err
+			stage.Store(stageDone)
 		}()
-		select {
-		case err := <-bDone:
-			bDone <- err // B finished inside A's window: the overwrite case
-		case <-time.After(raceWait):
-			// B is blocked behind A, as it must be once A holds the rows.
+		last, since, started := int32(0), time.Now(), time.Now()
+		for {
+			s := stage.Load()
+			switch {
+			case s == stageDone:
+				return // B finished inside A's window: the overwrite case
+			case s != last:
+				last, since = s, time.Now()
+			case s != 0 && time.Since(since) > raceWait:
+				return // B is blocked behind A, as it must be once A holds the rows
+			case s == 0 && time.Since(started) > 30*time.Second:
+				t.Error("writer B never started")
+				return
+			}
+			time.Sleep(5 * time.Millisecond)
 		}
 	}
-	t.Cleanup(func() { trustInputsReadHook = nil })
+	// Runs before the store closes (cleanups run last-registered first): B
+	// must be done before the hook is cleared and the store goes away, on the
+	// failure path too.
+	t.Cleanup(func() {
+		if fired.Load() {
+			select {
+			case <-bFinished:
+			case <-time.After(30 * time.Second):
+				t.Error("writer B never finished")
+			}
+		}
+		trustInputsReadHook = nil
+	})
 
 	if _, err := scorer.RecomputeTrustForClaims(ctx, ids, scoring); err != nil {
 		t.Fatalf("rescore A: %v", err)
 	}
 	select {
-	case err := <-bDone:
-		if err != nil {
-			t.Fatalf("rescore B: %v", err)
+	case <-bFinished:
+		if bErr != nil {
+			t.Fatalf("rescore B: %v", bErr)
 		}
 	case <-time.After(30 * time.Second):
 		t.Fatal("rescore B never finished")
@@ -104,6 +141,41 @@ func TestRecomputeTrustForClaims_ConcurrentRescoreKeepsNewestInputs(t *testing.T
 	}
 	if got != want {
 		t.Fatalf("stored trust after the concurrent rescores = %v, want %v (the score of the final inputs); %v is the one-source score", got, want, before)
+	}
+}
+
+// TestRecomputeTrustForClaims_DuplicateIDsScoredOnce: an id named more than
+// once is scored and counted once (#620 review), across a chunk border too,
+// since the ids are deduplicated before chunking.
+func TestRecomputeTrustForClaims_DuplicateIDsScoredOnce(t *testing.T) {
+	ctx := context.Background()
+	conn := openRaceStore(t)
+	at := time.Date(2026, 12, 1, 9, 0, 0, 0, time.UTC)
+	if err := conn.Events.Append(ctx, domain.Event{ID: "ev_dup", RunID: "r", SchemaVersion: "v1", Content: "Source of the duplicate.",
+		SourceInputID: "in_dup", Timestamp: at, IngestedAt: at, CreatedBy: "tester"}); err != nil {
+		t.Fatal(err)
+	}
+	if err := conn.Claims.Upsert(ctx, []domain.Claim{{ID: "cl_dup", Text: "The duplicate belief holds", Type: domain.ClaimTypeFact,
+		Confidence: 0.7, Status: domain.ClaimStatusActive, CreatedAt: at, CreatedBy: "tester"}}); err != nil {
+		t.Fatal(err)
+	}
+	if err := conn.Claims.UpsertEvidence(ctx, []domain.ClaimEvidence{{ClaimID: "cl_dup", EventID: "ev_dup"}}); err != nil {
+		t.Fatal(err)
+	}
+	// One id per chunk, so the repeats fall on chunk borders.
+	saved := trustWriteBatch
+	trustWriteBatch = 1
+	t.Cleanup(func() { trustWriteBatch = saved })
+	ids := []string{"cl_dup", "cl_dup", "cl_missing", "cl_dup"}
+	n, err := conn.Claims.(ports.ScopedTrustScorer).RecomputeTrustForClaims(ctx, ids, trust.Scorer(at.Add(time.Hour)))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if n != 1 {
+		t.Fatalf("scored %d, want 1: one stored belief, named three times", n)
+	}
+	if ids[0] != "cl_dup" || ids[2] != "cl_missing" {
+		t.Fatalf("the caller's ids were reordered: %v", ids)
 	}
 }
 
