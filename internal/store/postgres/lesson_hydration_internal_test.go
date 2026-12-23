@@ -5,13 +5,13 @@ import (
 	"database/sql"
 	"fmt"
 	"os"
-	"strings"
 	"sync/atomic"
 	"testing"
 	"time"
 
 	"go.klarlabs.de/mnemos/internal/domain"
 	"go.klarlabs.de/mnemos/internal/store"
+	"go.klarlabs.de/mnemos/internal/testdsn"
 )
 
 // countingQuerier wraps the repository's database handle and counts the
@@ -49,10 +49,7 @@ func TestPostgres_ListAllLessons_HydratesEvidenceWithoutNPlusOne(t *testing.T) {
 		t.Skip("TEST_POSTGRES_DSN not set; skipping postgres integration test")
 	}
 	ns := fmt.Sprintf("mnemos_test_%d", time.Now().UnixNano())
-	full := dsn + "?namespace=" + ns
-	if strings.Contains(dsn, "?") {
-		full = dsn + "&namespace=" + ns
-	}
+	full := testdsn.WithNamespace(t, dsn, ns)
 	ctx := context.Background()
 	conn, err := store.Open(ctx, full)
 	if err != nil {

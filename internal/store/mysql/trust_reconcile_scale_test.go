@@ -5,12 +5,14 @@ import (
 	"database/sql"
 	"fmt"
 	"os"
+	"slices"
 	"strings"
 	"testing"
 	"time"
 
 	"go.klarlabs.de/mnemos/internal/domain"
 	"go.klarlabs.de/mnemos/internal/store"
+	"go.klarlabs.de/mnemos/internal/testdsn"
 	"go.klarlabs.de/mnemos/internal/trust"
 )
 
@@ -38,11 +40,7 @@ func TestMySQL_ReconcileOpenCostAt100k(t *testing.T) {
 	}
 	ctx := context.Background()
 	ns := fmt.Sprintf("mnemos_scale_%d", time.Now().UnixNano())
-	sep := "?"
-	if strings.Contains(dsn, "?") {
-		sep = "&"
-	}
-	conn, err := store.Open(ctx, dsn+sep+"namespace="+ns)
+	conn, err := store.Open(ctx, testdsn.WithNamespace(t, dsn, ns))
 	if err != nil {
 		t.Fatalf("store.Open: %v", err)
 	}
@@ -106,33 +104,102 @@ func TestMySQL_ReconcileOpenCostAt100k(t *testing.T) {
 	if err != nil || n != 1000 {
 		t.Fatalf("first pass scored %d, %v; want the 1000 never-scored beliefs", n, err)
 	}
-	start = time.Now()
-	n, err = scoreUnscoredTrust(ctx, db)
-	probe := time.Since(start)
-	if err != nil || n != 0 {
-		t.Fatalf("second pass scored %d, %v; want nothing left", n, err)
+	var report strings.Builder
+	fmt.Fprintf(&report, "mysql, %d beliefs: scoring 1000 never-scored took %s\n", scaleBeliefs+1, first)
+	type probeResult struct {
+		label   string
+		probe   time.Duration
+		keys    []string
+		without time.Duration
 	}
-	plan := myExplain(t, db, unscoredProbeSQL, "", unscoredTrustBatch)
-	report := fmt.Sprintf("%s, %d beliefs: scoring 1000 took %s; the probe of a fully scored namespace took %s\nplan:\n%s\n",
-		"mysql", scaleBeliefs+1, first, probe, plan)
+	var results []probeResult
+	measure := func(label string) {
+		start := time.Now()
+		n, err := scoreUnscoredTrust(ctx, db)
+		probe := time.Since(start)
+		if err != nil || n != 0 {
+			t.Fatalf("%s: the probe scored %d, %v; want nothing left", label, n, err)
+		}
+		r := probeResult{label: label, probe: probe,
+			keys:    myChosenKeys(t, db, "c", unscoredProbeSQL, "", unscoredTrustBatch),
+			without: bestOf(t, db, ignoreUnscoredIndex(unscoredProbeSQL), "", unscoredTrustBatch)}
+		results = append(results, r)
+		fmt.Fprintf(&report, "  %s: probe %s, key chosen on claims %v; best of 5 with idx_claims_trust_unscored ignored %s, with it %s\n",
+			label, r.probe, r.keys, r.without, bestOf(t, db, unscoredProbeSQL, "", unscoredTrustBatch))
+	}
+	measure("fully scored")
+	// Half the beliefs become measured zeros: trust 0, but computed and
+	// versioned, so outside the selection and inside idx_claims_trust_score.
+	for _, stmt := range []string{
+		"UPDATE claims SET trust_score = 0 WHERE id BETWEEN 'cl_s000000' AND 'cl_s099999' AND RIGHT(id, 1) IN ('0', '2', '4', '6', '8')",
+		"ANALYZE TABLE claims",
+	} {
+		if _, err := db.ExecContext(ctx, stmt); err != nil {
+			t.Fatalf("measured zeros: %v\n%s", err, stmt)
+		}
+	}
+	measure("half measured zeros")
+	writeScaleReport(t, report.String())
+	for _, r := range results {
+		// Fully scored, the planner may prefer idx_claims_trust_score: few
+		// rows hold trust 0 and either index is fast. With many measured
+		// zeros that index stops being selective; measured at 100k with half
+		// of them, the probe took 53ms without idx_claims_trust_unscored and
+		// 1.6ms with it, so there it must be the chosen key.
+		if r.label == "half measured zeros" && !slices.Contains(r.keys, "idx_claims_trust_unscored") {
+			t.Errorf("%s: the probe uses %v, not idx_claims_trust_unscored", r.label, r.keys)
+		}
+		if r.probe > 2*time.Second {
+			t.Errorf("%s: the probe took %s, want well under 2s", r.label, r.probe)
+		}
+	}
+}
+
+// ignoreUnscoredIndex is the probe as it runs without idx_claims_trust_unscored.
+func ignoreUnscoredIndex(query string) string {
+	return strings.Replace(query, "FROM claims c", "FROM claims c IGNORE INDEX (idx_claims_trust_unscored)", 1)
+}
+
+// bestOf runs query five times and returns the fastest, reading every row.
+func bestOf(t *testing.T, db *sql.DB, query string, args ...any) time.Duration {
+	t.Helper()
+	best := time.Duration(-1)
+	for range 5 {
+		start := time.Now()
+		rows, err := db.QueryContext(context.Background(), query, args...)
+		if err != nil {
+			t.Fatalf("time query: %v", err)
+		}
+		for rows.Next() {
+		}
+		err = rows.Err()
+		_ = rows.Close()
+		if err != nil {
+			t.Fatalf("time query: %v", err)
+		}
+		if d := time.Since(start); best < 0 || d < best {
+			best = d
+		}
+	}
+	return best
+}
+
+func writeScaleReport(t *testing.T, report string) {
+	t.Helper()
 	t.Log(report)
 	// go test hides a passing test's log unless -v; the integration script
 	// runs without it, so the measurement can also go to a file.
-	if path := os.Getenv("MNEMOS_TEST_RECONCILE_SCALE_REPORT"); path != "" {
-		f, err := os.OpenFile(path, os.O_APPEND|os.O_CREATE|os.O_WRONLY, 0o600)
-		if err != nil {
-			t.Fatalf("open scale report: %v", err)
-		}
-		_, werr := f.WriteString(report)
-		if cerr := f.Close(); werr != nil || cerr != nil {
-			t.Fatalf("write scale report: %v %v", werr, cerr)
-		}
+	path := os.Getenv("MNEMOS_TEST_RECONCILE_SCALE_REPORT")
+	if path == "" {
+		return
 	}
-	if !strings.Contains(plan, "idx_claims_trust_unscored") {
-		t.Errorf("the probe does not use idx_claims_trust_unscored, so every open scans the claims:\n%s", plan)
+	f, err := os.OpenFile(path, os.O_APPEND|os.O_CREATE|os.O_WRONLY, 0o600)
+	if err != nil {
+		t.Fatalf("open scale report: %v", err)
 	}
-	if probe > 2*time.Second {
-		t.Errorf("the probe of a scored 100k namespace took %s, want well under 2s", probe)
+	_, werr := f.WriteString(report)
+	if cerr := f.Close(); werr != nil || cerr != nil {
+		t.Fatalf("write scale report: %v %v", werr, cerr)
 	}
 }
 
@@ -158,9 +225,10 @@ func myColumns(t *testing.T, db *sql.DB, table string) []string {
 	return out
 }
 
-// myExplain returns every row of the EXPLAIN output, all columns, one line
-// per row: the index chosen is in the key column.
-func myExplain(t *testing.T, db *sql.DB, query string, args ...any) string {
+// myChosenKeys returns the index or indexes EXPLAIN says the probe uses on
+// the table with the given alias: the key column, not possible_keys. An
+// index merge lists several, comma-separated.
+func myChosenKeys(t *testing.T, db *sql.DB, alias, query string, args ...any) []string {
 	t.Helper()
 	rows, err := db.QueryContext(context.Background(), "EXPLAIN "+query, args...)
 	if err != nil {
@@ -171,7 +239,7 @@ func myExplain(t *testing.T, db *sql.DB, query string, args ...any) string {
 	if err != nil {
 		t.Fatal(err)
 	}
-	var lines []string
+	var keys []string
 	for rows.Next() {
 		vals := make([]sql.NullString, len(cols))
 		ptrs := make([]any, len(cols))
@@ -181,11 +249,17 @@ func myExplain(t *testing.T, db *sql.DB, query string, args ...any) string {
 		if err := rows.Scan(ptrs...); err != nil {
 			t.Fatal(err)
 		}
-		parts := make([]string, len(cols))
-		for i, v := range vals {
-			parts[i] = cols[i] + "=" + v.String
+		row := map[string]string{}
+		for i, c := range cols {
+			row[strings.ToLower(c)] = vals[i].String
 		}
-		lines = append(lines, strings.Join(parts, " "))
+		if row["table"] != alias || row["key"] == "" {
+			continue
+		}
+		keys = append(keys, strings.Split(row["key"], ",")...)
 	}
-	return strings.Join(lines, "\n")
+	if err := rows.Err(); err != nil {
+		t.Fatal(err)
+	}
+	return keys
 }

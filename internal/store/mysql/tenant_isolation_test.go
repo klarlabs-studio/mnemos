@@ -4,13 +4,13 @@ import (
 	"context"
 	"database/sql"
 	"fmt"
-	"strings"
 	"testing"
 	"time"
 
 	"go.klarlabs.de/mnemos/internal/domain"
 	"go.klarlabs.de/mnemos/internal/store"
 	_ "go.klarlabs.de/mnemos/internal/store/mysql"
+	"go.klarlabs.de/mnemos/internal/testdsn"
 )
 
 // TestMySQL_CrossTenantIsolation is the namespace-per-tenant guardrail for the
@@ -31,12 +31,7 @@ func TestMySQL_CrossTenantIsolation(t *testing.T) {
 
 	openTenant := func(tenant string) *store.Conn {
 		ns := store.TenantNamespace(tenant)
-		full := dsn
-		if strings.Contains(full, "?") {
-			full += "&namespace=" + ns
-		} else {
-			full += "?namespace=" + ns
-		}
+		full := testdsn.WithNamespace(t, dsn, ns)
 		c, err := store.Open(ctx, full)
 		if err != nil {
 			t.Fatalf("open %s: %v", tenant, err)

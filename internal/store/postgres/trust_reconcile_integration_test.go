@@ -11,6 +11,7 @@ import (
 	"go.klarlabs.de/mnemos/internal/clock"
 	"go.klarlabs.de/mnemos/internal/domain"
 	"go.klarlabs.de/mnemos/internal/store"
+	"go.klarlabs.de/mnemos/internal/testdsn"
 	"go.klarlabs.de/mnemos/internal/trust"
 )
 
@@ -49,10 +50,7 @@ func TestPostgres_OpenScoresOnlyNeverScoredEvidencedBeliefs(t *testing.T) {
 	ctx := context.Background()
 
 	ns := fmt.Sprintf("mnemos_test_%d", time.Now().UnixNano())
-	full := dsn + "?namespace=" + ns
-	if contains(dsn, "?") {
-		full = dsn + "&namespace=" + ns
-	}
+	full := testdsn.WithNamespace(t, dsn, ns)
 	open := func() *store.Conn {
 		t.Helper()
 		octx, cancel := context.WithTimeout(ctx, 2*time.Minute)
@@ -73,6 +71,16 @@ func TestPostgres_OpenScoresOnlyNeverScoredEvidencedBeliefs(t *testing.T) {
 	}
 
 	seed := open()
+	// Registered before seeding, so a failure while seeding still drops the
+	// namespace. The seed connection stays open until then; later opens are
+	// separate pools.
+	seedDB := raw(seed)
+	t.Cleanup(func() {
+		if _, err := seedDB.ExecContext(context.Background(), fmt.Sprintf(`DROP SCHEMA IF EXISTS %s CASCADE`, ns)); err != nil {
+			t.Errorf("drop per-test namespace: %v", err)
+		}
+		_ = seed.Close()
+	})
 	at := now.Add(-time.Hour)
 	scoredAt := time.Date(2026, 12, 1, 0, 0, 0, 0, time.UTC)
 	for _, id := range []string{"a", "c", "d"} {
@@ -112,17 +120,11 @@ func TestPostgres_OpenScoresOnlyNeverScoredEvidencedBeliefs(t *testing.T) {
 			t.Fatalf("seed: %v\n%s", err, stmt.sql)
 		}
 	}
-	_ = seed.Close()
 
 	// Reopening is the upgrade.
 	conn := open()
+	t.Cleanup(func() { _ = conn.Close() })
 	db = raw(conn)
-	t.Cleanup(func() {
-		if _, err := db.ExecContext(context.Background(), fmt.Sprintf(`DROP SCHEMA IF EXISTS %s CASCADE`, ns)); err != nil {
-			t.Errorf("drop per-test namespace: %v", err)
-		}
-		_ = conn.Close()
-	})
 
 	a := readPgStoredTrust(t, db, ns, "cl_a")
 	if a.version != trust.ModelVersion || !a.computedAt.Valid {
@@ -164,11 +166,7 @@ func TestPostgres_OpenScoresNeverScoredBeliefsPerTenant(t *testing.T) {
 	ns := fmt.Sprintf("mnemos_trust_tnt_%d", time.Now().UnixNano())
 	open := func(t *testing.T, tenant string) *store.Conn {
 		t.Helper()
-		sep := "?"
-		if contains(dsn, "?") {
-			sep = "&"
-		}
-		full := dsn + sep + "namespace=" + ns
+		full := testdsn.WithNamespace(t, dsn, ns)
 		if tenant != "" {
 			full += "&tenant=" + tenant
 		}

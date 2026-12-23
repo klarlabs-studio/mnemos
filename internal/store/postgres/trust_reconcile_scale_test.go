@@ -4,12 +4,15 @@ import (
 	"context"
 	"fmt"
 	"os"
+	"regexp"
+	"slices"
 	"strings"
 	"testing"
 	"time"
 
 	"go.klarlabs.de/mnemos/internal/domain"
 	"go.klarlabs.de/mnemos/internal/store"
+	"go.klarlabs.de/mnemos/internal/testdsn"
 	"go.klarlabs.de/mnemos/internal/trust"
 )
 
@@ -37,11 +40,7 @@ func TestPostgres_ReconcileOpenCostAt100k(t *testing.T) {
 	}
 	ctx := context.Background()
 	ns := fmt.Sprintf("mnemos_scale_%d", time.Now().UnixNano())
-	sep := "?"
-	if strings.Contains(dsn, "?") {
-		sep = "&"
-	}
-	conn, err := store.Open(ctx, dsn+sep+"namespace="+ns)
+	conn, err := store.Open(ctx, testdsn.WithNamespace(t, dsn, ns))
 	if err != nil {
 		t.Fatalf("store.Open: %v", err)
 	}
@@ -105,33 +104,64 @@ func TestPostgres_ReconcileOpenCostAt100k(t *testing.T) {
 	if err != nil || n != 1000 {
 		t.Fatalf("first pass scored %d, %v; want the 1000 never-scored beliefs", n, err)
 	}
-	start = time.Now()
-	n, err = scoreUnscoredTrust(ctx, db, ns)
-	probe := time.Since(start)
-	if err != nil || n != 0 {
-		t.Fatalf("second pass scored %d, %v; want nothing left", n, err)
+	var report strings.Builder
+	fmt.Fprintf(&report, "postgres, %d beliefs: scoring 1000 never-scored took %s\n", scaleBeliefs+1, first)
+	type probeResult struct {
+		label   string
+		probe   time.Duration
+		indexes []string
 	}
-	plan := pgExplain(t, db, unscoredProbeSQL(ns), "", unscoredTrustBatch)
-	report := fmt.Sprintf("%s, %d beliefs: scoring 1000 took %s; the probe of a fully scored namespace took %s\nplan:\n%s\n",
-		"postgres", scaleBeliefs+1, first, probe, plan)
+	var results []probeResult
+	measure := func(label string) {
+		start := time.Now()
+		n, err := scoreUnscoredTrust(ctx, db, ns)
+		probe := time.Since(start)
+		if err != nil || n != 0 {
+			t.Fatalf("%s: the probe scored %d, %v; want nothing left", label, n, err)
+		}
+		r := probeResult{label: label, probe: probe, indexes: pgChosenIndexes(t, db, unscoredProbeSQL(ns), "", unscoredTrustBatch)}
+		results = append(results, r)
+		fmt.Fprintf(&report, "  %s: probe %s, indexes the plan scans %v\n", label, r.probe, r.indexes)
+	}
+	measure("fully scored")
+	// Half the beliefs become measured zeros: trust 0, but computed and
+	// versioned, so outside the selection and inside idx_claims_trust_score.
+	for _, stmt := range []string{
+		fmt.Sprintf(`UPDATE %s SET trust_score = 0 WHERE id BETWEEN 'cl_s000000' AND 'cl_s099999' AND right(id, 1) IN ('0', '2', '4', '6', '8')`, qualify(ns, "claims")),
+		fmt.Sprintf(`ANALYZE %s`, qualify(ns, "claims")),
+	} {
+		if _, err := db.ExecContext(ctx, stmt); err != nil {
+			t.Fatalf("measured zeros: %v\n%s", err, stmt)
+		}
+	}
+	measure("half measured zeros")
+	writeScaleReport(t, report.String())
+	for _, r := range results {
+		if !slices.Contains(r.indexes, "idx_claims_trust_unscored") {
+			t.Errorf("%s: the probe does not scan idx_claims_trust_unscored (it scans %v), so every open reads the claims", r.label, r.indexes)
+		}
+		if r.probe > 2*time.Second {
+			t.Errorf("%s: the probe took %s, want well under 2s", r.label, r.probe)
+		}
+	}
+}
+
+func writeScaleReport(t *testing.T, report string) {
+	t.Helper()
 	t.Log(report)
 	// go test hides a passing test's log unless -v; the integration script
 	// runs without it, so the measurement can also go to a file.
-	if path := os.Getenv("MNEMOS_TEST_RECONCILE_SCALE_REPORT"); path != "" {
-		f, err := os.OpenFile(path, os.O_APPEND|os.O_CREATE|os.O_WRONLY, 0o600)
-		if err != nil {
-			t.Fatalf("open scale report: %v", err)
-		}
-		_, werr := f.WriteString(report)
-		if cerr := f.Close(); werr != nil || cerr != nil {
-			t.Fatalf("write scale report: %v %v", werr, cerr)
-		}
+	path := os.Getenv("MNEMOS_TEST_RECONCILE_SCALE_REPORT")
+	if path == "" {
+		return
 	}
-	if !strings.Contains(plan, "idx_claims_trust_unscored") {
-		t.Errorf("the probe does not use idx_claims_trust_unscored, so every open scans the claims:\n%s", plan)
+	f, err := os.OpenFile(path, os.O_APPEND|os.O_CREATE|os.O_WRONLY, 0o600)
+	if err != nil {
+		t.Fatalf("open scale report: %v", err)
 	}
-	if probe > 2*time.Second {
-		t.Errorf("the probe of a scored 100k namespace took %s, want well under 2s", probe)
+	_, werr := f.WriteString(report)
+	if cerr := f.Close(); werr != nil || cerr != nil {
+		t.Fatalf("write scale report: %v %v", werr, cerr)
 	}
 }
 
@@ -157,20 +187,30 @@ func pgColumns(t *testing.T, db pgQuerier, ns, table string) []string {
 	return out
 }
 
-func pgExplain(t *testing.T, db pgQuerier, query string, args ...any) string {
+// planIndexRE matches the plan nodes that scan an index and captures its name.
+var planIndexRE = regexp.MustCompile(`(?:Index Scan using|Index Only Scan using|Bitmap Index Scan on) (\S+)`)
+
+// pgChosenIndexes returns the indexes the plan of query scans: the plan
+// nodes, not the indexes that merely exist.
+func pgChosenIndexes(t *testing.T, db pgQuerier, query string, args ...any) []string {
 	t.Helper()
 	rows, err := db.QueryContext(context.Background(), "EXPLAIN "+query, args...)
 	if err != nil {
 		t.Fatalf("explain: %v", err)
 	}
 	defer func() { _ = rows.Close() }()
-	var lines []string
+	var out []string
 	for rows.Next() {
-		var l string
-		if err := rows.Scan(&l); err != nil {
+		var line string
+		if err := rows.Scan(&line); err != nil {
 			t.Fatal(err)
 		}
-		lines = append(lines, l)
+		for _, m := range planIndexRE.FindAllStringSubmatch(line, -1) {
+			out = append(out, m[1])
+		}
 	}
-	return strings.Join(lines, "\n")
+	if err := rows.Err(); err != nil {
+		t.Fatal(err)
+	}
+	return out
 }

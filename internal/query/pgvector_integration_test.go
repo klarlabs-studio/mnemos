@@ -12,6 +12,7 @@ import (
 	"go.klarlabs.de/mnemos/internal/ports"
 	"go.klarlabs.de/mnemos/internal/store"
 	_ "go.klarlabs.de/mnemos/internal/store/postgres"
+	"go.klarlabs.de/mnemos/internal/testdsn"
 )
 
 // Recall's two scale seams meet on Postgres: the event leg is served natively
@@ -34,14 +35,7 @@ func pgDSNOrSkip(tb testing.TB, namespace string) string {
 	if dsn == "" {
 		tb.Skip("TEST_POSTGRES_DSN not set; skipping Postgres recall integration test")
 	}
-	sep := "?"
-	for i := 0; i < len(dsn); i++ {
-		if dsn[i] == '?' {
-			sep = "&"
-			break
-		}
-	}
-	return dsn + sep + "namespace=" + namespace
+	return testdsn.WithNamespace(tb, dsn, namespace)
 }
 
 // pgCorpus is a populated Postgres brain plus the two engines that read it:
