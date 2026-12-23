@@ -141,7 +141,7 @@ var commands = []string{
 	"user", "token", "agent", "repo-tenant",
 	"registry", "push", "pull",
 	"reset", "delete-claim", "delete-event", "retract-event", "unretract-event", "dependencies", "reembed", "recompute-trust", "recompute-contested",
-	"recompute-half-life", "classify-durability", "prune", "dedup", "consolidate",
+	"recompute-half-life", "orphans", "classify-durability", "prune", "dedup", "consolidate",
 	"sync-docs", "rebuild", "workspace", "float-back", "global", "hook",
 }
 

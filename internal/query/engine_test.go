@@ -17,8 +17,18 @@ func (f fakeEventRepo) Append(_ context.Context, _ domain.Event) error { return 
 func (f fakeEventRepo) GetByID(_ context.Context, _ string) (domain.Event, error) {
 	return domain.Event{}, nil
 }
-func (f fakeEventRepo) ListByIDs(_ context.Context, _ []string) ([]domain.Event, error) {
-	return nil, nil
+func (f fakeEventRepo) ListByIDs(_ context.Context, ids []string) ([]domain.Event, error) {
+	want := make(map[string]struct{}, len(ids))
+	for _, id := range ids {
+		want[id] = struct{}{}
+	}
+	var out []domain.Event
+	for _, e := range f.events {
+		if _, ok := want[e.ID]; ok {
+			out = append(out, e)
+		}
+	}
+	return out, nil
 }
 func (f fakeEventRepo) ListAll(_ context.Context) ([]domain.Event, error) { return f.events, nil }
 func (f fakeEventRepo) CountAll(_ context.Context) (int64, error) {
@@ -395,6 +405,10 @@ func TestAnswer_HopExpansionWalksRelationshipGraph(t *testing.T) {
 	// expand to include cl_one (1 hop) and cl_two (2 hops).
 	events := fakeEventRepo{events: []domain.Event{
 		{ID: "ev_seed", RunID: "r", Content: "Seed event about cache eviction policy", Timestamp: now},
+		// The neighbours' own sources (#610): a belief without a stored
+		// source is not answer support, whichever edge reaches it.
+		{ID: "ev_one", RunID: "r", Content: "Benchmark notes on queue workloads", Timestamp: now},
+		{ID: "ev_two", RunID: "r", Content: "Design review notes on simplicity", Timestamp: now},
 	}}
 	allClaims := []domain.Claim{
 		{ID: "cl_seed", Text: "Cache eviction is LRU", Type: domain.ClaimTypeFact, Status: domain.ClaimStatusActive, Confidence: 0.9, CreatedAt: now},
@@ -402,8 +416,12 @@ func TestAnswer_HopExpansionWalksRelationshipGraph(t *testing.T) {
 		{ID: "cl_two", Text: "FIFO is simpler to reason about", Type: domain.ClaimTypeFact, Status: domain.ClaimStatusActive, Confidence: 0.7, CreatedAt: now},
 	}
 	repo := fakeClaimRepo{
-		claims:   allClaims,
-		evidence: []domain.ClaimEvidence{{ClaimID: "cl_seed", EventID: "ev_seed"}},
+		claims: allClaims,
+		evidence: []domain.ClaimEvidence{
+			{ClaimID: "cl_seed", EventID: "ev_seed"},
+			{ClaimID: "cl_one", EventID: "ev_one"},
+			{ClaimID: "cl_two", EventID: "ev_two"},
+		},
 	}
 	rels := fakeRelationshipRepo{rels: map[string][]domain.Relationship{
 		"cl_seed": {{ID: "r1", Type: domain.RelationshipTypeSupports, FromClaimID: "cl_seed", ToClaimID: "cl_one", CreatedAt: now}},
@@ -414,8 +432,8 @@ func TestAnswer_HopExpansionWalksRelationshipGraph(t *testing.T) {
 		"cl_two": {{ID: "r2", Type: domain.RelationshipTypeContradicts, FromClaimID: "cl_one", ToClaimID: "cl_two", CreatedAt: now.Add(time.Minute)}},
 	}}
 
-	// ListByEventIDs returns only the seed claim (the others have no
-	// evidence link), so without hops the answer would have one claim.
+	// ListByEventIDs returns only the seed claim (the fake ignores which
+	// events were retrieved), so without hops the answer has one claim.
 	repo.claims = []domain.Claim{allClaims[0]}
 	// But ListByIDs (used during expansion) needs to find the others too —
 	// stash them via a wrapper that knows both sets.

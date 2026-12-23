@@ -15,6 +15,7 @@ import (
 	"go.klarlabs.de/mnemos/internal/clock"
 	"go.klarlabs.de/mnemos/internal/domain"
 	"go.klarlabs.de/mnemos/internal/embedding"
+	"go.klarlabs.de/mnemos/internal/integrity"
 	"go.klarlabs.de/mnemos/internal/llm"
 	"go.klarlabs.de/mnemos/internal/ports"
 	"go.klarlabs.de/mnemos/internal/trust"
@@ -914,7 +915,9 @@ func (e Engine) answerWithEvents(ctx context.Context, question string, allEvents
 		// `forget`-ten and slipped past --scope / --visibility / --lifecycle /
 		// --min-trust / --at, and the survivors carried an un-rescored trust
 		// score that was then ranked against rescored direct hits.
-		admitted := admitClaims(expanded, opts, nowUTC)
+		// A belief without a stored source is not answer support (#610),
+		// whichever edge reached it.
+		admitted := admitClaims(e.answerEligible(ctx, expanded), opts, nowUTC)
 		if len(admitted) != len(expanded) {
 			// expandClaimsByHops recorded a hop distance for every claim it
 			// discovered; drop the ones admission rejected so
@@ -2027,7 +2030,21 @@ func (e Engine) widenClaimCandidates(ctx context.Context, question string, claim
 	if err != nil {
 		return claims
 	}
-	return append(claims, more...)
+	return append(claims, e.answerEligible(ctx, more)...)
+}
+
+// answerEligible keeps the beliefs backed by a stored, unretracted source
+// (#610). Beliefs that reach the answer through a retrieved episode are
+// backed by construction; the ones found by claim search or hop expansion
+// are not, so they pass through this gate. On a read error it keeps none:
+// these candidates are additive, and an unverified one must not become
+// answer support.
+func (e Engine) answerEligible(ctx context.Context, claims []domain.Claim) []domain.Claim {
+	kept, err := integrity.AnswerEligible(ctx, e.claims, e.events, claims)
+	if err != nil {
+		return nil
+	}
+	return kept
 }
 
 // bm25ClaimScores mirrors bm25EventScores but for the claims_fts index.
