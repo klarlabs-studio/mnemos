@@ -43,6 +43,45 @@ terms. No claim text is published, only numbers.
 - **No model call:** stored labels are scored against stored claims. The
   golden set stays in private storage.
 
-## Result
+## Result (scored once, 2026-12-24)
 
-To be added after the run.
+| measure | value |
+|---|---|
+| **precision, live claims (H3)** | **0.671**, 95% CI [0.529, 0.904] |
+| live claims stored / matched to gold | 140 / 94 (18 matches from labeller links) |
+| recall, live claims | 0.266 [0.170, 0.366] |
+| precision, all linked claims | 0.676 [0.534, 0.906] |
+| precision at matching threshold 0.4 / 0.6 | 0.686 / 0.543 |
+| extraction agreement between the two labellers | κ 0.84 (84 matched pairs) |
+
+**H3 fails:** the point estimate is below 0.85. Its pre-registered consequence
+("#445 moves ahead of #444") is moot, because #445 is closed.
+
+These numbers judge the claims as stored in the snapshot brains on
+2026-11-21, not today's extractor. The gold is a model's (Claude Sonnet 5.5),
+checked by a second model (Claude Haiku 5.5); there are no human extraction
+labels.
+
+**Correction to the measure above.** `score.py` treats a claim as live when it
+is neither deprecated nor merged; it does not check valid-time closure. No
+live held-out claim has a valid-time end, so no number changes.
+
+**What the 46 unmatched live claims are**, described in general terms (no
+claim text is published):
+
+| kind | count |
+|---|---|
+| the agent narrating its own steps and status ("now pushing", "waiting on a lock", "let me check") | 34 |
+| session and harness text taken as facts (resume instructions, notes about the session, a remark about the user's message) | 7 |
+| lead-ins and fragments whose content was never captured (a sentence ending in a colon, a stray list) | 4 |
+| a plausible fact the gold does not contain | 1 |
+
+Two episodes contribute 34 of the 46, which is why the interval is wide.
+
+**What follows.** The failure is almost entirely conversational pollution, not
+wrong facts. Those are the kinds `extract.IsJunk`, `prune --narration`
+(#565) and the harness-text stripping target, and they were added or
+extended after much of this brain was written. A cheap next measurement,
+with no model calls: how many of these 46 today's filters would drop. That
+says whether the remaining work is in the filters or only in pruning old
+brains.
