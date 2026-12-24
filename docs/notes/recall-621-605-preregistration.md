@@ -129,6 +129,68 @@ would not pay that call.
 
 ## Step 0: baseline on the dev set (lexical, strict, current main)
 
-To be recorded in the next commit, from `TestAnswerability_DevSuite` and
-`TestRecallRankingBaseline` on the commit named there. The held-out set is
-not run.
+Run 2026-12-24 at `329b3ca` (`main` at `fc4a803` plus the commit adding this
+note and the held-out family, which changes no product code). Only the dev set
+was run. The held-out set was not run, and both held-out tests skipped. No
+model was called.
+
+```
+go test -count=1 -v -run 'TestAnswerability_DevSuite$|TestRecallRankingBaseline$|TestRetrieval' ./internal/query/ ./data/eval/
+```
+
+**#621: answerability** (`Engine.Recall`, strict rule):
+
+| measure | dev |
+|---|---|
+| answerable citing gold | **16 / 25** |
+| wrong support (supported, citing no gold) | **3** (rr-04, rr-11, rr-17) |
+| graded insufficient | **6** (rr-02, rr-14, rr-19, rr-20, rr-21, rr-22) |
+| of those, gold among related | **6 / 6** |
+| unanswerable graded supported | **0 / 5** |
+
+Descriptive, not pre-registered: 5 supported answers cite a distractor
+alongside gold (rr-01, rr-03, rr-07, rr-09, rr-15).
+
+**#605: ranking** (library recall, lexical arm; identical to the Dec 9 baseline):
+
+| measure | dev |
+|---|---|
+| top-1 | **14 / 25** |
+| distractor ranked first | **11 / 25** |
+| recall@3 | 22 / 25 |
+| recall@5 | **24 / 25** |
+| MRR | 0.737 |
+| both sides of a contradiction in top 5 | **3 / 3** |
+| `retrieval.yaml` MRR (token overlap / BM25 / hybrid) | 0.917 / **1.000** / 1.000 |
+
+Gold rank and top-1 per case:
+
+```
+rr-01 2 distractor   rr-11 2 distractor   rr-21 2 distractor
+rr-02 1 gold         rr-12 1 gold         rr-22 2 distractor
+rr-03 3 distractor   rr-13 1 gold         rr-23 1 gold
+rr-04 4 distractor   rr-14 1 gold         rr-24 1 gold
+rr-05 1 gold         rr-15 2 distractor   rr-25 1 gold
+rr-06 1 gold         rr-16 5 distractor
+rr-07 2 distractor   rr-17 2 distractor
+rr-08 1 gold         rr-18 1 gold
+rr-09 1 gold         rr-19 7 distractor
+rr-10 1 gold         rr-20 1 gold
+```
+
+So the #605 thresholds read:
+- top-1 at least **17 / 25**;
+- distractor-first at most **8 / 25**;
+- recall@5 at least **24 / 25**;
+- 3 of 3 contradictions;
+- BM25 `retrieval.yaml` MRR at least 1.000.
+
+**What the baseline already shows.** Ranking and support come apart in both
+directions:
+- rr-02, rr-14 and rr-20 rank gold first and are still graded insufficient;
+- rr-16 ranks gold fifth and cites it.
+
+A ranking change alone would not move #621, and the support check does not
+depend on rank. The library's `Sufficiency` (the #605 harness's "graded
+sufficient", 5 of 5 unanswerable) is the pre-#612 measure; #612 left the Go
+library unchanged, and it is not used for any threshold here.
