@@ -96,7 +96,35 @@ func repairEvidence(ctx context.Context, conn *store.Conn, in repairEvidenceInpu
 	if err := pipeline.RescoreTrust(ctx, conn, ids); err != nil {
 		return EvidenceRepairResult{}, fmt.Errorf("rescore repaired beliefs: %w", err)
 	}
+	if err := markRescored(ctx, conn, append(append([]integrity.Proposal(nil), rc.Apply...), rc.Repaired...)); err != nil {
+		return EvidenceRepairResult{}, err
+	}
 	return res, nil
+}
+
+// markRescored writes the completion row of each repaired link once its
+// rescore finished, so integrity.PendingRescores finds an unfinished repair
+// by the missing row instead of by comparing timestamps (#617).
+func markRescored(ctx context.Context, conn *store.Conn, done []integrity.Proposal) error {
+	if conn.Journal == nil || len(done) == 0 {
+		return nil
+	}
+	now := clock.Now().UTC()
+	entries := make([]domain.JournalEntry, 0, len(done))
+	for _, p := range done {
+		data, err := json.Marshal(integrity.RescoredRecord{ClaimID: p.ClaimID, EventID: p.EventID, RescoredAt: now})
+		if err != nil {
+			return fmt.Errorf("encode rescore record: %w", err)
+		}
+		entries = append(entries, domain.JournalEntry{
+			ID: integrity.RescoredJournalID(p.ClaimID, p.EventID), At: now,
+			Kind: integrity.JournalKindEvidenceRescored, SubjectID: p.ClaimID, Data: string(data),
+		})
+	}
+	if err := conn.Journal.Append(ctx, entries); err != nil {
+		return fmt.Errorf("record finished rescore: %w", err)
+	}
+	return nil
 }
 
 // recordAndLink journals each verified link and then writes it: the record
@@ -112,7 +140,7 @@ func recordAndLink(ctx context.Context, conn *store.Conn, apply []integrity.Prop
 		links = append(links, domain.ClaimEvidence{ClaimID: p.ClaimID, EventID: p.EventID, CreatedAt: now})
 		data, err := json.Marshal(integrity.RepairRecord{
 			ClaimID: p.ClaimID, EventID: p.EventID, SourceDocument: p.SourceDocument,
-			Basis: p.Basis, RepairedAt: now, RepairedBy: note.ChangedBy, Reason: note.Reason,
+			Basis: p.Basis, RepairedAt: now, RepairedBy: note.ChangedBy, Reason: note.Reason, RescoreMarked: true,
 		})
 		if err != nil {
 			return fmt.Errorf("encode repair record: %w", err)

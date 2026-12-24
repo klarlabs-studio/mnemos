@@ -8,14 +8,14 @@ notable changes.
 
 ## [Unreleased]
 
-## [0.141.0] — 2026-12-23
+## [0.141.0] — 2026-12-24
 
 Recall now says whether it can answer a question. When it cannot, it returns no evidence and
 lists the closest beliefs separately, marked as not evidence. This changes what callers of
 `query_knowledge`, `recall_at_time`, `mnemos query` and REST `/v1/search` receive. Beliefs
 without a stored source no longer support answers, a bare answer in a dialogue is kept with
-its question, and trust scores are reconciled on open and no longer lost to concurrent
-rescores.
+its question, an unanswered question is no longer stored as a fact, and trust scores are
+reconciled on open and no longer lost to concurrent rescores.
 
 ### Changed for clients
 
@@ -75,6 +75,23 @@ Read this before upgrading a server or a client that reads recall results.
   [docs/recall-answerability.md](docs/recall-answerability.md).
 
 ### Fixed
+
+- **Follow-ups to the orphan-belief inventory and repair (#617).** A question in an episode
+  ("The queue drains every five minutes?") was split into a sentence without its question mark,
+  stored as a fact, and could verify an evidence repair; extraction now drops sentences that
+  end in a question (a question a reply answers is still bound with its answer). A question
+  mark ends a sentence only where a question can end: one inside brackets, one followed
+  directly by a letter, digit or `= & / % # - _` (as in `/users?limit=50`), and one before a
+  word starting in lower case leave the sentence whole, where the splitter used to cut it in
+  two. The inventory reads closed links for every live belief, not only unlinked ones, so a
+  belief with live and closed links reports its closed history and `closed_links` counts it. Repair
+  looks up a belief's recorded source exactly as stored instead of trimmed. Repair-record ids
+  are length-prefixed, so ids containing a colon no longer share a row; records written in the
+  old form are still recognised by the link they name. Every repair writes a completion
+  record once its rescore finishes, so an unfinished repair is found by the missing record
+  instead of a whole-second timestamp comparison, and the scan pages through every record
+  instead of stopping at the newest 100,000 (Postgres, MySQL, SQLite and memory journals page;
+  other journals keep the capped read).
 
 - **A short answer in a dialogue was lost or stored apart from its question (#611).** A
   wh-question answered in labelled dialogue ("How many canary rollouts can orders-api run at

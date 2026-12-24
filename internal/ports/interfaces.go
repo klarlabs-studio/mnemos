@@ -847,6 +847,16 @@ type JournalRepository interface {
 	ListBySubject(ctx context.Context, subjectID string, limit int) ([]domain.JournalEntry, error)
 }
 
+// JournalKindPager is the optional capability to read every entry of one
+// kind, newest first, a page at a time. The journal is append-only, so
+// offset paging never skips a row: an entry appended between two pages
+// shifts older ones later and is read again, which a reader dedupes by id.
+// Integrity uses it to find every unfinished evidence repair (#617), where a
+// single capped List read stopped at the newest 100,000.
+type JournalKindPager interface {
+	ListKindPage(ctx context.Context, kind string, offset, limit int) ([]domain.JournalEntry, error)
+}
+
 // JournalSubjectsLister is the optional capability to read every entry of
 // the given kinds for many subjects in one query, oldest first. Retraction
 // reads the history of each episode it evaluates; one query per episode cost

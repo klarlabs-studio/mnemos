@@ -68,6 +68,7 @@ func TestClassify(t *testing.T) {
 // a belief the episode does not assert answer support.
 func TestStates(t *testing.T) {
 	const belief = "the queue drains every five minutes"
+	const dashboard = "The dashboard lives at https://grafana.example/d?tab=cost and shows spend."
 	for _, tc := range []struct {
 		name, content, text string
 		want                bool
@@ -84,6 +85,14 @@ func TestStates(t *testing.T) {
 		{"blank belief", "anything", "  ", false},
 		{"a question bound to its answer", "assistant: Which region hosts the primary database?\nuser: eu-west-1.",
 			"Which region hosts the primary database? eu-west-1", true},
+		// #617: a question asks, so it verifies nothing; a question mark
+		// that ends no sentence leaves the sentence whole, and only the
+		// whole sentence verifies.
+		{"an unanswered question", "The queue drains every five minutes?", belief, false},
+		{"an address with a query, whole", dashboard, "The dashboard lives at https://grafana.example/d?tab=cost and shows spend", true},
+		{"an address with a query, its head", dashboard, "The dashboard lives at https://grafana.example/d", false},
+		{"an address with a query, its tail", dashboard, "tab=cost and shows spend", false},
+		{"a bracketed question", "The relay (still needed?) restarts nightly.", "The relay (still needed?) restarts nightly", true},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			if got := States(tc.content, tc.text); got != tc.want {
