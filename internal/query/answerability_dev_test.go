@@ -28,8 +28,9 @@ import (
 // of the question). Measured on this suite it cites gold on 16 of 25
 // answerable cases, every paraphrase becoming insufficient_evidence, and
 // grades none of the 5 unanswerable cases supported. The floors pin both: a
-// change that lowers either fails here. This is the dev set: the extra and aa
-// fixtures are held out and never read by a test.
+// change that lowers either fails here. This is the dev set. The held-out
+// family, data/eval/heldout/recall_answerability.yaml, is scored only by
+// TestAnswerability_HeldOut, for a verdict.
 const (
 	devAnswerableCitedFloor   = 16
 	devUnanswerableSupportedC = 0
@@ -48,17 +49,32 @@ type devSuite struct {
 	} `yaml:"cases"`
 }
 
-func TestAnswerability_DevSuite(t *testing.T) {
-	data, err := os.ReadFile(filepath.Join("..", "..", "data", "eval", "recall_ranking.yaml"))
+// suiteCounts is what one answerability run measured.
+type suiteCounts struct {
+	Answerable, Cited, Unanswerable, Supported int
+	// WrongSupport counts answerable cases graded supported that cite no gold
+	// belief: a distractor was accepted as the answer.
+	WrongSupport int
+	// Insufficient counts answerable cases graded insufficient_evidence, and
+	// GoldRelated those among them whose gold is in the related list a user
+	// is shown: the first five candidates sharing a term with the question.
+	Insufficient, GoldRelated int
+	Missed, FalseSupport      []string
+	Report                    string
+}
+
+func runAnswerabilitySuite(t *testing.T, rel string) suiteCounts {
+	t.Helper()
+	data, err := os.ReadFile(filepath.Join("..", "..", "data", "eval", filepath.FromSlash(rel)))
 	if err != nil {
-		t.Fatalf("read dev suite: %v", err)
+		t.Fatalf("read %s: %v", rel, err)
 	}
 	var suite devSuite
 	if err := yaml.Unmarshal(data, &suite); err != nil {
-		t.Fatalf("parse dev suite: %v", err)
+		t.Fatalf("parse %s: %v", rel, err)
 	}
 	ctx := context.Background()
-	conn, err := store.Open(ctx, "sqlite://"+filepath.Join(t.TempDir(), "dev.db"))
+	conn, err := store.Open(ctx, "sqlite://"+filepath.Join(t.TempDir(), "suite.db"))
 	if err != nil {
 		t.Fatalf("open store: %v", err)
 	}
@@ -82,8 +98,7 @@ func TestAnswerability_DevSuite(t *testing.T) {
 	engine := NewEngine(conn.Events.(eventLister), conn.Claims, conn.Relationships)
 
 	var report strings.Builder
-	answerable, cited, unanswerable, supported := 0, 0, 0, 0
-	var missed, falseSupport []string
+	var n suiteCounts
 	for _, cs := range suite.Cases {
 		ans, err := engine.Recall(ctx, RecallRequest{Question: cs.Query})
 		if err != nil {
@@ -97,33 +112,82 @@ func TestAnswerability_DevSuite(t *testing.T) {
 		}
 		ok := ans.Answerability == domain.AnswerabilitySupported
 		if len(cs.Gold) > 0 {
-			answerable++
-			if ok && citesGold {
-				cited++
-			} else {
-				missed = append(missed, cs.ID)
+			n.Answerable++
+			switch {
+			case ok && citesGold:
+				n.Cited++
+			case ok:
+				n.WrongSupport++
+				n.Missed = append(n.Missed, cs.ID)
+			default:
+				n.Insufficient++
+				n.Missed = append(n.Missed, cs.ID)
+				if goldInRelated(ans, cs.Gold) {
+					n.GoldRelated++
+				}
 			}
 		} else {
-			unanswerable++
+			n.Unanswerable++
 			if ok {
-				supported++
-				falseSupport = append(falseSupport, cs.ID)
+				n.Supported++
+				n.FalseSupport = append(n.FalseSupport, cs.ID)
 			}
 		}
 		fmt.Fprintf(&report, "%s %-13s %-21s cites %v\n", cs.ID, cs.Family, ans.Answerability, ans.SupportingClaimIDs)
 	}
-	fmt.Fprintf(&report, "answerable citing gold %d/%d (missed %v); unanswerable graded supported %d/%d %v\n",
-		cited, answerable, missed, supported, unanswerable, falseSupport)
-	t.Log("\n" + report.String())
+	fmt.Fprintf(&report, "answerable citing gold %d/%d (missed %v); wrong support %d; insufficient %d, gold among related %d; unanswerable graded supported %d/%d %v\n",
+		n.Cited, n.Answerable, n.Missed, n.WrongSupport, n.Insufficient, n.GoldRelated, n.Supported, n.Unanswerable, n.FalseSupport)
+	n.Report = report.String()
+	t.Log("\n" + n.Report)
+	return n
+}
+
+// goldInRelated reports whether a gold belief is among the first five
+// candidates that share a term with the question, the related list an
+// insufficient answer shows (cmd/mnemos maxRelated).
+func goldInRelated(ans domain.Answer, gold []string) bool {
+	shown := 0
+	for _, c := range ans.Claims {
+		if ans.ClaimTermCoverage[c.ID] <= 0 {
+			continue
+		}
+		if slices.Contains(gold, c.ID) {
+			return true
+		}
+		if shown++; shown == 5 {
+			return false
+		}
+	}
+	return false
+}
+
+func TestAnswerability_DevSuite(t *testing.T) {
+	n := runAnswerabilitySuite(t, "recall_ranking.yaml")
 	if path := os.Getenv("MNEMOS_ANSWERABILITY_DEV_REPORT"); path != "" {
-		if err := os.WriteFile(path, []byte(report.String()), 0o600); err != nil {
+		if err := os.WriteFile(path, []byte(n.Report), 0o600); err != nil {
 			t.Fatalf("write report: %v", err)
 		}
 	}
-	if supported > devUnanswerableSupportedC {
-		t.Errorf("unanswerable cases graded supported: %v", falseSupport)
+	if n.Supported > devUnanswerableSupportedC {
+		t.Errorf("unanswerable cases graded supported: %v", n.FalseSupport)
 	}
-	if cited < devAnswerableCitedFloor {
-		t.Errorf("answerable cases citing gold = %d, want at least %d (missed %v)", cited, devAnswerableCitedFloor, missed)
+	if n.Cited < devAnswerableCitedFloor {
+		t.Errorf("answerable cases citing gold = %d, want at least %d (missed %v)", n.Cited, devAnswerableCitedFloor, n.Missed)
+	}
+}
+
+// TestAnswerability_HeldOut scores the held-out family (#621). A verdict run:
+// skipped unless MNEMOS_EVAL_HELDOUT=1, run once per arm, never while
+// designing a change. It asserts nothing; the verdict compares arms as
+// docs/notes/recall-621-605-preregistration.md says.
+func TestAnswerability_HeldOut(t *testing.T) {
+	if os.Getenv("MNEMOS_EVAL_HELDOUT") != "1" {
+		t.Skip("held out: set MNEMOS_EVAL_HELDOUT=1 only for a verdict run (docs/notes/recall-621-605-preregistration.md)")
+	}
+	n := runAnswerabilitySuite(t, "heldout/recall_answerability.yaml")
+	if path := os.Getenv("MNEMOS_ANSWERABILITY_HELDOUT_REPORT"); path != "" {
+		if err := os.WriteFile(path, []byte(n.Report), 0o600); err != nil {
+			t.Fatalf("write report: %v", err)
+		}
 	}
 }

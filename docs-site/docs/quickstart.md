@@ -5,7 +5,8 @@
 === "Homebrew"
 
     ```bash
-    brew tap felixgeelhaar/tap && brew install mnemos
+    brew trust klarlabs-studio/tap        # first time only
+    brew install --cask klarlabs-studio/tap/mnemos
     ```
 
 === "Go"

@@ -95,17 +95,25 @@ type armSummary struct {
 	Cases                []caseOutcome `json:"cases"`
 }
 
-func loadRankCorpus(t *testing.T) rankCorpus {
+// devRankSuite is the dev suite; heldOutRankSuite is held out (#621, #605)
+// and scored only by TestRecallRankingHeldOut, which runs only when
+// MNEMOS_EVAL_HELDOUT=1. See docs/notes/recall-621-605-preregistration.md.
+const (
+	devRankSuite     = "recall_ranking.yaml"
+	heldOutRankSuite = "heldout/recall_answerability.yaml"
+)
+
+func loadRankCorpus(t *testing.T, file string) rankCorpus {
 	t.Helper()
-	data, err := os.ReadFile(filepath.Join(".", "recall_ranking.yaml"))
+	data, err := os.ReadFile(filepath.FromSlash(file))
 	if err != nil {
-		t.Fatalf("read recall_ranking.yaml: %v", err)
+		t.Fatalf("read %s: %v", file, err)
 	}
 	var c rankCorpus
 	dec := yaml.NewDecoder(strings.NewReader(string(data)))
 	dec.KnownFields(true)
 	if err := dec.Decode(&c); err != nil {
-		t.Fatalf("parse recall_ranking.yaml: %v", err)
+		t.Fatalf("parse %s: %v", file, err)
 	}
 	known := make(map[string]bool, len(c.Claims))
 	for _, cl := range c.Claims {
@@ -411,7 +419,54 @@ func logArm(t *testing.T, s armSummary) {
 }
 
 func TestRecallRankingBaseline(t *testing.T) {
-	corpus := loadRankCorpus(t)
+	runRankingSuite(t, loadRankCorpus(t, devRankSuite))
+}
+
+// TestRecallRankingHeldOut scores the held-out family. It is a verdict run:
+// skipped unless MNEMOS_EVAL_HELDOUT=1, and run once per arm as the
+// pre-registration says, never while designing a change.
+func TestRecallRankingHeldOut(t *testing.T) {
+	if os.Getenv("MNEMOS_EVAL_HELDOUT") != "1" {
+		t.Skip("held out: set MNEMOS_EVAL_HELDOUT=1 only for a verdict run (docs/notes/recall-621-605-preregistration.md)")
+	}
+	runRankingSuite(t, loadRankCorpus(t, heldOutRankSuite))
+}
+
+// The held-out family is checked for shape on every run (parsing only, no
+// recall): every case names known claims, ids are unique, and nothing is
+// shared with the dev suite, so the two stay independent.
+func TestRecallHeldOutFamily_IsWellFormedAndDisjoint(t *testing.T) {
+	dev, held := loadRankCorpus(t, devRankSuite), loadRankCorpus(t, heldOutRankSuite)
+	devIDs := map[string]bool{}
+	for _, c := range dev.Claims {
+		devIDs[c.ID] = true
+	}
+	for _, c := range dev.Cases {
+		devIDs[c.ID] = true
+	}
+	cases := map[string]bool{}
+	answerable := 0
+	for _, c := range held.Claims {
+		if devIDs[c.ID] {
+			t.Errorf("held-out claim id %q is also in the dev suite", c.ID)
+		}
+	}
+	for _, c := range held.Cases {
+		if devIDs[c.ID] || cases[c.ID] {
+			t.Errorf("held-out case id %q is duplicated or in the dev suite", c.ID)
+		}
+		cases[c.ID] = true
+		if len(c.Gold) > 0 {
+			answerable++
+		}
+	}
+	if len(held.Cases) != 30 || answerable != 20 {
+		t.Errorf("held-out family has %d cases, %d answerable; the pre-registration fixes 30 and 20", len(held.Cases), answerable)
+	}
+}
+
+func runRankingSuite(t *testing.T, corpus rankCorpus) {
+	t.Helper()
 	var report []armSummary
 	for _, arm := range rankArms(t) {
 		dir := t.TempDir()
