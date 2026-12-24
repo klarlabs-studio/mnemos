@@ -194,3 +194,110 @@ A ranking change alone would not move #621, and the support check does not
 depend on rank. The library's `Sufficiency` (the #605 harness's "graded
 sufficient", 5 of 5 unanswerable) is the pre-#612 measure; #612 left the Go
 library unchanged, and it is not used for any threshold here.
+
+## Result: steps 2 and 3 (2026-12-24)
+
+The owner approved both steps: step 2 (local embeddings), and step 3 (a local
+judge) only if step 2 missed. Only models already on the machine were used:
+Ollama `nomic-embed-text` and `qwen2.5:3b`. Every run went through the host's
+load queue. The thresholds above did not change. Each candidate was frozen on
+the dev set before the held-out family was scored, and each held-out arm was
+scored once. The family's sha256 matched every time.
+
+### What was tried
+
+Both candidates act only where the strict rule found no support. Neither
+changes an answer the strict rule already supports.
+
+- **Step 2, embedding gate.** Among the related candidates (sharing at least
+  one term with the question), the one most similar to the question by cosine
+  is admitted as the only support. It must reach a minimum similarity and lead
+  the runner-up by a margin.
+  - Dev chose 0.79 and 0.05 (two configurations tried): 20 of 25 cite gold,
+    0 of 5 unanswerable supported.
+  - Unanswerable rr-27 sat 0.007 under the threshold.
+- **Step 3, local judge.** One call per such question, at temperature 0 with
+  a fixed seed. It lists the related candidates (at most five, in rank order)
+  and asks which one gives the specific answer, or 0 for none. Its pick
+  becomes the only support.
+  - The first prompt accepted a note that only mentioned the topic as the
+    answer (dev rr-27).
+  - The second ("the specific answer the question asks for, not a note that
+    only mentions the topic") gave 22 of 25 cite gold and 0 of 5 unanswerable
+    supported on dev, and was chosen.
+
+**Disclosure.** The judge's prompt was written after the step-2 held-out
+failures were known. It was kept generic and shaped only by dev cases, with
+no rule about pairs, siblings or environments. Even so, its held-out result is
+weaker evidence than step 2's.
+
+### The three arms on the held-out family (#621)
+
+| arm | answerable citing gold | wrong support | graded insufficient | unanswerable graded supported |
+|---|---|---|---|---|
+| strict rule (as shipped) | 11/20 | 3 | 6 | **0/10** |
+| step 2: embedding gate | 13/20 | 4 | 3 | **2/10** |
+| step 3: local judge | 15/20 | 3 | 2 | **4/10** |
+
+- **Step 2 fails all three rules.** R1: 2 of 10 supported. R2: wrong support
+  4 against 3. R3: +2 against +4.
+- **Step 3 passes R2 and R3** (+4, with no case strict cites lost), but
+  **fails R1: 4 of 10 supported.**
+
+**Neither ships, and the strict rule stays.**
+
+### Where both go wrong
+
+Each takes a neighbour's value as the answer: the same attribute of a sibling,
+or another attribute of the same subject.
+
+| question (unanswerable) | belief accepted as its answer | by |
+|---|---|---|
+| How many workers does Calder run in *development*? | Calder runs 12 workers in production | gate |
+| How long does Tamarind keep *audit* logs? | Tamarind keeps access logs for 90 days | gate, judge |
+| Who owns the Corvid *indexing* service? | Amara Okafor owns the Corvid search service | judge |
+| Which port does the Thistle *admin console* listen on? | Thistle listens on port 7070 | judge |
+| Which *database* does Brindle use? | Brindle runs in the us-west-2 region | judge |
+
+To cosine similarity, a sibling's value is about as close to the question as
+the answer would be. The 3B judge, asked for "the specific answer", returned
+the closest specific value it saw. The gains came where an answer states the
+asked attribute in other words: the paraphrase family, ho-04, ho-07, ho-10 and
+ho-12.
+
+### Cost
+
+$0. The judge made 36 local calls in all (10 and 10 on dev, 16 on held-out).
+The embedding calls were far fewer than the ~700 budgeted. No model was
+downloaded.
+
+### What a next attempt would need
+
+- **A check that the asked attribute itself is present,** not just a close
+  match. For example, a judge that must quote the answer span and name the
+  attribute and subject it belongs to, verified against the question's
+  attribute and subject. Or entailment from belief to a hypothesis built from
+  the question ("Calder runs N workers in development").
+- **A larger judge model,** if the judge route is retried. That is a new
+  pre-registration and a new owner decision, with its cost: a hosted model, or
+  one that must be downloaded.
+- **A new held-out family, written before the new candidate is designed.**
+  This one's failures have now been read by id: for the next attempt it is
+  dev, not held-out.
+- **The same rule, unchanged:** no unanswerable question may be graded
+  supported. A wrong answer is worse than "not enough evidence".
+
+The experiment code is not merged. The strict rule, the harnesses and this
+note are what remain.
+
+### #605
+
+On these questions, recall with an embedder (`nomic-embed-text`) passes the
+#605 rule:
+- **Dev:** it meets the thresholds exactly (top-1 17 of 25, distractor ranked
+  first 8 of 25, recall@5 24 of 25, 3 of 3 contradictions).
+- **Held-out:** it ties lexical recall on every count (top-1 12 of 20,
+  distractor first 8 of 20, recall@5 20 of 20, 2 of 2).
+
+No ranking code changed. Without an embedder, recall ranks lexically: top-1 14
+of 25 on dev, with a distractor first in 11 of 25.
