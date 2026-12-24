@@ -61,3 +61,32 @@ func TestSentences_QuestionMarkThatEndsNoSentence(t *testing.T) {
 		}
 	}
 }
+
+// TestSentences_QuotedQuestion (#625): a question in quotes or brackets that
+// stands as a sentence of its own asks, so it is dropped, and the sentence
+// after it is kept whole, so it can verify a repair. A quoted question inside
+// a statement, or one a lower-case word continues, stays whole.
+func TestSentences_QuotedQuestion(t *testing.T) {
+	for _, tc := range []struct {
+		in   string
+		want []string
+	}{
+		{`"Does the queue drain?"`, nil},
+		{`'Does the queue drain?'`, nil},
+		{`(Does the queue drain?)`, nil},
+		{`"Does the queue drain?" The queue drains hourly.`, []string{"The queue drains hourly"}},
+		{"\u201cDoes the queue drain?\u201d The queue drains hourly.", []string{"The queue drains hourly"}},
+		{`("Does the queue drain?") 3 workers drain the queue.`, []string{"3 workers drain the queue"}},
+		{"\"Does the queue drain?\"\nThe queue drains hourly.", []string{"The queue drains hourly"}},
+		{`The relay restarts nightly. "Does the queue drain?" The queue drains hourly.`,
+			[]string{"The relay restarts nightly", "The queue drains hourly"}},
+		{`Bob asked "Does the queue drain?" in standup.`, []string{`Bob asked "Does the queue drain?" in standup`}},
+		{`Ana asked "does it drain?" and restarted it.`, []string{`Ana asked "does it drain?" and restarted it`}},
+		{`"Does it drain?" asked Ana before the restart.`, []string{`"Does it drain?" asked Ana before the restart`}},
+	} {
+		got := Sentences(tc.in)
+		if !slices.Equal(got, tc.want) {
+			t.Errorf("Sentences(%q) = %q, want %q", tc.in, got, tc.want)
+		}
+	}
+}

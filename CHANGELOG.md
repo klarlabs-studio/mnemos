@@ -43,6 +43,15 @@ notable changes.
 
 ### Fixed
 
+- **A question in quotes or brackets was kept as a fact and swallowed the next sentence
+  (#625).** `"Does the queue drain?" The queue drains hourly.` became one sentence: the
+  question was stored as an assertion, and "The queue drains hourly" was no sentence of its
+  own, so it could not verify an evidence repair. A question mark followed by closing quotes or
+  brackets now ends a question when the sentence opened with the matching quote or bracket
+  and a new sentence follows (a capital letter, a digit, or nothing on the line); the
+  question is dropped and the next sentence is kept whole. A quoted question inside a
+  statement (`Ana asked "does it drain?" and restarted it`) stays whole.
+
 - **Follow-ups to the orphan-belief inventory and repair (#617).** A question in an episode
   ("The queue drains every five minutes?") was split into a sentence without its question mark,
   stored as a fact, and could verify an evidence repair; extraction now drops sentences that
