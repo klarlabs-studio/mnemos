@@ -895,6 +895,29 @@ Contributions welcome. See [PRD.md](./PRD.md) for product direction and [TDD.md]
 
 Tagged releases are published with GoReleaser via `.github/workflows/release.yml`, including Homebrew formula updates and Docker images. Human-readable release history: [`CHANGELOG.md`](CHANGELOG.md).
 
+### Verifying a release archive
+
+Each archive is attested and signed by the release workflow for its tag. Download the archive and `checksums.txt` into an empty folder (for releases after 0.141.0, also the archive's `.sigstore.json` bundle), then check any of these:
+
+```bash
+V=0.141.1 A=darwin_arm64   # the version and platform you downloaded
+
+# Checksum
+shasum -a 256 -c --ignore-missing checksums.txt
+
+# Build provenance (GitHub artifact attestation; needs only the gh CLI)
+gh attestation verify mnemos_${V}_${A}.tar.gz -R klarlabs-studio/mnemos
+
+# Signature (cosign 3; on cosign 2.4+ add --new-bundle-format)
+cosign verify-blob \
+  --bundle mnemos_${V}_${A}.tar.gz.sigstore.json \
+  --certificate-identity https://github.com/klarlabs-studio/mnemos/.github/workflows/release.yml@refs/tags/v${V} \
+  --certificate-oidc-issuer https://token.actions.githubusercontent.com \
+  mnemos_${V}_${A}.tar.gz
+```
+
+Releases up to 0.141.0 published a bare `.sig` without its certificate, so `cosign verify-blob` cannot check them from the release alone (#626); check those with `gh attestation verify` (verified on 0.141.0).
+
 ## Security
 
 Auth surfaces, threat model, container hardening, and secret management: [`SECURITY.md`](SECURITY.md).

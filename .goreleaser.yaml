@@ -115,19 +115,30 @@ dockers_v2:
 
 # Cosign keyless signing for archives + Docker manifests. Identity is
 # the GitHub Actions OIDC token; signature transparency is uploaded
-# to the Rekor public log. Verification:
-#   cosign verify-blob --certificate-identity-regexp ...
+# to the Rekor public log.
+#
+# Each archive gets a Sigstore bundle, <archive>.sigstore.json: signature,
+# signing certificate and transparency-log proof in one file. Keyless
+# verification needs the certificate, and until #626 the release shipped
+# only a bare .sig (the certificate was requested but never named, so never
+# written or uploaded). test/security/release_signing_test.go guards this.
+# Verify (cosign 3; on cosign 2.4+ add --new-bundle-format):
+#   cosign verify-blob --bundle mnemos_<v>_<os>_<arch>.tar.gz.sigstore.json \
+#     --certificate-identity https://github.com/klarlabs-studio/mnemos/.github/workflows/release.yml@refs/tags/v<v> \
+#     --certificate-oidc-issuer https://token.actions.githubusercontent.com \
+#     mnemos_<v>_<os>_<arch>.tar.gz
 signs:
   - id: archives
     cmd: cosign
     artifacts: archive
+    signature: "${artifact}.sigstore.json"
     output: true
     args:
       - "sign-blob"
       - "--oidc-issuer=https://token.actions.githubusercontent.com"
       - "--yes"
-      - "--output-signature=${signature}"
-      - "--output-certificate=${certificate}"
+      - "--new-bundle-format"
+      - "--bundle=${signature}"
       - "${artifact}"
 
 docker_signs:
