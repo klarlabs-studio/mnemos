@@ -66,6 +66,17 @@ func openProvider(_ context.Context, dsn string) (*store.Conn, error) {
 	}, nil
 }
 
+// FilePath returns the database file a sqlite:// or sqlite3:// DSN opens,
+// with a non-default namespace applied exactly as opening it would. It
+// reports false for any other DSN or one that does not parse.
+func FilePath(raw string) (string, bool) {
+	parsed, err := parseDSN(raw)
+	if err != nil {
+		return "", false
+	}
+	return parsed.Path, true
+}
+
 // dsn holds the parsed components of a sqlite[3]:// DSN.
 type dsn struct {
 	Path      string // filesystem path to the database file

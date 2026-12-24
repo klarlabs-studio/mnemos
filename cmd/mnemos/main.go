@@ -2009,12 +2009,9 @@ var readOnlyJobKinds = map[string]bool{
 
 // runJobWithin is runJob with an explicit per-attempt timeout.
 func runJobWithin(timeout time.Duration, kind string, scope map[string]string, verbose bool, fn func(context.Context, *workflow.Job, *govwrite.Writer) error) error {
-	// First-run detection still uses the resolved file path (a
-	// SQLite-only convenience — checking whether the DB file is
-	// newly created on disk). With non-SQLite DSNs the path is
-	// just a fallback default and isFirstRun is harmless.
-	dbPath := resolveDBPath()
-	if isFirstRun(dbPath) && kind != "ingest" && kind != "process" {
+	// Checked before openWriter, which creates a SQLite brain that does not
+	// exist yet.
+	if firstRunPending(resolveDSN()) && kind != "ingest" && kind != "process" {
 		printWelcome()
 		fmt.Fprintln(os.Stderr, "  First run detected. Use 'process' or 'ingest' to add knowledge.")
 		printFirstRunHints()

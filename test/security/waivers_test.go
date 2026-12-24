@@ -19,12 +19,17 @@ import (
 const maxWaiverHorizon = 366 * 24 * time.Hour
 
 type waiver struct {
-	ID      string   `yaml:"id"`
-	Rules   []string `yaml:"rules"`
-	Paths   []string `yaml:"paths"`
-	Owner   string   `yaml:"owner"`
-	Expires string   `yaml:"expires"`
-	Reason  string   `yaml:"reason"`
+	ID    string   `yaml:"id"`
+	Rules []string `yaml:"rules"`
+	Paths []string `yaml:"paths"`
+	// Fingerprints, when set, limits the waiver to exactly these baseline
+	// entries (#615). Each must exist in the baseline with one of the waiver's
+	// rules and paths, and is owned by this waiver alone: a broader waiver on
+	// the same rule and file does not also cover it.
+	Fingerprints []string `yaml:"fingerprints"`
+	Owner        string   `yaml:"owner"`
+	Expires      string   `yaml:"expires"`
+	Reason       string   `yaml:"reason"`
 }
 
 type baselineEntry struct {
@@ -113,19 +118,40 @@ func checkWaivers(waivers []waiver, entries []baselineEntry, now time.Time) []st
 		}
 	}
 
+	// A fingerprint listed by a waiver is owned by that waiver alone (#615).
+	owner := map[string]string{}
+	for _, w := range waivers {
+		for _, fp := range w.Fingerprints {
+			if prev, ok := owner[fp]; ok && prev != w.ID {
+				errorf("fingerprint %s is listed by waivers %q and %q; one finding has one decision", fp, prev, w.ID)
+				continue
+			}
+			owner[fp] = w.ID
+		}
+	}
+
 	seen := map[string]bool{}
+	byFingerprint := map[string]baselineEntry{}
 	var uncovered []string
 	for _, e := range entries {
 		if seen[e.Fingerprint] {
 			errorf("baseline lists fingerprint %s twice", e.Fingerprint)
 		}
 		seen[e.Fingerprint] = true
+		byFingerprint[e.Fingerprint] = e
 		covered := false
 		for _, w := range waivers {
-			if contains(w.Rules, e.RuleID) && contains(w.Paths, e.FilePath) {
-				covered = true
-				used[w.ID] = true
+			if !contains(w.Rules, e.RuleID) || !contains(w.Paths, e.FilePath) {
+				continue
 			}
+			if id, owned := owner[e.Fingerprint]; owned && id != w.ID {
+				continue // a narrower waiver decided this finding
+			}
+			if len(w.Fingerprints) > 0 && !contains(w.Fingerprints, e.Fingerprint) {
+				continue // a narrow waiver covers only the findings it lists
+			}
+			covered = true
+			used[w.ID] = true
 		}
 		if !covered {
 			uncovered = append(uncovered, e.Severity+" "+e.RuleID+" "+e.FilePath)
@@ -134,6 +160,17 @@ func checkWaivers(waivers []waiver, entries []baselineEntry, now time.Time) []st
 	sort.Strings(uncovered)
 	for _, u := range uncovered {
 		errorf("baseline entry with no waiver: %s — say why it is acceptable in .nox/waivers.yaml, or fix it", u)
+	}
+	for _, w := range waivers {
+		for _, fp := range w.Fingerprints {
+			e, ok := byFingerprint[fp]
+			switch {
+			case !ok:
+				errorf("waiver %q lists fingerprint %s, which the baseline does not hold; its finding is gone, so remove it", w.ID, fp)
+			case !contains(w.Rules, e.RuleID) || !contains(w.Paths, e.FilePath):
+				errorf("waiver %q lists fingerprint %s, a %s finding in %s outside its rules and paths", w.ID, fp, e.RuleID, e.FilePath)
+			}
+		}
 	}
 	for _, w := range waivers {
 		if !used[w.ID] {
@@ -161,6 +198,7 @@ func TestNoxWaivers_CheckRejectsEachFailureMode(t *testing.T) {
 	entry := baselineEntry{Fingerprint: "f1", RuleID: "R", FilePath: "a.go", Severity: "high"}
 
 	mutate := func(f func(*waiver)) []waiver { w := good; f(&w); return []waiver{w} }
+	narrow := func(id string, fps ...string) waiver { w := good; w.ID = id; w.Fingerprints = fps; return w }
 	cases := map[string]struct {
 		waivers []waiver
 		entries []baselineEntry
@@ -174,6 +212,17 @@ func TestNoxWaivers_CheckRejectsEachFailureMode(t *testing.T) {
 		"unused waiver":    {[]waiver{good, func() waiver { w := good; w.ID = "x"; w.Paths = []string{"z.go"}; return w }()}, []baselineEntry{entry}},
 		"duplicate entry":  {[]waiver{good}, []baselineEntry{entry, entry}},
 		"unparseable date": {mutate(func(w *waiver) { w.Expires = "soon" }), []baselineEntry{entry}},
+		// #615: a fingerprint the baseline does not hold is a stale narrow waiver,
+		// even while other entries with the same rule and file exist.
+		"unknown fingerprint": {[]waiver{good, narrow("n", "f9")}, []baselineEntry{entry}},
+		// A listed fingerprint must belong to the waiver's own rule and file.
+		"fingerprint of another rule": {[]waiver{good, narrow("n", "f3"), func() waiver { w := good; w.ID = "q"; w.Rules = []string{"Q"}; return w }()},
+			[]baselineEntry{entry, {Fingerprint: "f3", RuleID: "Q", FilePath: "a.go"}}},
+		// The narrow waiver owns its entry, so a broad waiver whose only match
+		// is that entry covers nothing and is reported.
+		"entry claimed by a narrow and a broad waiver": {[]waiver{good, narrow("n", "f1")}, []baselineEntry{entry}},
+		// Two waivers listing one fingerprint leave its owner undecided.
+		"fingerprint listed twice": {[]waiver{narrow("n", "f1"), narrow("m", "f1")}, []baselineEntry{entry}},
 	}
 	for name, c := range cases {
 		if len(checkWaivers(c.waivers, c.entries, now)) == 0 {
@@ -182,5 +231,14 @@ func TestNoxWaivers_CheckRejectsEachFailureMode(t *testing.T) {
 	}
 	if p := checkWaivers([]waiver{good}, []baselineEntry{entry}, now); len(p) != 0 {
 		t.Errorf("a valid waiver covering its entry was rejected: %v", p)
+	}
+	// A narrow waiver beside a broad one is valid when each covers its own entry.
+	f2 := baselineEntry{Fingerprint: "f2", RuleID: "R", FilePath: "a.go", Severity: "high"}
+	if p := checkWaivers([]waiver{good, narrow("n", "f2")}, []baselineEntry{entry, f2}, now); len(p) != 0 {
+		t.Errorf("a narrow waiver beside a broad one, each covering its own entry, was rejected: %v", p)
+	}
+	// The narrow waiver alone does not cover an entry it does not list.
+	if p := checkWaivers([]waiver{narrow("n", "f2")}, []baselineEntry{entry, f2}, now); len(p) == 0 {
+		t.Error("an entry a narrow waiver does not list was treated as covered")
 	}
 }
