@@ -81,14 +81,16 @@ func classifyAll(ctx context.Context, r Repos, claims []domain.Claim, links []do
 	if err != nil {
 		return Report{}, err
 	}
-	var unlinked []string
+	// Closed links are read for every live belief, linked or not: a belief
+	// with live links can also have closed ones (a merge closed one of its
+	// links), and its report and Totals.ClosedLinks must include them (#617).
+	// Class and eligibility still decide on live links first.
+	liveIDs := make([]string, 0, len(live))
 	for id := range live {
-		if len(liveLinks[id]) == 0 {
-			unlinked = append(unlinked, id)
-		}
+		liveIDs = append(liveIDs, id)
 	}
-	sort.Strings(unlinked)
-	closed, err := recorded.ClosedEvidenceByClaim(ctx, r.Claims, unlinked)
+	sort.Strings(liveIDs)
+	closed, err := recorded.ClosedEvidenceByClaim(ctx, r.Claims, liveIDs)
 	if err != nil {
 		return Report{}, err
 	}

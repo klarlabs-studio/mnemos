@@ -53,6 +53,22 @@ func (r JournalRepository) List(_ context.Context, kind string, limit int) ([]do
 	}), nil
 }
 
+// ListKindPage implements ports.JournalKindPager: entries of kind, newest
+// first, skipping offset of them.
+func (r JournalRepository) ListKindPage(_ context.Context, kind string, offset, limit int) ([]domain.JournalEntry, error) {
+	if limit <= 0 {
+		limit = journalDefaultLimit
+	}
+	r.state.mu.RLock()
+	defer r.state.mu.RUnlock()
+	all := r.recentMatching(len(r.state.journalEntries), func(e domain.JournalEntry) bool { return e.Kind == kind })
+	offset = max(offset, 0)
+	if offset >= len(all) {
+		return []domain.JournalEntry{}, nil
+	}
+	return all[offset:min(len(all), offset+limit)], nil
+}
+
 // ListBySubject returns the most recent entries for one subject id, newest first.
 func (r JournalRepository) ListBySubject(_ context.Context, subjectID string, limit int) ([]domain.JournalEntry, error) {
 	if limit <= 0 {

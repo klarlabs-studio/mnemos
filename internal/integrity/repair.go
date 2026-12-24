@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"sort"
+	"strconv"
 	"strings"
 	"time"
 
@@ -122,8 +123,11 @@ func PlanRepair(ctx context.Context, r Repos, rep Report) (RepairPlan, error) {
 // verifyOriginal finds the one episode that verifies as c's original source.
 // It returns a non-empty reason when none does.
 func verifyOriginal(ctx context.Context, r Repos, lister ports.EventSourceLister, c domain.Claim) (Proposal, string, error) {
-	doc := strings.TrimSpace(c.SourceDocument)
-	if doc == "" {
+	// The recorded source is looked up exactly as stored: episodes record
+	// input_source_path untrimmed, so trimming here would look up a different
+	// string than the one recorded (#617). Only a blank value means none.
+	doc := c.SourceDocument
+	if strings.TrimSpace(doc) == "" {
 		return Proposal{}, "the belief records no source document, so there is no original source to verify", nil
 	}
 	if c.CreatedAt.IsZero() {
@@ -256,7 +260,7 @@ func Recheck(ctx context.Context, r Repos, want []Proposal) (Rechecked, error) {
 		}
 		class, still := ineligible[p.ClaimID]
 		if !still {
-			if linked[[2]string{p.ClaimID, p.EventID}] && recorded[RepairJournalID(p.ClaimID, p.EventID)] {
+			if linked[[2]string{p.ClaimID, p.EventID}] && recorded[[2]string{p.ClaimID, p.EventID}] {
 				out.Repaired = append(out.Repaired, p)
 				continue
 			}
@@ -282,10 +286,13 @@ type Rechecked struct {
 // cannot list many subjects at once.
 const repairJournalScan = 10000
 
-// repairRecords returns the ids of the evidence_repair journal rows of the
-// given beliefs.
-func repairRecords(ctx context.Context, journal ports.JournalRepository, claimIDs []string) (map[string]bool, error) {
-	out := map[string]bool{}
+// repairRecords returns the (belief, source) pairs the evidence_repair
+// journal rows of the given beliefs record. A row is recognised by the pair
+// its payload names, never by its id, so a row written under the old
+// colon-joined id (ambiguous when an id contains a colon) counts only for the
+// link it actually records (#617).
+func repairRecords(ctx context.Context, journal ports.JournalRepository, claimIDs []string) (map[[2]string]bool, error) {
+	out := map[[2]string]bool{}
 	if journal == nil || len(claimIDs) == 0 {
 		return out, nil
 	}
@@ -306,11 +313,20 @@ func repairRecords(ctx context.Context, journal ports.JournalRepository, claimID
 		}
 	}
 	for _, row := range rows {
-		if row.Kind == JournalKindEvidenceRepair {
-			out[row.ID] = true
+		if rec, ok := decodeRepairRecord(row); ok && rec.ClaimID == row.SubjectID {
+			out[[2]string{rec.ClaimID, rec.EventID}] = true
 		}
 	}
 	return out, nil
+}
+
+// decodeRepairRecord reads an evidence_repair row's payload.
+func decodeRepairRecord(row domain.JournalEntry) (RepairRecord, bool) {
+	var rec RepairRecord
+	if row.Kind != JournalKindEvidenceRepair || json.Unmarshal([]byte(row.Data), &rec) != nil || rec.ClaimID == "" || rec.EventID == "" {
+		return RepairRecord{}, false
+	}
+	return rec, true
 }
 
 // uniqueProposals drops repeats of the same belief and source, keeping the
@@ -334,45 +350,81 @@ func uniqueProposals(ps []Proposal) []Proposal {
 // on what basis, when, by whom and why.
 const JournalKindEvidenceRepair = "evidence_repair"
 
+// JournalKindEvidenceRescored marks that the rescore after a repair
+// finished: one row per repaired link, written once the belief's trust was
+// recomputed. A repair record without one is a repair that failed between
+// writing its link and rescoring (#617).
+const JournalKindEvidenceRescored = "evidence_repair_rescored"
+
 // RepairJournalID is the journal row id of one repaired link. It is
 // deterministic, so the journal's idempotent-on-id append records a link once,
-// however often a failed repair is retried.
+// however often a failed repair is retried. The belief id is length-prefixed,
+// so ids containing a colon cannot collide: ("q:a", "x") and ("q", "a:x")
+// joined with colons alone were one row id, and the second link was written
+// without a record of its own (#617). Rows written under that old form are
+// still read: records are recognised by the pair their payload names.
 func RepairJournalID(claimID, eventID string) string {
-	return JournalKindEvidenceRepair + ":" + claimID + ":" + eventID
+	return pairID(JournalKindEvidenceRepair, claimID, eventID)
 }
 
-// repairRecordScan bounds the evidence_repair records [PendingRescores]
-// reads, newest first.
+// RescoredJournalID is the id of the completion row of one repaired link.
+func RescoredJournalID(claimID, eventID string) string {
+	return pairID(JournalKindEvidenceRescored, claimID, eventID)
+}
+
+func pairID(kind, claimID, eventID string) string {
+	return kind + ":" + strconv.Itoa(len(claimID)) + ":" + claimID + ":" + eventID
+}
+
+// repairRecordPage is how many evidence_repair rows [PendingRescores] reads
+// per page.
+var repairRecordPage = 5000
+
+// repairRecordScan bounds the rows read on a journal that cannot page.
 const repairRecordScan = 100000
 
-// PendingRescores returns the recorded repairs whose belief's trust was not
-// computed since the record was written: a repair that failed after it
-// recorded the link, so the link may be written and its trust stale. Passing
-// them to the governed repair again links what is still unlinked and rescores
-// what is linked. It only reads.
+// SetRepairRecordPageForTest sets the page size and returns a func restoring
+// it, so a test can show paging without writing thousands of rows.
+func SetRepairRecordPageForTest(n int) (restore func()) {
+	prev := repairRecordPage
+	repairRecordPage = n
+	return func() { repairRecordPage = prev }
+}
+
+// PendingRescores returns the recorded repairs whose rescore did not finish:
+// a repair that failed after it recorded the link, so the link may be written
+// and its trust stale. Passing them to the governed repair again links what
+// is still unlinked and rescores what is linked. It only reads.
 //
-// Trust timestamps are compared at whole seconds, since not every backend
-// stores finer ones; a belief rescored in the same second just before it was
-// repaired is not reported.
+// A record written with a completion marker (RescoreMarked) is pending until
+// its completion row exists; no timestamps are compared. A record from before
+// completion rows existed falls back to comparing the belief's trust time
+// with the repair time at whole seconds, as before. Every record is read,
+// page by page, on a journal that can page (ports.JournalKindPager); a
+// journal that cannot is read up to repairRecordScan rows, newest first.
 func PendingRescores(ctx context.Context, r Repos) ([]Proposal, error) {
 	if r.Journal == nil {
 		return nil, nil
 	}
-	rows, err := r.Journal.List(ctx, JournalKindEvidenceRepair, repairRecordScan)
+	rows, err := allRepairRows(ctx, r.Journal)
 	if err != nil {
-		return nil, fmt.Errorf("read repair records: %w", err)
+		return nil, err
 	}
 	var recs []RepairRecord
 	var ids []string
 	for _, row := range rows {
-		var rec RepairRecord
-		if row.Kind != JournalKindEvidenceRepair || json.Unmarshal([]byte(row.Data), &rec) != nil || rec.ClaimID == "" {
+		rec, ok := decodeRepairRecord(row)
+		if !ok {
 			continue
 		}
 		recs = append(recs, rec)
 		ids = append(ids, rec.ClaimID)
 	}
 	ids = sortedUnique(ids)
+	done, err := rescoredPairs(ctx, r.Journal, ids)
+	if err != nil {
+		return nil, err
+	}
 	trustAt := make(map[string]time.Time, len(ids))
 	for start := 0; start < len(ids); start += idBatch {
 		got, err := r.Claims.ListByIDs(ctx, ids[start:min(len(ids), start+idBatch)])
@@ -386,7 +438,14 @@ func PendingRescores(ctx context.Context, r Repos) ([]Proposal, error) {
 	var out []Proposal
 	for _, rec := range recs {
 		at, stored := trustAt[rec.ClaimID]
-		if !stored || !at.Before(rec.RepairedAt.Truncate(time.Second)) {
+		if !stored {
+			continue
+		}
+		if rec.RescoreMarked {
+			if done[[2]string{rec.ClaimID, rec.EventID}] {
+				continue
+			}
+		} else if !at.Before(rec.RepairedAt.Truncate(time.Second)) {
 			continue
 		}
 		out = append(out, Proposal{ClaimID: rec.ClaimID, EventID: rec.EventID, SourceDocument: rec.SourceDocument, Basis: rec.Basis})
@@ -394,6 +453,74 @@ func PendingRescores(ctx context.Context, r Repos) ([]Proposal, error) {
 	out = uniqueProposals(out)
 	sort.Slice(out, func(i, j int) bool { return out[i].ClaimID < out[j].ClaimID })
 	return out, nil
+}
+
+// allRepairRows reads every evidence_repair row, deduped by id.
+func allRepairRows(ctx context.Context, journal ports.JournalRepository) ([]domain.JournalEntry, error) {
+	pager, ok := journal.(ports.JournalKindPager)
+	if !ok {
+		rows, err := journal.List(ctx, JournalKindEvidenceRepair, repairRecordScan)
+		if err != nil {
+			return nil, fmt.Errorf("read repair records: %w", err)
+		}
+		return rows, nil
+	}
+	var out []domain.JournalEntry
+	seen := map[string]bool{}
+	for offset := 0; ; offset += repairRecordPage {
+		page, err := pager.ListKindPage(ctx, JournalKindEvidenceRepair, offset, repairRecordPage)
+		if err != nil {
+			return nil, fmt.Errorf("read repair records: %w", err)
+		}
+		for _, row := range page {
+			if !seen[row.ID] {
+				seen[row.ID] = true
+				out = append(out, row)
+			}
+		}
+		if len(page) < repairRecordPage {
+			return out, nil
+		}
+	}
+}
+
+// rescoredPairs returns the (belief, source) pairs whose completion row
+// exists, for the given beliefs.
+func rescoredPairs(ctx context.Context, journal ports.JournalRepository, claimIDs []string) (map[[2]string]bool, error) {
+	out := map[[2]string]bool{}
+	if len(claimIDs) == 0 {
+		return out, nil
+	}
+	var rows []domain.JournalEntry
+	if lister, ok := journal.(ports.JournalSubjectsLister); ok {
+		got, err := lister.ListBySubjects(ctx, claimIDs, []string{JournalKindEvidenceRescored})
+		if err != nil {
+			return nil, fmt.Errorf("read rescore records: %w", err)
+		}
+		rows = got
+	} else {
+		for _, id := range claimIDs {
+			got, err := journal.ListBySubject(ctx, id, repairJournalScan)
+			if err != nil {
+				return nil, fmt.Errorf("read rescore records: %w", err)
+			}
+			rows = append(rows, got...)
+		}
+	}
+	for _, row := range rows {
+		var m RescoredRecord
+		if row.Kind == JournalKindEvidenceRescored && json.Unmarshal([]byte(row.Data), &m) == nil && m.ClaimID == row.SubjectID {
+			out[[2]string{m.ClaimID, m.EventID}] = true
+		}
+	}
+	return out, nil
+}
+
+// RescoredRecord is the payload of a completion row.
+type RescoredRecord struct {
+	ClaimID    string    `json:"claim_id"`
+	EventID    string    `json:"event_id"`
+	RescoredAt time.Time `json:"rescored_at"`
 }
 
 // RepairRecord is the journal payload of one repaired link.
@@ -405,4 +532,9 @@ type RepairRecord struct {
 	RepairedAt     time.Time `json:"repaired_at"`
 	RepairedBy     string    `json:"repaired_by"`
 	Reason         string    `json:"reason,omitempty"`
+	// RescoreMarked records that this repair writes a completion row
+	// (JournalKindEvidenceRescored) once the rescore finishes, so a missing
+	// row means the rescore did not finish. False on records written before
+	// completion rows existed.
+	RescoreMarked bool `json:"rescore_marked,omitempty"`
 }
