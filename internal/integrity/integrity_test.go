@@ -93,6 +93,10 @@ func TestStates(t *testing.T) {
 		{"an address with a query, its head", dashboard, "The dashboard lives at https://grafana.example/d", false},
 		{"an address with a query, its tail", dashboard, "tab=cost and shows spend", false},
 		{"a bracketed question", "The relay (still needed?) restarts nightly.", "The relay (still needed?) restarts nightly", true},
+		// #625: a quoted question standing alone is dropped and the
+		// sentence after it verifies on its own.
+		{"after a quoted question", `"Does the queue drain?" The queue drains hourly.`, "The queue drains hourly", true},
+		{"a quoted question", `"Does the queue drain?" The queue drains hourly.`, `"Does the queue drain?"`, false},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			if got := States(tc.content, tc.text); got != tc.want {
