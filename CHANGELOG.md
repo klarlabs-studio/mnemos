@@ -8,6 +8,39 @@ notable changes.
 
 ## [Unreleased]
 
+## [0.141.0] — 2026-12-24
+
+Recall now says whether it can answer a question. When it cannot, it returns no evidence and
+lists the closest beliefs separately, marked as not evidence. This changes what callers of
+`query_knowledge`, `recall_at_time`, `mnemos query` and REST `/v1/search` receive. Beliefs
+without a stored source no longer support answers, a bare answer in a dialogue is kept with
+its question, an unanswered question is no longer stored as a fact, and trust scores are
+reconciled on open and no longer lost to concurrent rescores.
+
+### Changed for clients
+
+Read this before upgrading a server or a client that reads recall results.
+
+- **Every recall answer carries `answerability`:** `supported` or `insufficient_evidence`.
+  This applies to MCP `query_knowledge` and `recall_at_time`, the CLI `mnemos query` (JSON
+  and `--human`), REST `GET`/`POST /v1/search` and the Go HTTP client
+  (`client.SearchResponse`).
+- **On `insufficient_evidence`, `beliefs` is empty.** So are `citations`, `dissonances` and
+  `timeline`; `confidence` is 0 and REST `total` is 0. Before, these held whatever recall
+  ranked, with a nonzero confidence. **A caller that used `beliefs` as "whatever recall
+  found" now gets an empty list for most keyword-style queries.** To keep that behaviour, ask
+  for the candidates (`includeCandidates` / `include_candidates` / `--include-candidates`)
+  and read `diagnostics.candidates`.
+- **New field `related`, present on every `insufficient_evidence` answer without being asked
+  for.** It holds at most five beliefs closest to the question, with `total`, each with its
+  `retrieval_rank` and `term_coverage` and no confidence, and a `note` saying they are not
+  evidence. The CLI and MCP answer text says so too; when nothing stored is close, the text
+  says that instead.
+- **`confidence` now means the answer's confidence,** computed over the cited beliefs only.
+  The old blend over every returned belief is `diagnostics.candidate_confidence`.
+- **Not changed:** gRPC `Search`, the in-process Go library, and the Claude Code recall hook's
+  output (it reads the candidates).
+
 ### Changed
 
 - **Recall reports explicit answerability, and an unsupported question returns no evidence
@@ -43,6 +76,15 @@ notable changes.
 
 ### Fixed
 
+- **A question in quotes or brackets was kept as a fact and swallowed the next sentence
+  (#625).** `"Does the queue drain?" The queue drains hourly.` became one sentence: the
+  question was stored as an assertion, and "The queue drains hourly" was no sentence of its
+  own, so it could not verify an evidence repair. A question mark followed by closing quotes or
+  brackets now ends a question when the sentence opened with the matching quote or bracket
+  and a new sentence follows (a capital letter, a digit, or nothing on the line); the
+  question is dropped and the next sentence is kept whole. A quoted question inside a
+  statement (`Ana asked "does it drain?" and restarted it`) stays whole.
+
 - **Follow-ups to the orphan-belief inventory and repair (#617).** A question in an episode
   ("The queue drains every five minutes?") was split into a sentence without its question mark,
   stored as a fact, and could verify an evidence repair; extraction now drops sentences that
@@ -50,9 +92,8 @@ notable changes.
   mark ends a sentence only where a question can end: one inside brackets, one followed
   directly by a letter, digit or `= & / % # - _` (as in `/users?limit=50`), and one before a
   word starting in lower case leave the sentence whole, where the splitter used to cut it in
-  two. The
-  inventory reads closed links for every live belief, not only unlinked ones, so a belief
-  with live and closed links reports its closed history and `closed_links` counts it. Repair
+  two. The inventory reads closed links for every live belief, not only unlinked ones, so a
+  belief with live and closed links reports its closed history and `closed_links` counts it. Repair
   looks up a belief's recorded source exactly as stored instead of trimmed. Repair-record ids
   are length-prefixed, so ids containing a colon no longer share a row; records written in the
   old form are still recognised by the link they name. Every repair writes a completion
@@ -60,6 +101,14 @@ notable changes.
   instead of a whole-second timestamp comparison, and the scan pages through every record
   instead of stopping at the newest 100,000 (Postgres, MySQL, SQLite and memory journals page;
   other journals keep the capped read).
+
+- **A short answer in a dialogue was lost or stored apart from its question (#611).** A
+  wh-question answered in labelled dialogue ("How many canary rollouts can orders-api run at
+  once?" / "3 per region.") was stored as a question-shaped fact plus a subjectless answer, or
+  the answer was dropped when it was a bare identifier. A short verbless reply from the other
+  speaker is now kept verbatim with its question as one belief. Sentences in their own right,
+  requests, non-answers ("not sure yet"), same-speaker continuations and unlabelled text
+  extract as before, and a period inside a host name or version no longer ends the question.
 
 - **A concurrent rescore could leave a belief's trust computed from older evidence (#619).**
   A scoped rescore, which every write, evidence repair and the on-open reconciliation run,
@@ -107,6 +156,14 @@ notable changes.
   `trust_model_version`-led index (MySQL) keeps the per-open check empty once every row is
   scored. `mnemos recompute-trust --stale` stays the path for rescoring trust/v1 scores
   after a model change.
+
+### Security
+
+- **Go 1.27.5 and an updated `golang.org/x/net` (#608)** fix GO-2026-7052, GO-2026-7051 and
+  GO-2026-7049 (and GO-2026-7037 to -7039); `govulncheck ./...` reports none. The
+  source-builder image moves to Alpine 3.24.
+- **The container build stage upgrades busybox (#614)** for ALPINE-CVE-2026-124747 (high),
+  which no published base image fixed yet.
 
 ## [0.140.0] — 2026-12-07
 
