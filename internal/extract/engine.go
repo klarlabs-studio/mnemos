@@ -211,9 +211,8 @@ func splitCandidates(content string) []string {
 	// Pre-clean markdown formatting.
 	cleaned := cleanMarkdown(dropCodeLines(content))
 
-	raw := sentenceSplitRE.Split(cleaned, -1)
-	out := make([]string, 0, len(raw))
-	for _, piece := range raw {
+	out := make([]string, 0, 8)
+	for _, piece := range splitAssertions(cleaned) {
 		candidate := strings.TrimSpace(piece)
 		candidate = strings.TrimRight(candidate, ".")
 		// cleanMarkdown only strips the first leading list marker of the
@@ -231,6 +230,25 @@ func splitCandidates(content string) []string {
 		out = append(out, candidate)
 	}
 	return out
+}
+
+// splitAssertions splits text into sentences and drops the ones that end in
+// a question mark: a question asks, it does not assert. The splitter used to
+// drop the mark and keep the words, so "The queue drains every five minutes?"
+// became a fact, and integrity's repair check, which reads the same
+// sentences, verified a belief against it (#617). A question that a reply
+// answers is bound with its answer before splitting (answeredQuestion), so
+// it is not lost here.
+func splitAssertions(text string) []string {
+	var out []string
+	start := 0
+	for _, loc := range sentenceSplitRE.FindAllStringIndex(text, -1) {
+		if !strings.Contains(text[loc[0]:loc[1]], "?") {
+			out = append(out, text[start:loc[0]])
+		}
+		start = loc[1]
+	}
+	return append(out, text[start:])
 }
 
 // dropCodeLines removes whole source lines before sentence splitting. The

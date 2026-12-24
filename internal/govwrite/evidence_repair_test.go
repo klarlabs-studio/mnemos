@@ -190,13 +190,23 @@ func TestEvidenceRepair_LinksOnlyVerifiedOriginalSourcesIdempotentlyAndAudited(t
 		t.Fatal("the repaired belief is still ineligible")
 	}
 
-	// Audited: one journal row naming the source, basis and actor.
-	rows, err := conn.Journal.ListBySubject(ctx, "cl_repairable", 10)
+	// Audited: one journal row naming the source, basis and actor, and one
+	// completion row saying its rescore finished (#617).
+	all, err := conn.Journal.ListBySubject(ctx, "cl_repairable", 10)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(rows) != 1 || rows[0].Kind != integrity.JournalKindEvidenceRepair {
-		t.Fatalf("journal = %+v, want one evidence_repair row", rows)
+	var rows, done []domain.JournalEntry
+	for _, row := range all {
+		switch row.Kind {
+		case integrity.JournalKindEvidenceRepair:
+			rows = append(rows, row)
+		case integrity.JournalKindEvidenceRescored:
+			done = append(done, row)
+		}
+	}
+	if len(rows) != 1 || len(done) != 1 || len(all) != 2 {
+		t.Fatalf("journal = %+v, want one evidence_repair row and one evidence_repair_rescored row", all)
 	}
 	var rec integrity.RepairRecord
 	if err := json.Unmarshal([]byte(rows[0].Data), &rec); err != nil {
@@ -215,8 +225,8 @@ func TestEvidenceRepair_LinksOnlyVerifiedOriginalSourcesIdempotentlyAndAudited(t
 	if len(res.Linked) != 0 || len(res.Skipped) != 0 || len(res.Rescored) != 1 {
 		t.Fatalf("repeat repair = %+v, want nothing linked and the earlier repair rescored", res)
 	}
-	if rows, _ := conn.Journal.ListBySubject(ctx, "cl_repairable", 10); len(rows) != 1 {
-		t.Fatalf("repeat repair journaled again: %d rows", len(rows))
+	if rows, _ := conn.Journal.ListBySubject(ctx, "cl_repairable", 10); len(rows) != 2 {
+		t.Fatalf("repeat repair journaled again: %d rows, want the same repair and completion rows", len(rows))
 	}
 
 	// A guessed link is refused at write time, whatever the caller sends.

@@ -43,6 +43,20 @@ notable changes.
 
 ### Fixed
 
+- **Follow-ups to the orphan-belief inventory and repair (#617).** A question in an episode
+  ("The queue drains every five minutes?") was split into a sentence without its question mark,
+  stored as a fact, and could verify an evidence repair; extraction now drops sentences that
+  end in a question mark (a question a reply answers is still bound with its answer). The
+  inventory reads closed links for every live belief, not only unlinked ones, so a belief
+  with live and closed links reports its closed history and `closed_links` counts it. Repair
+  looks up a belief's recorded source exactly as stored instead of trimmed. Repair-record ids
+  are length-prefixed, so ids containing a colon no longer share a row; records written in the
+  old form are still recognised by the link they name. Every repair writes a completion
+  record once its rescore finishes, so an unfinished repair is found by the missing record
+  instead of a whole-second timestamp comparison, and the scan pages through every record
+  instead of stopping at the newest 100,000 (Postgres, MySQL, SQLite and memory journals page;
+  other journals keep the capped read).
+
 - **A concurrent rescore could leave a belief's trust computed from older evidence (#619).**
   A scoped rescore, which every write, evidence repair and the on-open reconciliation run,
   read a belief's trust inputs before the transaction that wrote its score. A second rescore
