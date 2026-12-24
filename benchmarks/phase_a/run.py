@@ -41,6 +41,7 @@ import argparse
 import json
 import os
 import random
+import shutil
 import subprocess
 import sys
 import threading
@@ -49,7 +50,7 @@ from dataclasses import asdict
 from pathlib import Path
 
 from . import datasets, prompts, stats, systems
-from .llm import CLAUDE_CLI, OLLAMA, BudgetExceeded, Client, Model
+from .llm import CLAUDE_CLI, OLLAMA, BudgetExceeded, CacheMiss, Client, Model
 
 ROOT = Path(__file__).resolve().parents[2]
 DATA = ROOT / "benchmarks" / "data" / "phase_a"
@@ -243,7 +244,7 @@ def _jsonl_done(path: Path, key: str) -> set:
 
 def cmd_answer(args) -> None:
     d = run_dir(args)
-    client = Client(str(Path(args.out) / "llm-cache.sqlite"), args.budget)
+    client = Client(str(Path(args.out) / "llm-cache.sqlite"), args.budget, offline=getattr(args, "offline", False))
     haystacks = load_selected(d)
     recalls = {
         s: systems.load_mnemos(d / f)["answers"] if (d / f).exists() else {}
@@ -285,7 +286,7 @@ def cmd_answer(args) -> None:
 
 def cmd_judge(args) -> None:
     d = run_dir(args)
-    client = Client(str(Path(args.out) / "llm-cache.sqlite"), args.budget)
+    client = Client(str(Path(args.out) / "llm-cache.sqlite"), args.budget, offline=getattr(args, "offline", False))
     questions = {q.id: q for h in load_selected(d) for q in h.questions}
     out = d / "verdicts.jsonl"
     done = {(r["system"], r["question_id"], r["judge"]) for r in map(json.loads, out.read_text().splitlines())} if out.exists() else set()
@@ -313,7 +314,7 @@ def _pool(work, jobs, workers) -> None:
         for fut in [ex.submit(work, j) for j in jobs]:
             try:
                 fut.result()
-            except BudgetExceeded as e:
+            except (BudgetExceeded, CacheMiss) as e:
                 print("STOPPED:", e, file=sys.stderr)
                 ex.shutdown(cancel_futures=True)
                 raise
@@ -329,14 +330,64 @@ def cmd_report(args) -> None:
     from .report import build
 
     d = run_dir(args)
-    report = build(d, MODELS, EXTRACTOR, Client(str(Path(args.out) / "llm-cache.sqlite"), args.budget).spent)
+    report = build(d, MODELS, EXTRACTOR, Client(str(Path(args.out) / "llm-cache.sqlite"), args.budget, offline=getattr(args, "offline", False)).spent)
     (d / "report.json").write_text(json.dumps(report, indent=1))
     print(json.dumps(report["summary"], indent=1))
 
 
+# What a replay copies from the run it reproduces: the selection, the haystacks
+# and every Mnemos recall file. Answers, verdicts and the report are rebuilt.
+REPLAY_INPUTS = ("selection.json", "haystacks.jsonl")
+
+
+def comparable(report: dict) -> dict:
+    """A report without its spend, which counts the whole cache, not this run."""
+    out = {k: v for k, v in report.items() if k != "spent_usd"}
+    out["summary"] = {k: v for k, v in report.get("summary", {}).items() if k != "spent_usd"}
+    return out
+
+
+def cmd_replay(args) -> int:
+    """Rebuild a finished run's answers, verdicts and report from the cache (#630).
+
+    Works in <out>/<run>.replay, leaving the run itself untouched. Offline unless
+    --allow-spend: a response the cache does not hold stops the replay instead
+    of calling a model. Returns 0 when the rebuilt report matches the run's.
+    """
+    src = Path(args.out) / args.run
+    if not (src / "report.json").exists() or not (src / "answers.jsonl").exists():
+        print(f"replay: {src} has no report.json and answers.jsonl to reproduce", file=sys.stderr)
+        return 2
+    dst = Path(args.out) / f"{args.run}.replay"
+    shutil.rmtree(dst, ignore_errors=True)
+    dst.mkdir(parents=True)
+    for f in src.iterdir():
+        if f.name in REPLAY_INPUTS or (f.name.startswith("mnemos") and f.suffix == ".jsonl"):
+            shutil.copy2(f, dst / f.name)
+    systems_used = sorted({json.loads(l)["system"] for l in (src / "answers.jsonl").read_text().splitlines() if l.strip()})
+    rargs = argparse.Namespace(**(vars(args) | {"run": dst.name, "systems": systems_used, "offline": not args.allow_spend}))
+    before = Client(str(Path(args.out) / "llm-cache.sqlite"), args.budget, offline=True).spent
+    try:
+        cmd_answer(rargs)
+        cmd_judge(rargs)
+    except CacheMiss as e:
+        print(f"replay: {e}; the cache cannot reproduce {args.run} without model calls (rerun with --allow-spend to fill it)", file=sys.stderr)
+        return 1
+    cmd_report(rargs)
+    spent = Client(str(Path(args.out) / "llm-cache.sqlite"), args.budget, offline=True).spent - before
+    source = json.loads((src / "report.json").read_text())
+    replayed = json.loads((dst / "report.json").read_text())
+    if comparable(replayed) != comparable(source):
+        print(f"replay: the rebuilt report differs from {args.run}'s", file=sys.stderr)
+        print(json.dumps({"run": comparable(source)["summary"], "replay": comparable(replayed)["summary"]}, indent=1), file=sys.stderr)
+        return 1
+    print(f"replay: reproduced {args.run} from the cache; spent ${spent:.4f} now; the run's recorded spend ${source.get('spent_usd', 0):.4f}")
+    return 0
+
+
 def main() -> None:
     p = argparse.ArgumentParser()
-    p.add_argument("stage", choices=["prepare", "ingest", "answer", "judge", "report"])
+    p.add_argument("stage", choices=["prepare", "ingest", "answer", "judge", "report", "replay"])
     p.add_argument("--run", required=True)
     p.add_argument("--out", default=os.environ.get("PHASE_A_OUT", str(Path.home() / ".cache" / "mnemos-phase-a")))
     p.add_argument("--benchmark", default="all", choices=["all", "longmemeval", "locomo"])
@@ -347,6 +398,8 @@ def main() -> None:
     p.add_argument("--systems", nargs="+", default=SYSTEMS)
     p.add_argument("--workers", type=int, default=8)
     p.add_argument("--budget", type=float, default=30.0, help="hard stop in USD for this cache's total spend")
+    p.add_argument("--allow-spend", action="store_true",
+                   help="replay only: fill cache misses with model calls instead of stopping")
     p.add_argument("--ingest-preset", default="mnemos", choices=sorted(INGEST_PRESETS),
                    help="which Mnemos system ingest produces (memeval flags and output file)")
     p.add_argument("--keep-brains", action="store_true", help="keep each brain for later -recall-only runs")
@@ -356,6 +409,8 @@ def main() -> None:
     args.stratify = {"longmemeval": args.sample_longmemeval} if args.sample_longmemeval else {}
     global MODELS, EXTRACTOR
     MODELS, EXTRACTOR = PROFILES[args.models]["models"], PROFILES[args.models]["extractor"]
+    if args.stage == "replay":
+        sys.exit(cmd_replay(args))
     {"prepare": cmd_prepare, "ingest": cmd_ingest, "answer": cmd_answer, "judge": cmd_judge, "report": cmd_report}[args.stage](args)
 
 

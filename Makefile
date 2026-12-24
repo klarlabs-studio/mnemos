@@ -17,7 +17,7 @@ PROTO_GEN := proto/gen
 # never used. The same version is recorded as a `tool` dependency in go.mod.
 SQLC_VERSION := v1.30.0
 
-.PHONY: security-gate nox-scan scale-gate fmt lint test test-integration build cross check sqlc install release-snapshot release-check proto mutation mutation-trust mutation-relate mutation-query brain-eval brain-eval-strict brain-eval-taskstate retrieval-ablation
+.PHONY: security-gate nox-scan scale-gate fmt lint test test-integration build cross check sqlc install release-snapshot release-check proto mutation mutation-trust mutation-relate mutation-query brain-eval brain-eval-strict brain-eval-taskstate retrieval-ablation eval
 
 fmt:
 	$(GO) fmt ./...
@@ -142,6 +142,19 @@ brain-eval-strict:
 # plus gate-only and eviction-only ablations. Reports, never gates.
 brain-eval-taskstate:
 	@MNEMOS_DB_URL=memory://brain-eval $(GO) run ./tools/brainbench -mode taskstate -json brainbench-taskstate.json
+
+# eval replays a #441 Phase A run from its response cache (#630): it rebuilds
+# the run's answers, verdicts and report in <EVAL_OUT>/<RUN>.replay and checks
+# the report matches the run's own. Offline: a response the cache does not hold
+# stops it rather than calling a model, unless EVAL_ALLOW_SPEND=1. It never
+# opens a brain. EVAL_MODELS picks the profile the run used (claude is
+# deviation 7, openrouter the pre-registered one).
+#   make eval RUN=<run> [EVAL_OUT=<dir>] [EVAL_MODELS=claude|openrouter] [EVAL_ALLOW_SPEND=1]
+EVAL_OUT ?= $(HOME)/.cache/mnemos-phase-a
+EVAL_MODELS ?= claude
+eval:
+	@test -n "$(RUN)" || { echo "usage: make eval RUN=<run> [EVAL_OUT=<dir>] [EVAL_MODELS=claude|openrouter] [EVAL_ALLOW_SPEND=1]"; exit 2; }
+	python3 -m benchmarks.phase_a.run replay --run "$(RUN)" --out "$(EVAL_OUT)" --models "$(EVAL_MODELS)" $(if $(EVAL_ALLOW_SPEND),--allow-spend,)
 
 # retrieval-ablation asks whether Mnemos's ranking puts more USEFUL beliefs into
 # a fixed token budget than similarity alone: every brainbench question under

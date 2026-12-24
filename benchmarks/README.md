@@ -56,6 +56,28 @@ python run.py --provider mnemos --suite real_trace_recall --split holdout
 python run.py --provider all --suite contradiction_detection
 ```
 
+## Replaying a Phase A run (`make eval`)
+
+The #441 Phase A harness (`benchmarks/phase_a`) caches every model response in
+`<out>/llm-cache.sqlite`, keyed on the full request. A finished run can be
+reproduced from that cache with no model call:
+
+```bash
+make eval RUN=<run> EVAL_OUT=<the run's --out> EVAL_MODELS=claude
+```
+
+It rebuilds the run's answers, verdicts and report in `<out>/<run>.replay`,
+leaves the run itself untouched, and exits non-zero if the rebuilt report
+differs from the run's. Spend is excluded from the comparison: it counts the
+whole cache, not one run. A response the cache does not hold stops the replay
+with an error instead of calling a model. `EVAL_ALLOW_SPEND=1` fills such
+misses, at the cost of real calls. Run it twice and the output is the same.
+
+Only the cache and the run directory are needed. The caches of the runs
+reported on #441 were deleted on 2026-11-24, so those runs cannot be replayed;
+the mechanism is tested on a synthetic run (`python3 -m unittest
+benchmarks.phase_a.test_replay`).
+
 ## Methodology
 
 Each suite is a list of test cases. Each provider implements the

@@ -54,8 +54,15 @@ class BudgetExceeded(RuntimeError):
     pass
 
 
+class CacheMiss(RuntimeError):
+    """An offline client was asked for a response its cache does not hold."""
+
+
 class Client:
-    def __init__(self, cache_path: str, budget_usd: float, api_key: str | None = None):
+    def __init__(self, cache_path: str, budget_usd: float, api_key: str | None = None, offline: bool = False):
+        # offline: never call a model. A request the cache does not hold raises
+        # CacheMiss, so a replay proves it spent nothing (#630).
+        self.offline = offline
         # Checked on first OpenRouter call: a run on headless Claude and Ollama
         # needs no OpenRouter key.
         self.api_key = api_key or os.environ.get("OPENROUTER_API_KEY", "")
@@ -121,6 +128,8 @@ class Client:
             if "text" in stored:
                 return stored["text"]
             return stored["choices"][0]["message"]["content"] or ""
+        if self.offline:
+            raise CacheMiss(f"no cached response for {body.get('model')} (key {key[:12]})")
         if self.spent >= self.budget:
             raise BudgetExceeded(f"spent ${self.spent:.2f} of the ${self.budget:.2f} budget")
 
