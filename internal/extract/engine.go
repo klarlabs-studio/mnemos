@@ -9,6 +9,8 @@ import (
 	"regexp"
 	"strings"
 	"time"
+	"unicode"
+	"unicode/utf8"
 
 	"go.klarlabs.de/mnemos/internal/clock"
 	"go.klarlabs.de/mnemos/internal/domain"
@@ -233,22 +235,76 @@ func splitCandidates(content string) []string {
 }
 
 // splitAssertions splits text into sentences and drops the ones that end in
-// a question mark: a question asks, it does not assert. The splitter used to
+// a question: a question asks, it does not assert. The splitter used to
 // drop the mark and keep the words, so "The queue drains every five minutes?"
 // became a fact, and integrity's repair check, which reads the same
 // sentences, verified a belief against it (#617). A question that a reply
 // answers is bound with its answer before splitting (answeredQuestion), so
 // it is not lost here.
+//
+// Only a question mark that can end a sentence splits one
+// (questionMarkEnds): one inside an address, a word or brackets leaves the
+// sentence whole, where the splitter used to cut it in two.
 func splitAssertions(text string) []string {
 	var out []string
 	start := 0
 	for _, loc := range sentenceSplitRE.FindAllStringIndex(text, -1) {
-		if !strings.Contains(text[loc[0]:loc[1]], "?") {
+		sep := text[loc[0]:loc[1]]
+		question := false
+		if q := strings.IndexByte(sep, '?'); q >= 0 {
+			nl := strings.IndexByte(sep, '\n')
+			if nl < 0 && !questionMarkEnds(text[start:loc[0]], text[loc[1]:]) {
+				continue
+			}
+			question = nl < 0 || q < nl
+		}
+		if !question {
 			out = append(out, text[start:loc[0]])
 		}
 		start = loc[1]
 	}
 	return append(out, text[start:])
+}
+
+// questionMarkEnds reports whether a question mark between before (the
+// sentence so far) and after (the rest of the text) ends a question. It does
+// not when brackets opened in the sentence are still open, nor when a letter,
+// digit or one of = & / % # - _ follows directly (an address or a word such as
+// "string?"). Before a space it ends a question only if the next word starts
+// with a capital letter or a digit, or nothing follows on the line.
+func questionMarkEnds(before, after string) bool {
+	if openBrackets(before) {
+		return false
+	}
+	if after == "" {
+		return true
+	}
+	r, _ := utf8.DecodeRuneInString(after)
+	if r != ' ' && r != '\t' {
+		return false
+	}
+	rest := strings.TrimLeft(after, " \t")
+	if rest == "" || rest[0] == '\n' || rest[0] == '\r' {
+		return true
+	}
+	r, _ = utf8.DecodeRuneInString(rest)
+	return unicode.IsUpper(r) || unicode.IsDigit(r)
+}
+
+// openBrackets reports whether s leaves a (, [ or { open.
+func openBrackets(s string) bool {
+	depth := 0
+	for _, r := range s {
+		switch r {
+		case '(', '[', '{':
+			depth++
+		case ')', ']', '}':
+			if depth > 0 {
+				depth--
+			}
+		}
+	}
+	return depth > 0
 }
 
 // dropCodeLines removes whole source lines before sentence splitting. The

@@ -46,7 +46,11 @@ notable changes.
 - **Follow-ups to the orphan-belief inventory and repair (#617).** A question in an episode
   ("The queue drains every five minutes?") was split into a sentence without its question mark,
   stored as a fact, and could verify an evidence repair; extraction now drops sentences that
-  end in a question mark (a question a reply answers is still bound with its answer). The
+  end in a question (a question a reply answers is still bound with its answer). A question
+  mark ends a sentence only where a question can end: one inside brackets, one followed
+  directly by a letter, digit or `= & / % # - _` (as in `/users?limit=50`), and one before a
+  word starting in lower case leave the sentence whole, where the splitter used to cut it in
+  two. The
   inventory reads closed links for every live belief, not only unlinked ones, so a belief
   with live and closed links reports its closed history and `closed_links` counts it. Repair
   looks up a belief's recorded source exactly as stored instead of trimmed. Repair-record ids
