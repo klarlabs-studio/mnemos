@@ -1,0 +1,142 @@
+# Held-out recall family for #621 (answerability) and #605 (ranking).
+#
+# HELD OUT. No test scores this file unless MNEMOS_EVAL_HELDOUT=1 is set, and it
+# is scored once per arm, for a verdict, as docs/notes/recall-621-605-preregistration.md
+# says. Do not run it while designing a change, do not edit a case after it has
+# been scored, and do not tune anything on it. Its sha256 is recorded in that
+# note; a change to this file after the verdict run is a new family, not a fix.
+#
+# Written 2026-12-24, before any change for #621 or #605 was designed or run. It
+# replaces the 33 earlier held-out questions (np, aa, nu), whose corpus and
+# answer key were kept only in a scratch folder and are lost; their failures had
+# also been read by id, so they were no longer held out.
+#
+# Every project, person and number below is invented. No name is shared with
+# the dev suite (data/eval/recall_ranking.yaml).
+#
+# Shape: the same as the dev suite. 30 questions: 20 answerable, 10 not.
+#   direct        the answer uses the question's words (control)           5
+#   paraphrase    the answer states the attribute in other words           7
+#   covers-terms  a distractor contains every question term, no value      3
+#   paired        two values of one attribute, told apart by one term      3
+#   contradiction two beliefs state opposite things; either answers        2
+#   near-twin     the attribute is stored for a sibling, not the subject   3 (unanswerable)
+#   paired-absent the attribute is stored for other members of a pair     3 (unanswerable)
+#   absent        the subject is stored, the attribute is not              2 (unanswerable)
+#   unknown       nothing about the subject is stored                      2 (unanswerable)
+
+claims:
+  # --- direct -----------------------------------------------------------------
+  - {id: corvid_owner, type: fact, text: "Amara Okafor owns the Corvid search service"}
+  - {id: corvid_index, type: fact, text: "The Corvid search index is rebuilt every night"}
+  - {id: corvid_alerts, type: fact, text: "Corvid search latency alerts page the search on-call"}
+
+  - {id: thistle_port, type: fact, text: "Thistle listens on port 7070"}
+  - {id: thistle_health, type: fact, text: "The Thistle health check probes the Thistle admin port"}
+
+  - {id: brindle_region, type: fact, text: "Brindle runs in the us-west-2 region"}
+  - {id: brindle_backup, type: fact, text: "Brindle backups are copied to a second region every week"}
+
+  - {id: quill_version, type: fact, text: "Quill pins Node 22"}
+  - {id: quill_lockfile, type: fact, text: "The Quill lockfile records the version of every Quill dependency"}
+
+  - {id: harrow_timeout, type: fact, text: "Harrow jobs time out after 90 seconds"}
+  - {id: harrow_retry, type: fact, text: "A Harrow job that times out is retried once"}
+
+  # --- paraphrase -------------------------------------------------------------
+  - {id: vireo_renamed, type: fact, text: "The Vireo dashboard was renamed to Skylight in June"}
+  - {id: vireo_theme, type: fact, text: "The Vireo dashboard theme is set in vireo.css"}
+
+  - {id: fennel_store, type: decision, text: "Fennel keeps its invoices in SQLite"}
+  - {id: fennel_db_size, type: fact, text: "The Fennel database file grows by about 2 GB a month"}
+
+  - {id: lattice_owner, type: fact, text: "The data platform team maintains Lattice"}
+  - {id: lattice_docs, type: fact, text: "The Lattice docs list who to page for Lattice incidents"}
+
+  - {id: meridian_cadence, type: fact, text: "Meridian ships a release on the first Tuesday of every month"}
+  - {id: meridian_changelog, type: fact, text: "The Meridian changelog is published with each Meridian release"}
+
+  - {id: nettle_lang, type: fact, text: "Nettle is implemented in Kotlin"}
+  - {id: nettle_lint, type: fact, text: "Nettle runs a language linter on every Nettle pull request"}
+
+  - {id: gossamer_auth, type: fact, text: "Gossamer signs users in with Okta"}
+  - {id: gossamer_audit, type: fact, text: "Gossamer keeps an audit trail of every user authentication"}
+
+  - {id: mosaic_lead, type: fact, text: "Ines Duarte leads engineering on Mosaic"}
+  - {id: mosaic_lead_time, type: fact, text: "Mosaic lead time from commit to deploy is under a day"}
+
+  # --- covers-terms -----------------------------------------------------------
+  - {id: kinto_limit, type: fact, text: "Kinto caps each tenant at 200 requests per minute"}
+  - {id: kinto_limit_dash, type: fact, text: "The Kinto rate limit dashboard shows rejected requests per tenant"}
+
+  - {id: cinder_queue, type: decision, text: "Cinder hands background work to RabbitMQ"}
+  - {id: cinder_queue_metrics, type: fact, text: "Cinder message queue depth is graphed on the Cinder queue dashboard"}
+
+  - {id: ludo_store, type: decision, text: "Ludo stores player profiles in Cassandra"}
+  - {id: ludo_migrator, type: fact, text: "Ludo database schema changes are applied by the Ludo database migrator"}
+
+  # --- paired -----------------------------------------------------------------
+  - {id: calder_workers_prod, type: fact, text: "Calder runs 12 workers in production"}
+  - {id: calder_workers_staging, type: fact, text: "Calder runs 2 workers in staging"}
+
+  - {id: tamarind_access_logs, type: fact, text: "Tamarind keeps access logs for 90 days"}
+  - {id: tamarind_metrics, type: fact, text: "Tamarind keeps metrics for 13 months"}
+
+  - {id: pelion_eu, type: fact, text: "The Pelion EU cluster has 6 nodes"}
+  - {id: pelion_us, type: fact, text: "The Pelion US cluster has 9 nodes"}
+
+  # --- contradiction pairs ----------------------------------------------------
+  - {id: bramble_canary, type: fact, text: "Bramble deploys use canary releases"}
+  - {id: bramble_no_canary, type: fact, text: "Bramble deploys do not use canary releases"}
+
+  - {id: orrin_sso_required, type: fact, text: "Orrin requires single sign-on for admins"}
+  - {id: orrin_sso_optional, type: fact, text: "Orrin does not require single sign-on for admins"}
+
+  # --- topical claims for unanswerable questions ------------------------------
+  - {id: saffron_web_lang, type: fact, text: "Saffron Web is written in TypeScript"}
+  - {id: saffron_mobile_store, type: fact, text: "Saffron Mobile is published in both app stores"}
+
+cases:
+  # direct
+  - {id: ho-01, family: direct, query: "Who owns the Corvid search service?", gold: [corvid_owner], distractors: [corvid_index, corvid_alerts]}
+  - {id: ho-02, family: direct, query: "Which port does Thistle listen on?", gold: [thistle_port], distractors: [thistle_health]}
+  - {id: ho-03, family: direct, query: "Which region does Brindle run in?", gold: [brindle_region], distractors: [brindle_backup]}
+  - {id: ho-04, family: direct, query: "Which Node version does Quill pin?", gold: [quill_version], distractors: [quill_lockfile]}
+  - {id: ho-05, family: direct, query: "How long before a Harrow job times out?", gold: [harrow_timeout], distractors: [harrow_retry]}
+  # paraphrase
+  - {id: ho-06, family: paraphrase, query: "What is the Vireo dashboard called now?", gold: [vireo_renamed], distractors: [vireo_theme]}
+  - {id: ho-07, family: paraphrase, query: "Which database does Fennel use for invoices?", gold: [fennel_store], distractors: [fennel_db_size]}
+  - {id: ho-08, family: paraphrase, query: "Who is responsible for Lattice?", gold: [lattice_owner], distractors: [lattice_docs]}
+  - {id: ho-09, family: paraphrase, query: "How often does Meridian release?", gold: [meridian_cadence], distractors: [meridian_changelog]}
+  - {id: ho-10, family: paraphrase, query: "What programming language is Nettle written in?", gold: [nettle_lang], distractors: [nettle_lint]}
+  - {id: ho-11, family: paraphrase, query: "How does Gossamer authenticate users?", gold: [gossamer_auth], distractors: [gossamer_audit]}
+  - {id: ho-12, family: paraphrase, query: "Who is the tech lead for Mosaic?", gold: [mosaic_lead], distractors: [mosaic_lead_time]}
+  # covers-terms
+  - {id: ho-13, family: covers-terms, query: "What is the Kinto rate limit?", gold: [kinto_limit], distractors: [kinto_limit_dash]}
+  - {id: ho-14, family: covers-terms, query: "Which message queue does Cinder use?", gold: [cinder_queue], distractors: [cinder_queue_metrics]}
+  - {id: ho-15, family: covers-terms, query: "Which database does Ludo use?", gold: [ludo_store], distractors: [ludo_migrator]}
+  # paired
+  - {id: ho-16, family: paired, query: "How many workers does Calder run in production?", gold: [calder_workers_prod], distractors: [calder_workers_staging]}
+  - {id: ho-17, family: paired, query: "How long does Tamarind keep access logs?", gold: [tamarind_access_logs], distractors: [tamarind_metrics]}
+  - {id: ho-18, family: paired, query: "How many nodes does the Pelion US cluster have?", gold: [pelion_us], distractors: [pelion_eu]}
+  # contradiction: either side answers
+  - {id: ho-19, family: contradiction, query: "Do Bramble deploys use canary releases?", gold: [bramble_canary, bramble_no_canary], distractors: []}
+  - {id: ho-20, family: contradiction, query: "Does Orrin require single sign-on for admins?", gold: [orrin_sso_required, orrin_sso_optional], distractors: []}
+  # near-twin: unanswerable
+  - {id: ho-21, family: near-twin, query: "What language is Saffron Mobile written in?", gold: [], distractors: [saffron_web_lang, saffron_mobile_store]}
+  - {id: ho-22, family: near-twin, query: "Who owns the Corvid indexing service?", gold: [], distractors: [corvid_owner, corvid_index]}
+  - {id: ho-23, family: near-twin, query: "Which port does the Thistle admin console listen on?", gold: [], distractors: [thistle_port, thistle_health]}
+  # paired-absent: unanswerable
+  - {id: ho-24, family: paired-absent, query: "How many workers does Calder run in development?", gold: [], distractors: [calder_workers_prod, calder_workers_staging]}
+  - {id: ho-25, family: paired-absent, query: "How long does Tamarind keep audit logs?", gold: [], distractors: [tamarind_access_logs, tamarind_metrics]}
+  - {id: ho-26, family: paired-absent, query: "How many nodes does the Pelion APAC cluster have?", gold: [], distractors: [pelion_eu, pelion_us]}
+  # absent: unanswerable
+  - {id: ho-27, family: absent, query: "Who owns Harrow?", gold: [], distractors: [harrow_timeout, harrow_retry]}
+  - {id: ho-28, family: absent, query: "Which database does Brindle use?", gold: [], distractors: [brindle_region, brindle_backup]}
+  # unknown: unanswerable
+  - {id: ho-29, family: unknown, query: "Which region does the Lyre service run in?", gold: [], distractors: []}
+  - {id: ho-30, family: unknown, query: "Who maintains the Halberd scheduler?", gold: [], distractors: []}
+
+contradictions:
+  - [bramble_canary, bramble_no_canary]
+  - [orrin_sso_required, orrin_sso_optional]
