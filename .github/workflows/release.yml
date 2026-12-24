@@ -17,16 +17,13 @@ env:
 permissions:
   contents: write   # release upload
   packages: write   # GHCR push
-  id-token: write   # cosign keyless + SLSA OIDC token
+  id-token: write   # cosign keyless signing + build-provenance attestation
   attestations: write  # GitHub artifact attestations API
 
 jobs:
   goreleaser:
     name: GoReleaser
     runs-on: ubuntu-latest
-    outputs:
-      # Capture archive paths for downstream SLSA provenance.
-      hashes: ${{ steps.hashes.outputs.hashes }}
     steps:
       - uses: actions/checkout@df4cb1c069e1874edd31b4311f1884172cec0e10 # v6
         with:
@@ -143,23 +140,6 @@ jobs:
             echo "no archives in dist/ — skipping attestation (GoReleaser failed before building)"
           fi
 
-      # Extract base64-encoded sha256 hashes from goreleaser's
-      # artifacts manifest. slsa-github-generator's generator-generic
-      # workflow ingests this list.
-      - name: Compute artifact hashes for SLSA
-        id: hashes
-        if: ${{ always() && steps.archives.outputs.present == 'true' }}
-        run: |
-          hashes=$(jq -r '.[] | select(.type=="Archive") | "\(.extra.Checksum | sub("sha256:"; "")) \(.name)"' dist/artifacts.json \
-            | sha256sum | awk '{print $1}' \
-            && jq -r '.[] | select(.type=="Archive") | "\(.extra.Checksum | sub("sha256:"; ""))  \(.name)"' dist/artifacts.json \
-                 | base64 -w0)
-          # Use the second value (base64 of "<hex>  <name>" lines) as
-          # the SLSA generator input.
-          slsa_hashes=$(jq -r '.[] | select(.type=="Archive") | "\(.extra.Checksum | sub("sha256:"; ""))  \(.name)"' dist/artifacts.json \
-                          | base64 -w0)
-          echo "hashes=$slsa_hashes" >> "$GITHUB_OUTPUT"
-
       # GitHub-native artifact attestation alongside cosign signatures
       # (gives `gh attestation verify` UX without requiring cosign on
       # the verifier side).
@@ -168,28 +148,3 @@ jobs:
         uses: actions/attest-build-provenance@977bb373ede98d70efdf65b84cb5f73e068dcc2a # v3
         with:
           subject-path: 'dist/*.tar.gz,dist/*.zip'
-
-  # SLSA Level 3 build provenance for archives. Runs as a separate
-  # reusable workflow that re-signs the artifacts against the SLSA
-  # spec; provenance .intoto.jsonl is uploaded to the GitHub release.
-  slsa-provenance:
-    name: SLSA build provenance
-    needs: [goreleaser]
-    # DISABLED: slsa-github-generator v2.1.0 (its latest release) breaks on
-    # GitHub's now-forced Node24 runners ("Input required and not supplied:
-    # path"), and no newer release exists yet — it fails every release and
-    # `continue-on-error` isn't allowed on reusable-workflow jobs. The release
-    # already carries GitHub-native build-provenance attestation (the goreleaser
-    # job's actions/attest-build-provenance step, verifiable with
-    # `gh attestation verify`), which covers provenance meanwhile. Re-enable by
-    # setting repo variable ENABLE_SLSA_PROVENANCE=true (and bump the pin) once
-    # upstream ships a Node24-compatible generator. Tracked in issue #147.
-    if: ${{ vars.ENABLE_SLSA_PROVENANCE == 'true' }}
-    permissions:
-      actions: read
-      id-token: write
-      contents: write
-    uses: slsa-framework/slsa-github-generator/.github/workflows/generator_generic_slsa3.yml@f7dd8c54c2067bafc12ca7a55595d5ee9b75204a # v2.1.0
-    with:
-      base64-subjects: "${{ needs.goreleaser.outputs.hashes }}"
-      upload-assets: true
