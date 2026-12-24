@@ -8,6 +8,36 @@ notable changes.
 
 ## [Unreleased]
 
+### Changed
+
+- **Release archives are signed with a Sigstore bundle instead of a bare signature (#626).**
+  Each archive now has `<archive>.sigstore.json` beside it, holding the signature, the signing
+  certificate and the transparency-log proof; the `.sig` files are no longer published. Up to
+  0.141.0 the release shipped only the `.sig`: the certificate keyless verification needs was
+  requested from cosign but never named, so it was never written or uploaded, and
+  `cosign verify-blob` could not be run from the release. The README now gives the checksum,
+  `gh attestation verify` and `cosign verify-blob --bundle` commands.
+  `test/security` fails if the release config stops publishing a bundle.
+
+### Fixed
+
+- **"First run detected" was printed on every command when the brain was not at the default
+  path (#627).** The hint checked the default brain file, never the configured one, so
+  anyone using `MNEMOS_DB_URL` or `--db` (another SQLite path, Postgres, MySQL, a container)
+  saw it on every command but `ingest` and `process`. It now shows only when the configured
+  brain is a SQLite file that does not exist yet. For other backends it never shows, since
+  telling would cost a query on every command.
+
+### Security
+
+- **A nox waiver can be limited to named findings (#615).** A waiver with `fingerprints:`
+  covers only those baseline entries and owns them, so a broader waiver on the same rule and
+  file no longer covers them too; a listed fingerprint the baseline no longer holds fails the
+  guard. The busybox waiver is limited to its one finding. The `base-image-os-packages`
+  waiver is now the zlib finding alone: the 11 build-stage openssl entries it also covered
+  were gone from the scan since #608 moved the build stage to Alpine 3.25, and are removed
+  from the baseline.
+
 ## [0.141.0] — 2026-12-24
 
 Recall now says whether it can answer a question. When it cannot, it returns no evidence and
