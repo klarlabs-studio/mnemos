@@ -1,13 +1,15 @@
 package main
 
 import (
+	"errors"
 	"fmt"
+	"io/fs"
 	"os"
-	"path/filepath"
 	"sort"
 	"strings"
 
 	"go.klarlabs.de/mnemos/internal/domain"
+	sqlitestore "go.klarlabs.de/mnemos/internal/store/sqlite"
 )
 
 func claimTypePriority(t domain.ClaimType) int {
@@ -199,15 +201,19 @@ func printIngestHint(runID string) {
 	fmt.Fprintf(os.Stderr, "\nTip: Run 'mnemos extract --run %s' then 'mnemos relate' to make this content queryable,\n     or use 'mnemos process' for all-in-one.\n", runID)
 }
 
-func isFirstRun(dbPath string) bool {
-	if _, err := os.Stat(dbPath); os.IsNotExist(err) {
-		dir := filepath.Dir(dbPath)
-		if _, err := os.Stat(dir); os.IsNotExist(err) {
-			return true
-		}
-		return true
+// firstRunPending reports whether the brain dsn names has not been created
+// yet, so the command about to run is its first (#627). It decides from the
+// configured brain, not the default path: deciding from the default path told
+// every user of a brain elsewhere ("First run detected") on every command.
+// Only a local SQLite file can be checked without opening the store, so any
+// other backend reports false rather than pay a query on every command.
+func firstRunPending(dsn string) bool {
+	path, ok := sqlitestore.FilePath(dsn)
+	if !ok {
+		return false
 	}
-	return false
+	_, err := os.Stat(path)
+	return errors.Is(err, fs.ErrNotExist)
 }
 
 func printClaimPreview(claims []domain.Claim, maxDisplay int) {
