@@ -8,6 +8,16 @@ notable changes.
 
 ## [Unreleased]
 
+## [0.141.1] — 2026-12-24
+
+Release archives are now signed with a Sigstore bundle, so a user can verify a download with
+`cosign verify-blob` from the release alone. The "First run detected" hint no longer appears on
+every command for a brain outside the default path, and the documentation points to the right
+Homebrew tap. Recall behaves as in 0.141.0. This release also records three evaluations, none
+of which changes behaviour: neither candidate for answering paraphrased questions was safe
+enough to ship, ranking meets its thresholds only with an embedder, and the extraction
+precision of an older brain is lowered by stored session narration.
+
 ### Changed
 
 - **Release archives are signed with a Sigstore bundle instead of a bare signature (#626).**
@@ -18,6 +28,19 @@ notable changes.
   `cosign verify-blob` could not be run from the release. The README now gives the checksum,
   `gh attestation verify` and `cosign verify-blob --bundle` commands.
   `test/security` fails if the release config stops publishing a bundle.
+- **The disabled SLSA generator job is removed from the release workflow (#147).**
+  `slsa-framework/slsa-github-generator` was archived on 2026-12-02 and recommends GitHub
+  artifact attestations, which every release already carries. Nothing a release publishes
+  changes: each archive still has its build-provenance attestation (`gh attestation verify`).
+
+### Added
+
+- **`make eval` replays a Phase A evaluation run from its response cache (#630).** It rebuilds
+  the run's answers, verdicts and report in `<out>/<run>.replay` and fails if the report
+  differs. It makes no model call: a response the cache does not hold stops it, unless
+  `EVAL_ALLOW_SPEND=1`. For contributors measuring recall. The caches of the runs published
+  on #441 were deleted on 2026-11-24, so those runs cannot be replayed; the mechanism is
+  tested on a synthetic run.
 
 ### Fixed
 
@@ -27,6 +50,8 @@ notable changes.
   saw it on every command but `ingest` and `process`. It now shows only when the configured
   brain is a SQLite file that does not exist yet. For other backends it never shows, since
   telling would cost a query on every command.
+- **The quickstart and the project site named the wrong Homebrew tap.** Both now say
+  `brew install --cask klarlabs-studio/tap/mnemos`, as the README does.
 
 ### Security
 
@@ -37,6 +62,25 @@ notable changes.
   waiver is now the zlib finding alone: the 11 build-stage openssl entries it also covered
   were gone from the scan since #608 moved the build stage to Alpine 3.25, and are removed
   from the baseline.
+
+### Evaluated, no change
+
+- **Paraphrased questions (#621).** A question whose answer is stored in other words (asking
+  for the "new name" of something stored as "renamed to") still gets `insufficient_evidence`,
+  with the closest beliefs under `related`. This is by choice. A local embedding check and a
+  local model judge were both tried against a rule fixed before the runs. Each answered some
+  paraphrases, but each also answered questions the brain cannot answer, taking a neighbour's
+  value as the answer (2 and 4 of 10 such questions). A wrong answer is worse than "not
+  enough evidence". Details: `docs/notes/recall-621-605-preregistration.md`.
+- **Ranking a direct answer above incidental context (#605).** With an embedder configured,
+  recall met the pre-registered ranking thresholds. Without one, recall ranks by words, and a
+  belief that only shares the question's subject is ranked first more often (11 of 25 test
+  questions). No ranking code changed.
+- **Extraction precision (#631).** On a held-out sample of a real brain, as stored on
+  2026-11-21, 67% of the stored claims match a gold claim. Most of the rest is session
+  narration ("now pushing", "let me check") captured by older versions. On a brain written
+  before the narration filters, `mnemos prune --narration --dry-run` shows what would be
+  deprecated. Details: `docs/notes/h3-extraction-precision-631.md`.
 
 ## [0.141.0] — 2026-12-24
 

@@ -91,6 +91,7 @@ Four kinds of document live here, kept apart so each is trusted for what it is.
 - [Toward a perfect agent brain — research synthesis, part 2](notes/RESEARCH-perfect-agent-brain.md)
 - [Recall ranking baseline: direct answers vs incidental context (#605)](notes/recall-ranking-baseline-605.md)
 - [Pre-registration: recall support (#621) and ranking (#605)](notes/recall-621-605-preregistration.md)
+- [H3: extraction precision on the Phase B held-out split (#631)](notes/h3-extraction-precision-631.md)
 - [Brainstorm: a central brain that also holds repo-isolated knowledge](notes/design/central-plus-repo-brain.md)
 - [Show HN draft — Mnemos](notes/launch/hn-show.md)
 - [LinkedIn launch draft — Mnemos](notes/launch/linkedin.md)
