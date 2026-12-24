@@ -19,6 +19,7 @@ import (
 	_ "go.klarlabs.de/mnemos/internal/store/mysql"
 	_ "go.klarlabs.de/mnemos/internal/store/postgres"
 	_ "go.klarlabs.de/mnemos/internal/store/sqlite"
+	"go.klarlabs.de/mnemos/internal/testdsn"
 )
 
 // ADR 0041: id-addressed writes (REST POST /v1/beliefs, gRPC AppendBeliefs,
@@ -41,10 +42,10 @@ func beliefBackends(t *testing.T) []namedWriter {
 		{name: "sqlite", dsn: "sqlite://" + filepath.Join(t.TempDir(), "brain.db")},
 	}
 	if pg := os.Getenv("TEST_POSTGRES_DSN"); pg != "" {
-		dsns = append(dsns, struct{ name, dsn, drop string }{"postgres", withNamespace(pg, ns), "DROP SCHEMA IF EXISTS " + ns + " CASCADE"})
+		dsns = append(dsns, struct{ name, dsn, drop string }{"postgres", testdsn.WithNamespace(t, pg, ns), "DROP SCHEMA IF EXISTS " + ns + " CASCADE"})
 	}
 	if my := os.Getenv("TEST_MYSQL_DSN"); my != "" {
-		dsns = append(dsns, struct{ name, dsn, drop string }{"mysql", withNamespace(my, ns), "DROP DATABASE IF EXISTS `" + ns + "`"})
+		dsns = append(dsns, struct{ name, dsn, drop string }{"mysql", testdsn.WithNamespace(t, my, ns), "DROP DATABASE IF EXISTS `" + ns + "`"})
 	}
 	out := make([]namedWriter, 0, len(dsns))
 	for _, d := range dsns {
@@ -61,13 +62,6 @@ func beliefBackends(t *testing.T) []namedWriter {
 		out = append(out, namedWriter{name: d.name, w: w})
 	}
 	return out
-}
-
-func withNamespace(dsn, ns string) string {
-	if strings.Contains(dsn, "?") {
-		return dsn + "&namespace=" + ns
-	}
-	return dsn + "?namespace=" + ns
 }
 
 var beliefsAt = time.Date(2026, 11, 1, 9, 0, 0, 0, time.UTC)

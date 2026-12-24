@@ -5,13 +5,13 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
-	"strings"
 	"testing"
 	"time"
 
 	"go.klarlabs.de/mnemos/internal/domain"
 	"go.klarlabs.de/mnemos/internal/extract"
 	"go.klarlabs.de/mnemos/internal/store"
+	"go.klarlabs.de/mnemos/internal/testdsn"
 )
 
 // halfLifeTestTime is a fixed timestamp; nothing under test reads it, but
@@ -362,13 +362,13 @@ func TestHalfLifeBackfill_AcrossBackends(t *testing.T) {
 	}
 	if pg := os.Getenv("TEST_POSTGRES_DSN"); pg != "" {
 		dsns = append(dsns, struct{ name, dsn, drop string }{
-			name: "postgres", dsn: withNamespace(pg, ns),
+			name: "postgres", dsn: testdsn.WithNamespace(t, pg, ns),
 			drop: fmt.Sprintf("DROP SCHEMA IF EXISTS %s CASCADE", ns),
 		})
 	}
 	if my := os.Getenv("TEST_MYSQL_DSN"); my != "" {
 		dsns = append(dsns, struct{ name, dsn, drop string }{
-			name: "mysql", dsn: withNamespace(my, ns),
+			name: "mysql", dsn: testdsn.WithNamespace(t, my, ns),
 			drop: fmt.Sprintf("DROP DATABASE IF EXISTS `%s`", ns),
 		})
 	}
@@ -435,14 +435,6 @@ func TestHalfLifeBackfill_AcrossBackends(t *testing.T) {
 			}
 		})
 	}
-}
-
-// withNamespace scopes an integration DSN to a throwaway schema/database.
-func withNamespace(dsn, ns string) string {
-	if strings.Contains(dsn, "?") {
-		return dsn + "&namespace=" + ns
-	}
-	return dsn + "?namespace=" + ns
 }
 
 func TestParseRecomputeHalfLifeArgs(t *testing.T) {

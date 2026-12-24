@@ -157,6 +157,15 @@ CREATE INDEX idx_claims_text_key ON claims (text_key);
 ALTER TABLE claims ADD COLUMN IF NOT EXISTS merged_into          VARCHAR(190)  NOT NULL DEFAULT '';
 -- ADR 0036 step 2: recorded-as-of reads walk redirects backwards (ListMergedInto).
 CREATE INDEX idx_claims_merged_into ON claims (merged_into);
+
+-- The never-scored beliefs the on-open trust reconciliation selects (#602).
+-- MySQL has no partial indexes: leading with trust_model_version makes the
+-- per-open probe an index range on '' that is empty once every row is scored.
+-- Measured at 100k beliefs (TestMySQL_ReconcileOpenCostAt100k): fully scored,
+-- the planner prefers idx_claims_trust_score and both take ~2ms; with half of
+-- them measured zeros it chooses this index, 1.6ms against 53ms without it.
+-- CREATE INDEX has no IF NOT EXISTS here; a re-run's 1061 is tolerated.
+CREATE INDEX idx_claims_trust_unscored ON claims (trust_model_version, id);
 -- archived_at (ADR 0034): when an automatic sweep stopped surfacing this
 -- claim; NULL when it is surfaced. Owned by Archive/Unarchive, never the upsert.
 ALTER TABLE claims ADD COLUMN IF NOT EXISTS archived_at          DATETIME(6)   NULL;

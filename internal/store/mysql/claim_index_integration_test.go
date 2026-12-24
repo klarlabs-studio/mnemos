@@ -4,11 +4,11 @@ import (
 	"context"
 	"database/sql"
 	"fmt"
-	"strings"
 	"testing"
 	"time"
 
 	"go.klarlabs.de/mnemos/internal/store"
+	"go.klarlabs.de/mnemos/internal/testdsn"
 )
 
 // The test-requirement lookup must be index-backed; unindexed it scans every
@@ -55,10 +55,7 @@ ORDER BY seq_in_index`)
 func TestMySQL_ApplySchema_UpgradesLegacyClaimsTable(t *testing.T) {
 	dsn := requireLiveDSN(t)
 	ns := fmt.Sprintf("mnemos_test_%d", time.Now().UnixNano())
-	full := dsn + "?namespace=" + ns
-	if strings.Contains(dsn, "?") {
-		full = dsn + "&namespace=" + ns
-	}
+	full := testdsn.WithNamespace(t, dsn, ns)
 	ctx := context.Background()
 	conn, err := store.Open(ctx, full)
 	if err != nil {

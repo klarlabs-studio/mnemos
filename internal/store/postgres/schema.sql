@@ -151,6 +151,11 @@ CREATE INDEX IF NOT EXISTS idx_claims_test_requirement_ref
   ON claims(test_requirement_ref, type);
 
 CREATE INDEX IF NOT EXISTS idx_claims_trust_score ON claims(trust_score);
+-- The never-scored beliefs the on-open trust reconciliation selects (#602).
+-- Partial on constants, not on a bound parameter, so the planner uses it; once
+-- every row is scored it is empty and the per-open probe costs nothing.
+CREATE INDEX IF NOT EXISTS idx_claims_trust_unscored ON claims(id)
+  WHERE trust_computed_at IS NULL AND trust_model_version = '';
 CREATE INDEX IF NOT EXISTS idx_claims_valid_to    ON claims(valid_to);
 -- Belief browse order (keyset pagination): newest first, id breaks ties.
 CREATE INDEX IF NOT EXISTS idx_claims_created_id ON claims(created_at, id);

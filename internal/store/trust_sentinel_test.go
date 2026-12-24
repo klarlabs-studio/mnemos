@@ -5,13 +5,13 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
-	"strings"
 	"testing"
 	"time"
 
 	"go.klarlabs.de/mnemos/internal/domain"
 	"go.klarlabs.de/mnemos/internal/ports"
 	"go.klarlabs.de/mnemos/internal/store"
+	"go.klarlabs.de/mnemos/internal/testdsn"
 	"go.klarlabs.de/mnemos/internal/trust"
 
 	_ "go.klarlabs.de/mnemos/internal/store/mysql"
@@ -28,15 +28,6 @@ type backendConn struct {
 	dsn string
 }
 
-// namespacedDSN appends a per-test namespace to a live-server DSN so parallel
-// runs and leftovers from a failed run cannot collide.
-func namespacedDSN(dsn, ns string) string {
-	if strings.Contains(dsn, "?") {
-		return dsn + "&namespace=" + ns
-	}
-	return dsn + "?namespace=" + ns
-}
-
 func openBackends(t *testing.T) []backendConn {
 	t.Helper()
 	ctx := context.Background()
@@ -48,13 +39,13 @@ func openBackends(t *testing.T) []backendConn {
 	}
 	if pg := os.Getenv("TEST_POSTGRES_DSN"); pg != "" {
 		dsns = append(dsns, struct{ name, dsn, drop string }{
-			name: "postgres", dsn: namespacedDSN(pg, ns),
+			name: "postgres", dsn: testdsn.WithNamespace(t, pg, ns),
 			drop: fmt.Sprintf("DROP SCHEMA IF EXISTS %s CASCADE", ns),
 		})
 	}
 	if my := os.Getenv("TEST_MYSQL_DSN"); my != "" {
 		dsns = append(dsns, struct{ name, dsn, drop string }{
-			name: "mysql", dsn: namespacedDSN(my, ns),
+			name: "mysql", dsn: testdsn.WithNamespace(t, my, ns),
 			drop: fmt.Sprintf("DROP DATABASE IF EXISTS `%s`", ns),
 		})
 	}

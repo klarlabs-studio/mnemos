@@ -6,7 +6,6 @@ import (
 	"fmt"
 	"net"
 	"os"
-	"strings"
 	"testing"
 	"time"
 
@@ -16,6 +15,7 @@ import (
 	mnemosgrpc "go.klarlabs.de/mnemos/internal/server/grpc"
 	"go.klarlabs.de/mnemos/internal/store"
 	_ "go.klarlabs.de/mnemos/internal/store/postgres"
+	"go.klarlabs.de/mnemos/internal/testdsn"
 	mnemosv1 "go.klarlabs.de/mnemos/proto/gen/mnemos/v1"
 
 	grpclib "google.golang.org/grpc"
@@ -63,11 +63,7 @@ func TestGRPC_SharedPool_TenantMemoryDoesNotPinConnections(t *testing.T) {
 
 	ctx := context.Background()
 	ns := fmt.Sprintf("grpc_pool_%d", time.Now().UnixNano())
-	sep := "?"
-	if strings.Contains(dsn, "?") {
-		sep = "&"
-	}
-	baseDSN := dsn + sep + "namespace=" + ns
+	baseDSN := testdsn.WithNamespace(t, dsn, ns)
 
 	base, err := store.Open(ctx, baseDSN)
 	if err != nil {

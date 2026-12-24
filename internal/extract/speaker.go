@@ -152,15 +152,153 @@ func addresseeFor(speaker string, speakers []string) string {
 // spoken, before attribution, so "Hey Mel" is still a greeting.
 func dialogueCandidates(lines []dialogueLine, speakers []string) []string {
 	var out []string
-	for _, line := range lines {
-		for _, candidate := range splitCandidates(line.text) {
-			if line.speaker != "" {
-				candidate = attributeSpeaker(candidate, line.speaker, addresseeFor(line.speaker, speakers))
+	attribute := func(text, speaker string) string {
+		if speaker == "" {
+			return text
+		}
+		return attributeSpeaker(text, speaker, addresseeFor(speaker, speakers))
+	}
+	for i := 0; i < len(lines); i++ {
+		line := lines[i]
+		text := line.text
+		var bound string
+		if i+1 < len(lines) {
+			if lead, question, answer, ok := answeredQuestion(line, lines[i+1]); ok {
+				text = lead
+				bound = attribute(question, line.speaker) + "? " + attribute(answer, lines[i+1].speaker)
 			}
-			out = append(out, candidate)
+		}
+		for _, candidate := range splitCandidates(text) {
+			out = append(out, attribute(candidate, line.speaker))
+		}
+		if bound != "" {
+			out = append(out, bound)
+			i++ // the answer line is consumed by the bound claim
 		}
 	}
 	return out
+}
+
+// Question–answer binding (#611).
+//
+// A fact given as the answer to a question was split into two candidates that
+// each lost it: the question, stored as a "fact" once the splitter stripped its
+// question mark, and the reply with no subject ("3 per region"), or no claim at
+// all when the reply was a bare identifier ("eu-west-1"), which the structural
+// filter drops. Neither half is recallable: one carries no value, the other no
+// subject.
+//
+// So a short reply that asserts nothing on its own is kept together with the
+// question it answers, verbatim: "How many canary rollouts can orders-api run
+// at once? 3 per region". Nothing is paraphrased or invented. The rule is
+// narrow on purpose: the question must seek a value (a wh-question), the reply
+// must come from the other party on the next line, and it must be a bare value
+// (one sentence, at most maxBoundAnswerWords words, no finite verb). A reply
+// that is a sentence in its own right is extracted as one, as before.
+
+// maxBoundAnswerWords bounds the replies bound to their question. Past it a
+// reply carries enough to be judged on what it says.
+const maxBoundAnswerWords = 8
+
+// whQuestionWords open a question that asks for a value, so a bare reply is
+// that value. Yes/no questions and requests ("can you run the tests?") are not
+// among them: a reply to those is an acknowledgement or an action.
+var whQuestionWords = toSet("what", "what's", "which", "who", "who's", "whom",
+	"whose", "where", "where's", "when", "how", "how's", "why")
+
+// answeredQuestion reports whether next is a bare answer to the question that
+// ends line. It returns the text of line before that question, the question
+// without its question mark, and the answer without trailing punctuation.
+func answeredQuestion(line, next dialogueLine) (lead, question, answer string, ok bool) {
+	if line.speaker == "" || next.speaker == "" || line.speaker == next.speaker {
+		return "", "", "", false
+	}
+	body := strings.TrimSpace(line.text)
+	if !strings.HasSuffix(body, "?") {
+		return "", "", "", false
+	}
+	body = strings.TrimRight(body, "?")
+	start := lastSentenceEnd(body) + 1
+	question = strings.TrimSpace(body[start:])
+	words := strings.Fields(strings.ReplaceAll(question, "’", "'"))
+	if len(words) < 2 || !whQuestionWords[strings.ToLower(words[0])] {
+		return "", "", "", false
+	}
+	answer = strings.TrimSpace(strings.TrimRight(strings.TrimSpace(next.text), ".!"))
+	if !isBareAnswer(answer) {
+		return "", "", "", false
+	}
+	return body[:start], question, answer, true
+}
+
+// lastSentenceEnd returns the index of the last punctuation mark in s that
+// ends a sentence, or -1. A mark ends a sentence only when whitespace or the
+// end of s follows it: the periods in "api.example.com" and "v2.3" do not.
+func lastSentenceEnd(s string) int {
+	for i := len(s) - 1; i >= 0; i-- {
+		if strings.IndexByte(".!?", s[i]) < 0 {
+			continue
+		}
+		if i == len(s)-1 || s[i+1] == ' ' || s[i+1] == '\t' {
+			return i
+		}
+	}
+	return -1
+}
+
+// isBareAnswer reports whether a reply is a value rather than a statement: one
+// sentence, short, with no finite verb, and not a line of code.
+func isBareAnswer(answer string) bool {
+	if answer == "" || strings.ContainsAny(answer, "?!\n") || strings.Contains(answer, ". ") {
+		return false
+	}
+	words := strings.Fields(answer)
+	if len(words) > maxBoundAnswerWords || finiteVerbRE.MatchString(answer) {
+		return false
+	}
+	if opensWithNonAnswer(answer) {
+		return false
+	}
+	return !isCodeLine(answer)
+}
+
+// nonAnswers are replies, or the openers of replies, that decline or
+// acknowledge a question instead of answering it. Bound to the question they
+// would store it as answered.
+var nonAnswers = []string{"sure", "ok", "okay", "alright", "thanks", "hmm", "unsure",
+	"maybe", "dunno", "idk", "no idea", "no clue", "not sure", "not yet", "not certain",
+	"good question", "unknown", "tbd", "n/a", "sorry"}
+
+// opensWithNonAnswer reports whether a reply is a non-answer or opens with
+// one: "Not sure yet" and "no idea, sorry" decline the question as surely as
+// "not sure" does. An entry matches whole words only, so "notary-check" or
+// "okay-list" is still an answer.
+func opensWithNonAnswer(answer string) bool {
+	lower := strings.ToLower(strings.TrimSpace(answer))
+	for _, na := range nonAnswers {
+		rest, ok := strings.CutPrefix(lower, na)
+		if !ok {
+			continue
+		}
+		if rest == "" || strings.IndexByte(" ,;:.", rest[0]) >= 0 {
+			return true
+		}
+	}
+	return false
+}
+
+// Sentences returns the sentences rule-based extraction takes from content,
+// split and cleaned exactly as [Engine.Extract] splits them before it makes
+// each one a claim. Evidence repair (#610) verifies a belief against an
+// episode with it: the belief must be one of these sentences, not text that
+// merely occurs inside one, where a denial, a condition or a quotation would
+// also match.
+func Sentences(content string) []string {
+	content = strings.TrimSpace(content)
+	if content == "" {
+		return nil
+	}
+	return extractCandidates(content)
 }
 
 // extractCandidates is the rule-based engine's candidate splitter: speaker

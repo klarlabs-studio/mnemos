@@ -90,6 +90,7 @@ this file, which made them invisible to anyone navigating by it:
 |---------|------|
 | `internal/trust/` | Derives the single comparable `trust_score` per belief |
 | `internal/credit/` | Credit assignment: the outcome→belief-trust loop |
+| `internal/integrity/` | Evidence integrity of live beliefs (#610): classifies supported / missing_link / missing_source / unsupported, gates answer eligibility for beliefs recall reaches without an episode (claim search, hops), and plans repairs that link only a verified original source. `mnemos orphans [repair --apply]`; the governed write is `govwrite.Writer.RepairEvidence` |
 | `internal/salience/` | Unified salience / stakes dimension (ADR 0013) |
 | `internal/plasticity/` | Global neuromodulatory gain (ADR 0015 §2) |
 | `internal/consolidate/` | Systems consolidation (ADR 0011 Phase B) |

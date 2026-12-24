@@ -9,6 +9,8 @@ import (
 	"regexp"
 	"strings"
 	"time"
+	"unicode"
+	"unicode/utf8"
 
 	"go.klarlabs.de/mnemos/internal/clock"
 	"go.klarlabs.de/mnemos/internal/domain"
@@ -211,9 +213,8 @@ func splitCandidates(content string) []string {
 	// Pre-clean markdown formatting.
 	cleaned := cleanMarkdown(dropCodeLines(content))
 
-	raw := sentenceSplitRE.Split(cleaned, -1)
-	out := make([]string, 0, len(raw))
-	for _, piece := range raw {
+	out := make([]string, 0, 8)
+	for _, piece := range splitAssertions(cleaned) {
 		candidate := strings.TrimSpace(piece)
 		candidate = strings.TrimRight(candidate, ".")
 		// cleanMarkdown only strips the first leading list marker of the
@@ -231,6 +232,150 @@ func splitCandidates(content string) []string {
 		out = append(out, candidate)
 	}
 	return out
+}
+
+// splitAssertions splits text into sentences and drops the ones that end in
+// a question: a question asks, it does not assert. The splitter used to
+// drop the mark and keep the words, so "The queue drains every five minutes?"
+// became a fact, and integrity's repair check, which reads the same
+// sentences, verified a belief against it (#617). A question that a reply
+// answers is bound with its answer before splitting (answeredQuestion), so
+// it is not lost here.
+//
+// Only a question mark that can end a sentence splits one
+// (questionMarkEnds): one inside an address, a word or brackets leaves the
+// sentence whole, where the splitter used to cut it in two. A question in
+// quotes or brackets that stands as a sentence of its own is dropped with its
+// closers, so the sentence after it stays whole (quotedQuestionEnd, #625).
+func splitAssertions(text string) []string {
+	var out []string
+	start := 0
+	for _, loc := range sentenceSplitRE.FindAllStringIndex(text, -1) {
+		if loc[0] < start {
+			continue // inside closers already consumed by a quoted question
+		}
+		sep := text[loc[0]:loc[1]]
+		question := false
+		end := loc[1]
+		if q := strings.IndexByte(sep, '?'); q >= 0 {
+			nl := strings.IndexByte(sep, '\n')
+			switch {
+			case nl >= 0:
+				question = q < nl
+			default:
+				if n := quotedQuestionEnd(text[start:loc[0]], text[loc[1]:]); n > 0 {
+					question, end = true, loc[1]+n
+				} else if questionMarkEnds(text[start:loc[0]], text[loc[1]:]) {
+					question = true
+				} else {
+					continue
+				}
+			}
+		}
+		if !question {
+			out = append(out, text[start:loc[0]])
+		}
+		start = end
+	}
+	return append(out, text[start:])
+}
+
+// closerFor pairs each opening quote or bracket with its closer.
+var closerFor = map[rune]rune{'"': '"', '\'': '\'', '\u201c': '\u201d', '\u2018': '\u2019', '(': ')', '[': ']'}
+
+// quotedQuestionEnd reports how many bytes of after close a quoted or
+// bracketed question (#625): a question mark followed by closing quotes or
+// brackets, where the sentence (before) starts with the opener of the
+// outermost closer and a new sentence follows. It returns 0 when that is not
+// so, and the question mark is then judged as any other.
+func quotedQuestionEnd(before, after string) int {
+	closers := 0
+	var last rune
+	for closers < len(after) {
+		r, size := utf8.DecodeRuneInString(after[closers:])
+		if !isCloser(r) {
+			break
+		}
+		last = r
+		closers += size
+	}
+	if closers == 0 {
+		return 0
+	}
+	first, _ := utf8.DecodeRuneInString(strings.TrimLeft(before, " \t"))
+	if c, ok := closerFor[first]; !ok || c != last {
+		return 0
+	}
+	if !startsNewSentence(after[closers:]) {
+		return 0
+	}
+	return closers
+}
+
+func isCloser(r rune) bool {
+	switch r {
+	case '"', '\'', '\u201d', '\u2019', ')', ']':
+		return true
+	}
+	return false
+}
+
+// startsNewSentence reports whether rest, the text after a question, begins
+// a new sentence: nothing follows on the line, or a space and a word that
+// starts with a capital letter or a digit.
+func startsNewSentence(rest string) bool {
+	if rest == "" {
+		return true
+	}
+	r, _ := utf8.DecodeRuneInString(rest)
+	if r == '\n' || r == '\r' {
+		return true
+	}
+	if r != ' ' && r != '\t' {
+		return false
+	}
+	rest = strings.TrimLeft(rest, " \t")
+	if rest == "" || rest[0] == '\n' || rest[0] == '\r' {
+		return true
+	}
+	r, _ = utf8.DecodeRuneInString(rest)
+	return unicode.IsUpper(r) || unicode.IsDigit(r)
+}
+
+// questionMarkEnds reports whether a question mark between before (the
+// sentence so far) and after (the rest of the text) ends a question. It does
+// not when brackets opened in the sentence are still open, nor when a letter,
+// digit or one of = & / % # - _ follows directly (an address or a word such as
+// "string?"). Before a space it ends a question only if the next word starts
+// with a capital letter or a digit, or nothing follows on the line.
+func questionMarkEnds(before, after string) bool {
+	if openBrackets(before) {
+		return false
+	}
+	if after == "" {
+		return true
+	}
+	r, _ := utf8.DecodeRuneInString(after)
+	if r != ' ' && r != '\t' {
+		return false
+	}
+	return startsNewSentence(after)
+}
+
+// openBrackets reports whether s leaves a (, [ or { open.
+func openBrackets(s string) bool {
+	depth := 0
+	for _, r := range s {
+		switch r {
+		case '(', '[', '{':
+			depth++
+		case ')', ']', '}':
+			if depth > 0 {
+				depth--
+			}
+		}
+	}
+	return depth > 0
 }
 
 // dropCodeLines removes whole source lines before sentence splitting. The

@@ -312,13 +312,29 @@ func hookRecall(ev hookEvent) {
 
 // recallLocal queries the currently-resolved local brain, tagging each claim
 // with its source tier. Fail-open: any error yields no claims.
+//
+// The hook injects ambient context for a prompt, not an answer to a
+// question, so it reads the ranked retrieval candidates (#612): a prompt
+// rarely grades as a supported question, and the evidence list is empty when
+// it does not.
 func recallLocal(ctx context.Context, q, source string) ([]recallClaim, int) {
-	out, err := mcpRunQuery(ctx, mcpQueryInput{Question: q})
+	out, err := mcpRunQuery(ctx, mcpQueryInput{Question: q, IncludeCandidates: true})
 	if err != nil {
 		return nil, 0
 	}
-	claims := make([]recallClaim, 0, len(out.Claims))
-	for _, c := range out.Claims {
+	ranked, contradictions := out.Claims, len(out.Contradictions)
+	if out.Diagnostics != nil {
+		// The warning follows what is shown: the candidates, and the
+		// contradictions recorded among them (an unsupported answer carries
+		// none of its own).
+		ranked = make([]domain.Claim, 0, len(out.Diagnostics.Candidates))
+		for _, c := range out.Diagnostics.Candidates {
+			ranked = append(ranked, c.Belief)
+		}
+		contradictions = len(out.Diagnostics.Dissonances)
+	}
+	claims := make([]recallClaim, 0, len(ranked))
+	for _, c := range ranked {
 		claims = append(claims, recallClaim{
 			Type: string(c.Type), Text: c.Text, TrustScore: c.TrustScore, Source: source,
 			Contested:    c.Status == domain.ClaimStatusContested,
@@ -327,22 +343,32 @@ func recallLocal(ctx context.Context, q, source string) ([]recallClaim, int) {
 			Judged:       c.Durability.Normalized() != domain.DurabilityUnknown,
 		})
 	}
-	return claims, len(out.Contradictions)
+	return claims, contradictions
 }
 
 // hostedRecall runs one hosted Search scoped to the given tenant ("" = the
 // token's default/personal tenant), tagging each claim with its source tier so
 // the shared renderer can label it. Fail-open: any error yields no claims.
 func hostedRecall(ctx context.Context, cli *client.Client, q, tenant, source string) ([]recallClaim, int) {
-	resp, err := cli.Search(client.WithTenant(ctx, tenant), q, client.SearchOptions{TopK: 6})
+	// Candidates, as recallLocal reads them (#612). A server older than #612
+	// sends no diagnostics; its beliefs are the candidates.
+	resp, err := cli.Search(client.WithTenant(ctx, tenant), q, client.SearchOptions{TopK: 6, IncludeCandidates: true})
 	if err != nil || resp == nil {
 		return nil, 0
 	}
-	claims := make([]recallClaim, 0, len(resp.Claims))
-	for _, c := range resp.Claims {
+	ranked, contradictions := resp.Claims, len(resp.Contradictions)
+	if resp.Diagnostics != nil {
+		ranked = make([]client.SearchClaim, 0, len(resp.Diagnostics.Candidates))
+		for _, c := range resp.Diagnostics.Candidates {
+			ranked = append(ranked, c.SearchClaim)
+		}
+		contradictions = len(resp.Diagnostics.Contradictions)
+	}
+	claims := make([]recallClaim, 0, len(ranked))
+	for _, c := range ranked {
 		claims = append(claims, recallClaim{Type: c.Type, Text: c.Text, TrustScore: c.TrustScore, Source: source})
 	}
-	return claims, len(resp.Contradictions)
+	return claims, contradictions
 }
 
 // mergeRecall combines the repo/tenant tier with the global tier per the

@@ -230,16 +230,70 @@ type SearchOptions struct {
 	MinTrust     float64
 	AsOf         string // RFC3339, validity time
 	RecordedAsOf string // RFC3339, ingestion time
+	// IncludeCandidates asks for the ranked retrieval candidates under
+	// Diagnostics. Candidates are not evidence.
+	IncludeCandidates bool
 }
 
 // SearchResponse is the shape of /v1/search.
+//
+// Answerability is "supported" or "insufficient_evidence". When it is
+// insufficient_evidence, Claims, Citations and Contradictions are empty and
+// Confidence is 0; Related lists the beliefs closest to the query, which are
+// not evidence, and the full candidates are under Diagnostics when
+// SearchOptions.IncludeCandidates was set. A server failure is an error, never
+// an insufficient_evidence response.
 type SearchResponse struct {
 	Query          string                 `json:"query"`
+	Answerability  string                 `json:"answerability"`
+	Citations      []string               `json:"citations"`
+	Confidence     float64                `json:"confidence"`
+	Related        *SearchRelated         `json:"related,omitempty"`
+	Diagnostics    *SearchDiagnostics     `json:"diagnostics,omitempty"`
 	TopK           int                    `json:"top_k"`
 	Total          int                    `json:"total"`
 	Claims         []SearchClaim          `json:"beliefs"`
 	Contradictions []SearchContradiction  `json:"dissonances"`
 	AppliedFilters map[string]interface{} `json:"applied_filters,omitempty"`
+}
+
+// SearchRelated lists, on an insufficient_evidence response, the beliefs
+// closest to the query. They are not evidence: none states an answer. Total
+// counts every close belief; Entries holds the first few.
+type SearchRelated struct {
+	Note    string               `json:"note"`
+	Total   int                  `json:"total"`
+	Entries []SearchRelatedEntry `json:"entries"`
+}
+
+// SearchRelatedEntry is one related belief with the retrieval signals that
+// put it there; neither is a confidence in an answer.
+type SearchRelatedEntry struct {
+	ID            string  `json:"id"`
+	Text          string  `json:"text"`
+	Type          string  `json:"type"`
+	Status        string  `json:"status"`
+	TrustScore    float64 `json:"trust_score"`
+	RetrievalRank int     `json:"retrieval_rank"`
+	TermCoverage  float64 `json:"term_coverage"`
+}
+
+// SearchDiagnostics carries a search's retrieval candidates apart from its
+// evidence.
+type SearchDiagnostics struct {
+	CandidateConfidence float64           `json:"candidate_confidence"`
+	Candidates          []SearchCandidate `json:"candidates"`
+	// Contradictions are those recorded among the candidates; an unsupported
+	// answer's own Contradictions are empty.
+	Contradictions []SearchContradiction `json:"dissonances"`
+}
+
+// SearchCandidate is one ranked retrieval candidate.
+type SearchCandidate struct {
+	SearchClaim
+	Rank         int     `json:"rank"`
+	TermCoverage float64 `json:"term_coverage"`
+	Supports     bool    `json:"supports"`
 }
 
 // SearchClaim is a slim DTO returned by /v1/search.
@@ -280,6 +334,9 @@ func (c *Client) Search(ctx context.Context, query string, opts SearchOptions) (
 	}
 	if opts.RecordedAsOf != "" {
 		v.Set("recorded_as_of", opts.RecordedAsOf)
+	}
+	if opts.IncludeCandidates {
+		v.Set("include_candidates", "true")
 	}
 	var out SearchResponse
 	if err := c.do(ctx, http.MethodGet, "/v1/search?"+v.Encode(), nil, &out); err != nil {

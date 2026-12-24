@@ -60,6 +60,22 @@ func (r JournalRepository) List(ctx context.Context, kind string, limit int) ([]
 	return scanJournalRows(rows)
 }
 
+// ListKindPage implements ports.JournalKindPager: entries of kind, newest
+// first, skipping offset of them.
+func (r JournalRepository) ListKindPage(ctx context.Context, kind string, offset, limit int) ([]domain.JournalEntry, error) {
+	if limit <= 0 {
+		limit = journalDefaultLimit
+	}
+	rows, err := r.db.QueryContext(ctx,
+		`SELECT id, at, run_id, kind, subject_id, data FROM cognitive_journal WHERE kind = ? ORDER BY at DESC, id DESC LIMIT ? OFFSET ?`,
+		kind, limit, max(offset, 0))
+	if err != nil {
+		return nil, fmt.Errorf("page journal: %w", err)
+	}
+	defer func() { _ = rows.Close() }()
+	return scanJournalRows(rows)
+}
+
 // ListBySubject returns the most recent entries for one subject id, newest first.
 func (r JournalRepository) ListBySubject(ctx context.Context, subjectID string, limit int) ([]domain.JournalEntry, error) {
 	if limit <= 0 {

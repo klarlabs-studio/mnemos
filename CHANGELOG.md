@@ -8,7 +8,136 @@ notable changes.
 
 ## [Unreleased]
 
+## [0.141.0] — 2026-12-24
+
+Recall now says whether it can answer a question. When it cannot, it returns no evidence and
+lists the closest beliefs separately, marked as not evidence. This changes what callers of
+`query_knowledge`, `recall_at_time`, `mnemos query` and REST `/v1/search` receive. Beliefs
+without a stored source no longer support answers, a bare answer in a dialogue is kept with
+its question, an unanswered question is no longer stored as a fact, and trust scores are
+reconciled on open and no longer lost to concurrent rescores.
+
+### Changed for clients
+
+Read this before upgrading a server or a client that reads recall results.
+
+- **Every recall answer carries `answerability`:** `supported` or `insufficient_evidence`.
+  This applies to MCP `query_knowledge` and `recall_at_time`, the CLI `mnemos query` (JSON
+  and `--human`), REST `GET`/`POST /v1/search` and the Go HTTP client
+  (`client.SearchResponse`).
+- **On `insufficient_evidence`, `beliefs` is empty.** So are `citations`, `dissonances` and
+  `timeline`; `confidence` is 0 and REST `total` is 0. Before, these held whatever recall
+  ranked, with a nonzero confidence. **A caller that used `beliefs` as "whatever recall
+  found" now gets an empty list for most keyword-style queries.** To keep that behaviour, ask
+  for the candidates (`includeCandidates` / `include_candidates` / `--include-candidates`)
+  and read `diagnostics.candidates`.
+- **New field `related`, present on every `insufficient_evidence` answer without being asked
+  for.** It holds at most five beliefs closest to the question, with `total`, each with its
+  `retrieval_rank` and `term_coverage` and no confidence, and a `note` saying they are not
+  evidence. The CLI and MCP answer text says so too; when nothing stored is close, the text
+  says that instead.
+- **`confidence` now means the answer's confidence,** computed over the cited beliefs only.
+  The old blend over every returned belief is `diagnostics.candidate_confidence`.
+- **Not changed:** gRPC `Search`, the in-process Go library, and the Claude Code recall hook's
+  output (it reads the candidates).
+
+### Changed
+
+- **Recall reports explicit answerability, and an unsupported question returns no evidence
+  (#612).** The CLI (`mnemos query`), MCP `query_knowledge` / `recall_at_time` and REST
+  `/v1/search` now return `answerability`: `supported` (with `citations` naming the
+  supporting beliefs) or `insufficient_evidence`. On `insufficient_evidence`, `beliefs`,
+  `citations`, `dissonances` and `timeline` are empty and `confidence` is 0. Before, a
+  question recall could not answer still returned unrelated beliefs and a nonzero
+  confidence, which an agent read as support. Instead, an unsupported answer lists the
+  beliefs closest to the question under `related` without being asked for: at most five,
+  with the total, each with its `retrieval_rank` and `term_coverage` and no confidence, and a
+  note and answer text saying they are not evidence; when nothing stored is close, the text
+  says so instead. The full retrieval candidates are available with
+  `--include-candidates` / `includeCandidates` / `include_candidates`, under
+  `diagnostics.candidates`, each with its `term_coverage` and `supports` flag. `confidence`
+  is now the answer's confidence over its supporting beliefs; the old candidate-set number
+  is `diagnostics.candidate_confidence`. A backend failure stays an error on every surface.
+  Support is judged deterministically: a belief must contain every content term of the
+  question. Measured on 63 synthetic questions: 0 of 18 unanswerable questions grade
+  supported; of 45 answerable ones, 28 cite the right source, 13 grade insufficient (12 of
+  them show the answering belief under `related`), and 4 grade supported while citing a
+  distractor that covers every question term. Folding drops a doubled final consonant on
+  every word, so *installed* matches *install*; rerunning the 63 questions with that fix gave
+  the same counts, with no term coverage changed. Paraphrases grade
+  insufficient: telling them from distractors needs a check of meaning, not of words. **Compatibility:** a client that read `beliefs`
+  as "whatever recall found" should request candidates; the Claude Code recall hook and
+  `/mnemos-brief` now do. The recall hook warns about contradictions from
+  `diagnostics.dissonances`, the contradictions among the candidates it shows; it used to count
+  the answer's `dissonances`, which are empty for an unsupported question, and so dropped the
+  warning while still showing both contradicting beliefs. gRPC `Search` and the Go library are
+  unchanged. See
+  [docs/recall-answerability.md](docs/recall-answerability.md).
+
 ### Fixed
+
+- **A question in quotes or brackets was kept as a fact and swallowed the next sentence
+  (#625).** `"Does the queue drain?" The queue drains hourly.` became one sentence: the
+  question was stored as an assertion, and "The queue drains hourly" was no sentence of its
+  own, so it could not verify an evidence repair. A question mark followed by closing quotes or
+  brackets now ends a question when the sentence opened with the matching quote or bracket
+  and a new sentence follows (a capital letter, a digit, or nothing on the line); the
+  question is dropped and the next sentence is kept whole. A quoted question inside a
+  statement (`Ana asked "does it drain?" and restarted it`) stays whole.
+
+- **Follow-ups to the orphan-belief inventory and repair (#617).** A question in an episode
+  ("The queue drains every five minutes?") was split into a sentence without its question mark,
+  stored as a fact, and could verify an evidence repair; extraction now drops sentences that
+  end in a question (a question a reply answers is still bound with its answer). A question
+  mark ends a sentence only where a question can end: one inside brackets, one followed
+  directly by a letter, digit or `= & / % # - _` (as in `/users?limit=50`), and one before a
+  word starting in lower case leave the sentence whole, where the splitter used to cut it in
+  two. The inventory reads closed links for every live belief, not only unlinked ones, so a
+  belief with live and closed links reports its closed history and `closed_links` counts it. Repair
+  looks up a belief's recorded source exactly as stored instead of trimmed. Repair-record ids
+  are length-prefixed, so ids containing a colon no longer share a row; records written in the
+  old form are still recognised by the link they name. Every repair writes a completion
+  record once its rescore finishes, so an unfinished repair is found by the missing record
+  instead of a whole-second timestamp comparison, and the scan pages through every record
+  instead of stopping at the newest 100,000 (Postgres, MySQL, SQLite and memory journals page;
+  other journals keep the capped read).
+
+- **A short answer in a dialogue was lost or stored apart from its question (#611).** A
+  wh-question answered in labelled dialogue ("How many canary rollouts can orders-api run at
+  once?" / "3 per region.") was stored as a question-shaped fact plus a subjectless answer, or
+  the answer was dropped when it was a bare identifier. A short verbless reply from the other
+  speaker is now kept verbatim with its question as one belief. Sentences in their own right,
+  requests, non-answers ("not sure yet"), same-speaker continuations and unlabelled text
+  extract as before, and a period inside a host name or version no longer ends the question.
+
+- **A concurrent rescore could leave a belief's trust computed from older evidence (#619).**
+  A scoped rescore, which every write, evidence repair and the on-open reconciliation run,
+  read a belief's trust inputs before the transaction that wrote its score. A second rescore
+  that read newer inputs, such as a source linked in between, could write first and then be
+  overwritten by the older score, while `trust_computed_at` called it fresh. The inputs are
+  now read inside the writing transaction: SQLite's transactions take the write lock when they
+  begin, and Postgres and MySQL lock the claim rows (in id order) before reading. A concurrent
+  rescore waits and reads after the first commits. `recompute-trust --all` keeps its
+  batched full pass.
+
+- **Beliefs without a stored source could support answers, and brain health could not say why
+  they had none (#610).** `orphan_claims` was one number. `mnemos orphans` is a read-only
+  inventory of the live beliefs that splits it by cause: `missing_link` (no evidence link
+  recorded), `missing_source` (linked to an episode that is not stored) and `unsupported`
+  (every link closed, or no linked episode stored and unretracted, at least one retracted). Each belief is listed with whether it
+  may support an answer and why. Without `--list` it prints counts only. Recall now keeps
+  these beliefs out of answer support on the two paths that do not start from a retrieved
+  episode, claim search and hop expansion. Beliefs reached through an episode already had
+  evidence. Nothing is deleted or rewritten. `mnemos orphans repair` previews by default.
+  With `--apply` it reattaches a `missing_link` belief only to its original source: one stored,
+  unretracted episode of the belief's recorded `source_document`, ingested before the
+  belief, that states the belief as one of its sentences, split as extraction splits them
+  (text inside a denial, a condition or a quotation does not count). The source is checked
+  again just before the write, which goes through the governed writer. Each link is
+  journaled (`evidence_repair`) before it is written and rescored after, so a failure at
+  any step is completed by the next run with one record and fresh trust; a repeat links
+  nothing. `missing_source` and `unsupported` beliefs are never repaired, and links are
+  never guessed.
 
 - **Beliefs remembered before v0.140.0 still read trust 0 after upgrading (#602).** #598
   fixed the writes but not the rows already written. A pre-v0.140.0 `remember`,
@@ -21,9 +150,20 @@ notable changes.
   at least one live evidence link. A belief with no evidence keeps its 0, a measured or
   versioned score is left alone, and confidence, evidence and history are not changed. The
   pass runs in bounded batches, stamps what it scores, and resumes on the next open if
-  interrupted. **Postgres and MySQL brains are not reconciled on open:** run
-  `mnemos recompute-trust --stale` once after upgrading. It selects the same rows (listed as
-  `unversioned: trust/v1 or never scored`) and rescores them in verified batches.
+  interrupted. Postgres and MySQL brains are reconciled on open the same way (#602): each
+  namespace, and under row-level tenancy each tenant connection, scores its never-scored
+  evidenced beliefs in bounded batches. A partial index (Postgres) or a
+  `trust_model_version`-led index (MySQL) keeps the per-open check empty once every row is
+  scored. `mnemos recompute-trust --stale` stays the path for rescoring trust/v1 scores
+  after a model change.
+
+### Security
+
+- **Go 1.27.5 and an updated `golang.org/x/net` (#608)** fix GO-2026-7052, GO-2026-7051 and
+  GO-2026-7049 (and GO-2026-7037 to -7039); `govulncheck ./...` reports none. The
+  source-builder image moves to Alpine 3.24.
+- **The container build stage upgrades busybox (#614)** for ALPINE-CVE-2026-124747 (high),
+  which no published base image fixed yet.
 
 ## [0.140.0] — 2026-12-07
 

@@ -171,6 +171,24 @@ waivers:
       available from Alpine as a package update; the newest
       golang:1.27-alpine3.23 digest is still the pinned one).
 
+  - id: build-stage-busybox-cve-2026-124747
+    rules: [VULN-001]
+    paths: [Dockerfile]
+    owner: "@felixgeelhaar"
+    expires: 2027-01-21
+    reason: >-
+      Only ALPINE-CVE-2026-124747 in busybox 1.38.0-r9 (fingerprint
+      a65a5571…), in the build stage's base image
+      golang:1.27.5-alpine3.25@sha256:116c17d…, which the scanner reads from
+      the image rather than from the built layers. Fixed in 1.38.0-r12; the
+      build stage runs apk upgrade for busybox, which installs 1.38.0-r13.
+      Nothing from that stage but the static binary reaches the shipped
+      image (alpine:3.21), so the package is not in it. As of 2026-12-22 the
+      newest golang:1.27.5-alpine3.25 digest (sha256:8a75a689…) still ships
+      -r9. Re-pin the build stage once a digest with busybox -r12 or later is
+      published, then remove this waiver and its baseline entry. Owner
+      approved 2026-12-22.
+
   - id: random-container-password
     rules: [SEC-080]
     paths: [scripts/graphbench.sh]

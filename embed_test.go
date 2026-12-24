@@ -5,12 +5,12 @@ import (
 	"database/sql"
 	"fmt"
 	"os"
-	"strings"
 	"testing"
 	"time"
 
 	_ "github.com/jackc/pgx/v5/stdlib"
 	"go.klarlabs.de/mnemos"
+	"go.klarlabs.de/mnemos/internal/testdsn"
 	"go.klarlabs.de/mnemos/providers"
 
 	_ "go.klarlabs.de/mnemos/internal/store/postgres"
@@ -37,12 +37,8 @@ func TestEmbedOnWrite(t *testing.T) {
 	}
 	clearMnemosEnv(t)
 	ns := fmt.Sprintf("eow_%d", time.Now().UnixNano())
-	sep := "?"
-	if strings.Contains(dsn, "?") {
-		sep = "&"
-	}
 	mem, err := mnemos.New(
-		mnemos.WithStorage(dsn+sep+"namespace="+ns),
+		mnemos.WithStorage(testdsn.WithNamespace(t, dsn, ns)),
 		mnemos.WithSharedProvider(nil, providers.EmbedderFromSingle(fakeSingleEmbedder{})),
 	)
 	if err != nil {
