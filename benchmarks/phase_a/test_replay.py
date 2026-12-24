@@ -124,6 +124,30 @@ class Replay(unittest.TestCase):
         self.assertNotEqual(status, 0)
 
 
+class RunName(unittest.TestCase):
+    """cmd_replay deletes <out>/<run>.replay, so a run name must stay one plain
+    directory name inside --out: no separator, no "..", nothing absolute."""
+
+    def test_refuses_a_run_name_that_leaves_out(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            out = Path(tmp) / "out"
+            out.mkdir()
+            # A finished run outside --out, and a directory beside it that a
+            # replay of "../keep" would delete as keep.replay.
+            for d in (Path(tmp) / "keep", out / "a" / "b"):
+                d.mkdir(parents=True)
+                (d / "report.json").write_text("{}")
+                (d / "answers.jsonl").write_text("")
+            keep = Path(tmp) / "keep.replay"
+            keep.mkdir()
+            (keep / "precious").write_text("x")
+            for name in ("../keep", "..", "a/b", "a\\b", str(Path(tmp) / "keep"), "", ".", "x/..", "..\\keep"):
+                args = argparse.Namespace(out=str(out), run=name, systems=[], workers=1, budget=1.0, allow_spend=False)
+                with mock.patch.object(llm.claude_cli, "complete", no_call), mock.patch.object(llm.Client, "_post", no_call):
+                    self.assertEqual(run.cmd_replay(args), 2, f"run name {name!r} was not refused")
+            self.assertTrue((keep / "precious").exists(), "a replay removed a directory outside --out")
+
+
 class Offline(unittest.TestCase):
     def test_offline_client_raises_on_a_miss_and_never_calls(self):
         with tempfile.TemporaryDirectory() as tmp:

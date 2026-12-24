@@ -354,7 +354,13 @@ def cmd_replay(args) -> int:
     --allow-spend: a response the cache does not hold stops the replay instead
     of calling a model. Returns 0 when the rebuilt report matches the run's.
     """
-    src = Path(args.out) / args.run
+    # The replay directory is deleted and rebuilt, so the run name must be one
+    # plain directory name inside --out: never a path, "..", "." or empty.
+    name = args.run
+    if not name or name in (".", "..") or "/" in name or "\\" in name or os.sep in name or Path(name).is_absolute():
+        print(f"replay: run name {name!r} must be a plain directory name inside --out", file=sys.stderr)
+        return 2
+    src = Path(args.out) / name
     if not (src / "report.json").exists() or not (src / "answers.jsonl").exists():
         print(f"replay: {src} has no report.json and answers.jsonl to reproduce", file=sys.stderr)
         return 2
