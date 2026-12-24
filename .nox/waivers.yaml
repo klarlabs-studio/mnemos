@@ -11,6 +11,12 @@
 #     re-decided rather than inherited,
 #   - every waiver still covers at least one entry (none outlive their finding).
 #
+# A waiver may also list `fingerprints:`. It then covers exactly those entries
+# and owns them: a broader waiver on the same rule and file no longer covers
+# them, and a listed fingerprint the baseline no longer holds fails the test
+# (#615). Use it when the decision is about one finding, not every finding a
+# rule raises in a file.
+#
 # Paths are listed one by one, not globbed: a new file that trips a rule needs
 # its own decision, not a pattern that happens to match it.
 #
@@ -149,31 +155,30 @@ waivers:
       Deliberate. The binary is copied root-owned and the image runs as the
       non-root user "mnemos", so the runtime user cannot replace it.
 
-  - id: base-image-os-packages
+  - id: runtime-stage-zlib-cve-2026-4738
     rules: [VULN-001]
     paths: [Dockerfile]
+    fingerprints:
+      - 41131eda8752e6de09401f8c4866ec55ec1e19705e88f31926584175a8567eb1
     owner: "@felixgeelhaar"
     expires: 2027-02-15
     reason: >-
-      OS packages in the two digest-pinned base images, which the scanner
-      reads from the image rather than from the built layers. Runtime stage:
-      ALPINE-CVE-2026-4738 (zlib 1.3.2-r1) in alpine:3.21, fixed in 1.4-r0,
-      which Alpine ships only as a package update; the Dockerfile runs apk
-      upgrade for zlib at build time. Build stage: ALPINE-CVE-2026-88822,
-      -88823, -95691, -95692 and -107496 (openssl 3.5.9-r0, fixed in -r1) in
-      golang:1.27.4-alpine3.23. That stage only runs go mod download and
-      CGO_ENABLED=0 go build, which use Go's own TLS and never load openssl,
-      and nothing from it but the static binary reaches the final image. As of
-      2026-11-29 no golang:1.27.4-alpine3.23 digest with openssl -r1 is
-      published. Re-pin both bases once one is. Added 2026-12-01, same stage
-      and same reasoning: ALPINE-CVE-2026-84785 (medium), -84786, -107493,
-      -107494, -121482 and -124709 (openssl 3.5.9-r0, fixed in 3.5.10-r0,
-      available from Alpine as a package update; the newest
-      golang:1.27-alpine3.23 digest is still the pinned one).
+      Only ALPINE-CVE-2026-4738 (zlib 1.3.2-r1) in the runtime base image
+      alpine:3.21, which the scanner reads from the image rather than from the
+      built layers. Fixed in 1.4-r0, which Alpine ships only as a package
+      update; the Dockerfile runs apk upgrade for zlib at build time, so the
+      shipped image has the fixed package. Re-pin the base once a digest with
+      zlib 1.4-r0 is published, then remove this waiver and its entry. Narrowed
+      on 2026-12-24 from base-image-os-packages (#615): the build-stage openssl
+      findings that waiver also covered are gone since the build stage moved to
+      golang:1.27.5-alpine3.25 (#608), and their 11 baseline entries were
+      removed.
 
   - id: build-stage-busybox-cve-2026-124747
     rules: [VULN-001]
     paths: [Dockerfile]
+    fingerprints:
+      - a65a5571743026483ff6181ee77a063d44ea2ccb38e9235d7ae2b415027ba1b3
     owner: "@felixgeelhaar"
     expires: 2027-01-21
     reason: >-
