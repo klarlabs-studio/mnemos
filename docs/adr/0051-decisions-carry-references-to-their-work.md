@@ -10,7 +10,7 @@
   `decision_ref_history` in every store,
   `decision link` and `decision unlink`, `--ref` on `decision record` and
   `decision list`, and the same on MCP, REST, gRPC and the Go client. Schema
-  generation 42 on SQLite.
+  generation 43 on SQLite.
 - **Refs:** #633, #637
 
 ## Context
@@ -70,30 +70,23 @@ surface that shows a suggestion says so. Accepting one makes it `given`, and
 the history keeps both who suggested it and who accepted it. A suggestion never
 replaces a `given` reference.
 
-### 4. Who: a person, an agent, or unknown
+### 4. Who: a person, an agent, a configured user id, or unknown
 
 Every reference and every change to one carries who did it:
 
 | field | meaning |
 |---|---|
-| `by_kind` | `person`, `agent` or `unknown` |
+| `by_kind` | `person`, `agent`, `configured_user` or `unknown` |
 | `by_id` | the user's or agent's id; for an agent without its own id, the name its client gives; empty if unknown |
 | `by_session` | the agent's session, where it is known |
 | `for_user` | the registered user whose credentials or setting an agent used, where known |
 
-- `agent`: the caller uses an agent's token, comes through MCP, or runs the CLI
-  inside a known agent's session.
-- `person`: a registered user, and nothing says that an agent is acting.
-- `unknown`: everything else. It is written as `unknown`, never left out and
-  never filled with a guess.
-
-An agent using a person's token or `MNEMOS_USER_ID` is an agent acting for that
-user, not that user. The machine's login name is not read at all. The kind is
-what mnemos can tell from the call; it is a record, not a proof, since a program
-that hides being an agent looks like the user whose credentials it holds.
-
-A caller cannot state who it is in the request. An id sent in a message body is
-ignored for these fields.
+ADR 0052 defines the kinds, how an agent is recognised, and the limits of both.
+In short: a user id set in the environment is shown as "user id as configured"
+and not as a person, because an agent started from that shell has it too. An
+agent using a person's token or id is an agent acting for that user. What is not
+known is written as `unknown`, never left out and never guessed. The machine's
+login name is not read.
 
 ### 5. When: the writer's clock, in UTC
 
@@ -164,13 +157,13 @@ with none.
 No existing table or column changes. An older mnemos opens the file, reads and
 writes decisions, does not see the references, and leaves the new tables and the
 schema generation alone. This was tried with a build of 0.141.1's code on a file
-of generation 42 that held an extra table.
+of a newer generation that held an extra table.
 
 `ON DELETE CASCADE` is there for that case: an older mnemos that deletes a
 decision does not know these tables, and without the cascade the foreign key would
 stop it.
 
-A test keeps this true: it opens a generation-42 brain with the last released
+A test keeps this true: it opens a generation-43 brain with the last released
 mnemos, records and lists decisions, and then finds every reference unchanged.
 
 ### 9. Deleting a decision removes everything about its references
@@ -186,9 +179,10 @@ without a trace, the decision has to be deleted.
 
 Forgetting or retracting a belief does not delete the decisions that rested on
 it, so their references stay. Today the stores can only delete all decisions at
-once; a command that deletes a single one gets this behaviour from the cascade.
+once; the command that deletes a single one (ADR 0052) removes them with it.
 
-Files exported earlier are out of reach: a reference in one stays there.
+Deletion does not reach backups, exports or other copies: a reference in one of
+them stays there.
 
 ### 10. Exports
 
