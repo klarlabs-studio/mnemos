@@ -34,6 +34,8 @@ Response times averaged 45ms."
 
 Mnemos extracts three claims, detects the polarity contradiction between the first two, and flags them as contested.
 
+If Ollama is running on this machine, mnemos uses it by itself for extraction and embeddings, and says so. The model `llama3.2` has to be there (`ollama pull llama3.2`), or name another in `MNEMOS_LLM_MODEL`; without it, mnemos falls back to the rules. `export MNEMOS_LLM_PROVIDER=none` turns Ollama off.
+
 ## 3. Query with evidence
 
 ```bash
@@ -49,7 +51,7 @@ export MNEMOS_LLM_PROVIDER=openai   # or anthropic / gemini / ollama / openai-co
 export MNEMOS_LLM_API_KEY=sk-...
 
 mnemos process --llm --embed meeting-notes.md
-mnemos query --llm "What decisions were made?"
+mnemos query --llm "What did we decide?"
 ```
 
 ## 5. Wrap an agent for audit + replay

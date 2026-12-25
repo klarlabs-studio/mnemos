@@ -113,9 +113,10 @@ An empty brain, or one where nothing matches, is not a failure. It returns
 A belief supports a question when its text contains **every** content term of
 the question. The question's terms are lexquery's content words, without the
 words that frame a question: interrogatives, quantifiers such as *many* or
-*long*, light verbs such as *use* or *need*, and time words such as *now*. The
-comparison folds common inflections, so *renamed* matches *rename* and
-*dropped* matches *drop*.
+*long*, light verbs such as *use* or *need*, open requests such as *what
+happened with*, *tell me about* or *what do we know about*, and time words such
+as *now*. The comparison folds common inflections, so *renamed* matches
+*rename* and *dropped* matches *drop*.
 
 The rule is deterministic and uses no LLM. It is conservative on purpose.
 Partial coverage is exactly what a lexical distractor looks like: "Wren writes

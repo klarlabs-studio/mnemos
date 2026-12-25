@@ -3,6 +3,7 @@ package main
 import (
 	"context"
 	"database/sql"
+	"errors"
 	"fmt"
 	"os"
 	"strings"
@@ -93,6 +94,9 @@ func probeLLM(_ context.Context) healthCheck {
 		return healthCheck{Name: "llm", Status: "skipped", Detail: "no provider configured (set MNEMOS_LLM_PROVIDER or run Ollama)"}
 	}
 	cfg, err := llm.ConfigFromEnv()
+	if errors.Is(err, llm.ErrTurnedOff) {
+		return healthCheck{Name: "llm", Status: "skipped", Detail: err.Error()}
+	}
 	if err != nil {
 		return healthCheck{Name: "llm", Status: "failed", Detail: err.Error()}
 	}
@@ -109,6 +113,9 @@ func probeEmbedding(_ context.Context) healthCheck {
 		return healthCheck{Name: "embedding", Status: "skipped", Detail: "no provider configured (set MNEMOS_EMBED_PROVIDER or run Ollama)"}
 	}
 	cfg, err := embedding.ConfigFromEnv()
+	if errors.Is(err, llm.ErrTurnedOff) {
+		return healthCheck{Name: "embedding", Status: "skipped", Detail: err.Error()}
+	}
 	if err != nil {
 		return healthCheck{Name: "embedding", Status: "failed", Detail: err.Error()}
 	}

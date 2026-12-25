@@ -38,6 +38,10 @@ var questionFrameWords = map[string]struct{}{
 	"use": {}, "uses": {}, "used": {}, "using": {},
 	"need": {}, "needs": {}, "get": {}, "gets": {},
 	"called": {}, "now": {}, "currently": {}, "today": {},
+	// "What happened with X", "tell me about X", "what do we know about X"
+	// ask for whatever is known; no stored fact repeats the verb (#634).
+	"happen": {}, "happens": {}, "happened": {}, "happening": {},
+	"tell": {}, "know": {},
 }
 
 // answerTerms returns the normalised content terms of s. A question drops

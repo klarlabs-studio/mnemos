@@ -9,6 +9,9 @@ import (
 	"strings"
 
 	"go.klarlabs.de/mnemos/internal/domain"
+	"go.klarlabs.de/mnemos/internal/embedding"
+	"go.klarlabs.de/mnemos/internal/llm"
+	"go.klarlabs.de/mnemos/internal/query"
 	sqlitestore "go.klarlabs.de/mnemos/internal/store/sqlite"
 )
 
@@ -105,9 +108,81 @@ func printExtractionSummary(claims []domain.Claim, rels []domain.Relationship) {
 	fmt.Println("  └──────────────────────────────┘")
 	fmt.Println("")
 
-	if contested > 0 || contradictions > 0 {
-		fmt.Println("  Run 'mnemos query --human \"What contradicts?\"' to see details.")
+	printContradictions(claims, rels, contradictions)
+}
+
+const (
+	// maxShownContradictions keeps the summary short; the count above it is whole.
+	maxShownContradictions = 3
+	maxShownClaimRunes     = 120
+)
+
+// clip shortens s to n characters, never inside one.
+func clip(s string, n int) string {
+	r := []rune(s)
+	if len(r) <= n {
+		return s
 	}
+	return string(r[:n]) + "…"
+}
+
+// printContradictions names both sides of the first contradictions, with the
+// IDs `mnemos resolve` takes. A side stored by an earlier run has only its ID
+// here.
+func printContradictions(claims []domain.Claim, rels []domain.Relationship, total int) {
+	if total == 0 {
+		return
+	}
+	text := make(map[string]string, len(claims))
+	for _, c := range claims {
+		text[c.ID] = clip(c.Text, maxShownClaimRunes) + " "
+	}
+	fmt.Println("  Contradictions:")
+	shown := 0
+	for _, r := range rels {
+		if r.Type != domain.RelationshipTypeContradicts {
+			continue
+		}
+		if shown == maxShownContradictions {
+			fmt.Printf("    ... and %d more\n", total-shown)
+			break
+		}
+		shown++
+		fmt.Printf("    %s %s(%s)\n", icon("•", "-"), text[r.FromClaimID], r.FromClaimID)
+		fmt.Printf("      against %s(%s)\n", text[r.ToClaimID], r.ToClaimID)
+	}
+	fmt.Println("  To settle one: mnemos resolve <winner-id> --over <loser-id>")
+	fmt.Println("")
+}
+
+// printQuality is `mnemos quality` for a person.
+func printQuality(m query.MemoryQualityMetrics) {
+	fmt.Println("Memory quality")
+	fmt.Printf("  Claims:                 %d\n", m.TotalClaims)
+	fmt.Printf("  Contested:              %d\n", m.ContestedCount)
+	fmt.Printf("  Contradictions:         %d\n", m.ContradictionCount)
+	fmt.Printf("  Stale:                  %d\n", m.StaleCount)
+	fmt.Printf("  Average trust:          %.2f\n", m.AvgTrustScore)
+	fmt.Printf("  Average confidence:     %.2f\n", m.AvgConfidence)
+	fmt.Printf("  Citations per claim:    %.1f\n", m.AvgCitationCount)
+}
+
+// llmProviderName and embedProviderName name the provider in use, which the
+// environment does not when a local Ollama was found.
+func llmProviderName() string {
+	cfg, err := llm.ConfigFromEnv()
+	if err != nil {
+		return "an unconfigured provider"
+	}
+	return string(cfg.Provider)
+}
+
+func embedProviderName() string {
+	cfg, err := embedding.ConfigFromEnv()
+	if err != nil {
+		return "an unconfigured provider"
+	}
+	return string(cfg.Provider)
 }
 
 func printFirstRunHints() {

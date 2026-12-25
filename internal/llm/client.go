@@ -54,6 +54,13 @@ const (
 	ProviderOpenAICompat Provider = "openai-compat"
 )
 
+// ProviderNone as MNEMOS_LLM_PROVIDER or MNEMOS_EMBED_PROVIDER turns the
+// feature off, including the automatic use of a local Ollama.
+const ProviderNone Provider = "none"
+
+// ErrTurnedOff is what ConfigFromEnv returns for ProviderNone.
+var ErrTurnedOff = errors.New("turned off by the provider setting \"none\"")
+
 // Config holds the parameters needed to construct a Client.
 type Config struct {
 	Provider Provider
@@ -96,7 +103,7 @@ func DefaultBaseURL(p Provider) string {
 
 // ConfigFromEnv reads LLM configuration from environment variables:
 //
-//	MNEMOS_LLM_PROVIDER  — anthropic, openai, gemini, ollama, openai-compat
+//	MNEMOS_LLM_PROVIDER  — anthropic, openai, gemini, ollama, openai-compat, none
 //	MNEMOS_LLM_API_KEY   — API key (required for cloud providers)
 //	MNEMOS_LLM_MODEL     — model override (optional, defaults per provider)
 //	MNEMOS_LLM_BASE_URL  — endpoint override (required for openai-compat)
@@ -113,6 +120,8 @@ func ConfigFromEnv() (Config, error) {
 
 	p := Provider(strings.ToLower(raw))
 	switch p {
+	case ProviderNone:
+		return Config{}, ErrTurnedOff
 	case ProviderAnthropic, ProviderOpenAI, ProviderGemini, ProviderOllama, ProviderOpenAICompat:
 	default:
 		return Config{}, fmt.Errorf("unsupported LLM provider %q (want anthropic, openai, gemini, ollama, or openai-compat)", raw)
