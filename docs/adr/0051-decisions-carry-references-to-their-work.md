@@ -1,11 +1,13 @@
 # ADR 0051: Decisions carry references to the work they belong to
 
-- **Status:** Proposed.
+- **Status:** Accepted, 2026-12-25, by the owner, with one addition: who did it
+  and when must be known (sections 4 to 6).
 - **Date:** 2026-12-25
 - **Deciders:** Felix Geelhaar
 - **Builds on:** ADR 0014 (credit assignment), ADR 0049 (expectations tied to
   decisions)
-- **Adds:** `Decision.References`, the table `decision_refs` in every store,
+- **Adds:** `Decision.References`, the tables `decision_refs` and
+  `decision_ref_history` in every store,
   `decision link` and `decision unlink`, `--ref` on `decision record` and
   `decision list`, and the same on MCP, REST, gRPC and the Go client. Schema
   generation 42 on SQLite.
@@ -64,10 +66,42 @@ mnemos found it in the text; no command writes one yet, and none will without
 being asked.
 
 Searches use `given` references unless suggestions are asked for, and every
-surface that shows a suggestion says so. Accepting one makes it `given`. A
-suggestion never replaces a `given` reference.
+surface that shows a suggestion says so. Accepting one makes it `given`, and
+the history keeps both who suggested it and who accepted it. A suggestion never
+replaces a `given` reference.
 
-### 4. Storage: one table
+### 4. Who: a person, an agent, or unknown
+
+Every reference and every change to one carries who did it:
+
+| field | meaning |
+|---|---|
+| `by_kind` | `person`, `agent` or `unknown` |
+| `by_id` | the user's or agent's id; for an agent without its own id, the name its client gives; empty if unknown |
+| `by_session` | the agent's session, where it is known |
+| `for_user` | the registered user whose credentials or setting an agent used, where known |
+
+- `agent`: the caller uses an agent's token, comes through MCP, or runs the CLI
+  inside a known agent's session.
+- `person`: a registered user, and nothing says that an agent is acting.
+- `unknown`: everything else. It is written as `unknown`, never left out and
+  never filled with a guess.
+
+An agent using a person's token or `MNEMOS_USER_ID` is an agent acting for that
+user, not that user. The machine's login name is not read at all. The kind is
+what mnemos can tell from the call; it is a record, not a proof, since a program
+that hides being an agent looks like the user whose credentials it holds.
+
+A caller cannot state who it is in the request. An id sent in a message body is
+ignored for these fields.
+
+### 5. When: the writer's clock, in UTC
+
+The process that writes sets the time: the server on a hosted brain, the CLI or
+MCP process on a local one. A time sent by a caller is not used. Every surface
+shows it in RFC 3339 with its zone, for example `2026-12-25T22:30:00Z`.
+
+### 6. Storage: the references and their history
 
 ```sql
 CREATE TABLE decision_refs (
@@ -75,49 +109,80 @@ CREATE TABLE decision_refs (
   kind        TEXT NOT NULL,
   ref         TEXT NOT NULL,
   origin      TEXT NOT NULL,
-  created_by  TEXT NOT NULL,
+  by_kind     TEXT NOT NULL,
+  by_id       TEXT NOT NULL,
+  by_session  TEXT NOT NULL,
+  for_user    TEXT NOT NULL,
   created_at  TEXT NOT NULL,
   PRIMARY KEY (decision_id, kind, ref),
   FOREIGN KEY (decision_id) REFERENCES decisions(id) ON DELETE CASCADE
 );
 CREATE INDEX idx_decision_refs_ref ON decision_refs(ref);
+
+CREATE TABLE decision_ref_history (
+  id          INTEGER PRIMARY KEY AUTOINCREMENT,
+  decision_id TEXT NOT NULL,
+  kind        TEXT NOT NULL,
+  ref         TEXT NOT NULL,
+  change      TEXT NOT NULL,  -- given, suggested, accepted, removed
+  by_kind     TEXT NOT NULL,
+  by_id       TEXT NOT NULL,
+  by_session  TEXT NOT NULL,
+  for_user    TEXT NOT NULL,
+  changed_at  TEXT NOT NULL,
+  FOREIGN KEY (decision_id) REFERENCES decisions(id) ON DELETE CASCADE
+);
+CREATE INDEX idx_decision_ref_history_decision ON decision_ref_history(decision_id);
 ```
 
-A table and not a JSON column, because looking up by reference is the point and
-needs an index in every store. On Postgres the table joins the list of
+`decision_refs` holds what is true now, so a lookup by reference stays one
+indexed read. `decision_ref_history` gets one line per change and is never
+updated. Both are written in the same transaction. Recording the same reference
+again changes nothing and adds no line, so the first author stays.
+
+Tables and not a JSON column, because looking up by reference is the point and
+needs an index in every store. On Postgres both tables join the list of
 tenant-scoped tables, and MySQL follows its own tenant rule.
 
 Recording a decision again adds references and removes none. `decision unlink`
-removes one, because a wrong reference must be correctable. Every write goes
-through the governed writer.
+removes one, because a wrong reference must be correctable; the history keeps
+that it was there, who removed it and when. Every write goes through the
+governed writer.
 
-### 5. Trust does not change
+Who and when are shown with every reference on the CLI, MCP, REST, gRPC, in the
+Go client and in the export. `decision show` and its counterparts list the
+history too, so a removed link is visible where someone would look for it.
+
+### 7. Trust does not change
 
 A reference is not evidence. It adds nothing to a belief's trust, to
 corroboration or to credit, and a decision with ten references ranks like one
 with none.
 
-### 6. An older mnemos keeps working on the same brain
+### 8. An older mnemos keeps working on the same brain
 
 No existing table or column changes. An older mnemos opens the file, reads and
-writes decisions, does not see the references, and leaves both the table and the
+writes decisions, does not see the references, and leaves the new tables and the
 schema generation alone. This was tried with a build of 0.141.1's code on a file
 of generation 42 that held an extra table.
 
 `ON DELETE CASCADE` is there for that case: an older mnemos that deletes a
-decision does not know this table, and without the cascade the foreign key would
+decision does not know these tables, and without the cascade the foreign key would
 stop it.
 
 A test keeps this true: it opens a generation-42 brain with the last released
 mnemos, records and lists decisions, and then finds every reference unchanged.
 
-### 7. Deletion removes the references
+### 9. Deleting a decision removes everything about its references
 
-References live and die with their decision. When a decision is deleted, the
-cascade removes its references in the same transaction. This is a privacy rule
-as well as tidiness: a reference can name a private repository or task, so none
-may stay behind without its decision, and nothing keeps a copy or a history of
-a removed one. `decision unlink` removes a single one just as completely.
+When a decision is deleted, the cascade removes its references and their
+history in the same transaction. This is a privacy rule as well as tidiness: a
+reference can name a private repository or task, so none may stay behind without
+its decision.
+
+`decision unlink` is a correction and not a deletion: the removed reference
+stays readable in the history. Its help text says so. To remove a reference
+without a trace, the decision has to be deleted.
 
 Forgetting or retracting a belief does not delete the decisions that rested on
 it, so their references stay. Today the stores can only delete all decisions at
@@ -125,10 +190,10 @@ once; a command that deletes a single one gets this behaviour from the cascade.
 
 Files exported earlier are out of reach: a reference in one stays there.
 
-### 8. Exports
+### 10. Exports
 
 The knowledge export (`mnemos audit`, #637) carries decisions with their
-references. `--no-references` leaves the references out, for a file that goes to
+references and their history. `--no-references` leaves both out, for a file that goes to
 somebody else: they can name private repositories and tasks. It is off by
 default, because an export that silently drops data is the fault #637 describes.
 The documentation names it next to the export command.
@@ -138,6 +203,8 @@ The documentation names it next to the export command.
 - From a task or pull request to its decisions is one command, and decisions
   without an outcome can be found through finished work.
 - Old decisions stay valid without a reference. Nothing is backfilled.
+- A link cannot appear or vanish without a trace, and an agent's link is not
+  mistaken for a person's.
 - Repository names become part of the brain. Whoever shares an export has to
   know the flag.
 - Four stores, five surfaces and the client change together. Parity tests over
@@ -149,6 +216,11 @@ The documentation names it next to the export command.
   tags for one task.
 - **Reuse `claims.source_document` or event metadata.** Rejected: a decision is
   neither, and the field means evidence there.
+- **Mark a removed reference in `decision_refs` instead of a history table.**
+  Rejected: a reference removed and given again, or suggested and then accepted,
+  has more than one author, and one row holds one.
+- **Reuse `created_by` as it is.** Rejected: it holds one id, does not tell a
+  person from their agent, and reads `<system>` when nobody was named.
 - **Store the web address.** Rejected: one task has several addresses, and an
   address invites fetching it.
 - **Refuse to open a newer file in an older mnemos.** Not needed here, since
