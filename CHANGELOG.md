@@ -8,6 +8,30 @@ notable changes.
 
 ## [Unreleased]
 
+### Fixed
+
+- **The documented first questions get an answer (#634).** "What happened with the deployment?"
+  was refused on the quickstart's own text, because recall wanted a stored fact to contain the
+  word "happened". The words of "what happened with", "tell me about" and "what do we know
+  about" no longer count as part of what is asked. A test runs the documented commands.
+- The summary after `mnemos process` shows the contradicting claims with their IDs. It used to
+  suggest a question that could never be answered.
+- When Ollama lacks the model, the warning says so and how to get it, instead of pointing to an
+  API key and account credit. Progress messages name the provider in use.
+- `mnemos quality --human` prints text, not JSON.
+
+### Changed for clients
+
+- "What happened with X" is now answered from any stored fact that names X, where it used to
+  be `insufficient_evidence`. The same goes for "tell me about X" and "what do we know about X".
+
+### Added
+
+- `MNEMOS_LLM_PROVIDER=none` turns language models off, including the automatic use of a local
+  Ollama, which the quickstart now mentions. `MNEMOS_EMBED_PROVIDER=none` does the same for
+  embeddings only. A command that asks for either with `--llm` or `--embed` then stops with an
+  error.
+
 ## [0.141.1] — 2026-12-24
 
 Release archives are now signed with a Sigstore bundle, so a user can verify a download with

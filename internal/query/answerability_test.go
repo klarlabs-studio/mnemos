@@ -49,6 +49,14 @@ func TestTermCoverage(t *testing.T) {
 		{"Why did Orchid drop GraphQL?", "Orchid dropped GraphQL because caching was hard", 1},
 		{distractorOwner, "The Orchid docs explain who reviews changes to the Orchid admin console", 0.75},
 		{distractorShip, "Orchid writes structured audit logs", 0.75},
+		// "What happened with" and "tell me" ask for whatever is known (#634).
+		{"What happened with the deployment?", "The deployment did not succeed in production", 1},
+		{"What's happening with the deployment?", "The deployment did not succeed in production", 1},
+		{"Tell me about the deployment", "The deployment succeeded in production", 1},
+		{"What do we know about response times?", "Response times averaged 45ms", 1},
+		{"What happened with the login?", "The deployment succeeded in production", 0},
+		{"What happened with the staging deployment?", "The deployment succeeded in production", 0.5},
+		{"What happened?", "The deployment succeeded in production", 0},
 		{unknownSubject, "Orchid runs in the ap-south-2 region", 0},
 		// A question made only of function words names nothing to support.
 		{"what is it?", "it is what it is", 0},

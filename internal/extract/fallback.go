@@ -1,7 +1,10 @@
 package extract
 
 import (
+	"errors"
 	"log/slog"
+	"net/http"
+	"strings"
 	"sync/atomic"
 
 	"go.klarlabs.de/mnemos/internal/llm"
@@ -24,9 +27,19 @@ func Fallbacks() int64 { return fallbacks.Load() }
 // fail the same way, so the log says to fix the configuration.
 func recordFallback(reason string, cause error, events int) {
 	fallbacks.Add(1)
-	msg := "llm extraction failed; this batch used rule-based extraction"
-	if llm.IsPermanent(cause) {
-		msg = "llm extraction rejected by the provider (check the API key, account credit and base URL); this batch used rule-based extraction"
+	slog.Warn(fallbackMessage(cause), "reason", reason, "events", events, "error", cause)
+}
+
+// fallbackMessage says what to fix. A local Ollama has no key and no credit:
+// its 404 means the model has not been pulled (#634).
+func fallbackMessage(cause error) string {
+	const used = "; this batch used rule-based extraction"
+	if !llm.IsPermanent(cause) {
+		return "llm extraction failed" + used
 	}
-	slog.Warn(msg, "reason", reason, "events", events, "error", cause)
+	var status *llm.StatusError
+	if errors.As(cause, &status) && status.Status == http.StatusNotFound && strings.HasPrefix(status.Provider, string(llm.ProviderOllama)) {
+		return "llm extraction found no such model in Ollama (get it with `ollama pull <model>`, name another in MNEMOS_LLM_MODEL, or set MNEMOS_LLM_PROVIDER=none)" + used
+	}
+	return "llm extraction rejected by the provider (check the API key, account credit and base URL)" + used
 }

@@ -102,10 +102,12 @@ The answer comes with the source claims, confidence scores, and surfaced contrad
 
 ```bash
 mnemos process meeting-notes.md
-mnemos query "What decisions were made?"
+mnemos query "What did we decide?"
 ```
 
 No API keys required — rule-based extraction and contradiction detection work out of the box.
+
+If Ollama is running on this machine, mnemos uses it by itself for extraction and embeddings, and says so. The model `llama3.2` has to be there (`ollama pull llama3.2`), or name another in `MNEMOS_LLM_MODEL`; without it, mnemos falls back to the rules. `export MNEMOS_LLM_PROVIDER=none` turns Ollama off.
 
 ### Recommended: Add an LLM provider for best results
 
@@ -117,7 +119,7 @@ export MNEMOS_LLM_API_KEY=sk-...
 
 # LLM extraction + embeddings + grounded query answers
 mnemos process --llm --embed meeting-notes.md
-mnemos query --llm "What decisions were made?"
+mnemos query --llm "What did we decide?"
 ```
 
 Without a provider, extraction and contradiction detection still work via rule-based heuristics. Queries use BM25 keyword matching, which works well for simple questions but may miss nuance on longer documents. With `--embed` (or any embedding provider configured), queries upgrade to a **hybrid BM25 + cosine** ranking — see "Query ranking" below for the full signal breakdown.
@@ -609,7 +611,7 @@ most installs touch:
 | Variable | Description |
 |----------|-------------|
 | `MNEMOS_DB_URL` | Storage DSN, dispatched by scheme: `sqlite:///path/mnemos.db`, `memory://`, `postgres://...`, `mysql://...`, `libsql://...` |
-| `MNEMOS_LLM_PROVIDER` / `MNEMOS_LLM_API_KEY` | `anthropic`, `openai`, `gemini`, `ollama` or `openai-compat`, and its key for cloud providers |
+| `MNEMOS_LLM_PROVIDER` / `MNEMOS_LLM_API_KEY` | `anthropic`, `openai`, `gemini`, `ollama`, `openai-compat` or `none` (off, also for a local Ollama), and its key for cloud providers |
 | `MNEMOS_EMBED_PROVIDER` | Embedding provider; falls back to the LLM provider |
 | `MNEMOS_AUTH_DIR` / `MNEMOS_JWT_SECRET` | Where the JWT signing secret lives, or the secret itself (hex, at least 32 bytes) |
 | `MNEMOS_TOKEN` | Bearer token the CLI sends to a hosted registry; the examples above use it too |

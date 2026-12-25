@@ -93,6 +93,8 @@ func ConfigFromEnv() (Config, error) {
 	}
 
 	switch p {
+	case llm.ProviderNone:
+		return Config{}, llm.ErrTurnedOff
 	case llm.ProviderOpenAI, llm.ProviderGemini, llm.ProviderOllama, llm.ProviderOpenAICompat:
 	default:
 		return Config{}, fmt.Errorf("unsupported embedding provider %q", raw)

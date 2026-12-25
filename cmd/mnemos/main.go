@@ -13,6 +13,7 @@ import (
 
 	"go.klarlabs.de/mnemos/internal/config"
 	"go.klarlabs.de/mnemos/internal/domain"
+	"go.klarlabs.de/mnemos/internal/embedding"
 	"go.klarlabs.de/mnemos/internal/extract"
 	"go.klarlabs.de/mnemos/internal/govwrite"
 	"go.klarlabs.de/mnemos/internal/ingest"
@@ -128,6 +129,33 @@ func newExtractor(useLLM bool) (*pipeline.Extractor, error) {
 	return ext, nil
 }
 
+// refuseTurnedOff stops a command that asks by flag for what the settings turn
+// off. `query --llm` would otherwise answer without a model and not say so.
+func refuseTurnedOff(f Flags) error {
+	refuse := func(flag, setting string) error {
+		return &MnemosError{
+			Code:    ExitUsage,
+			Message: fmt.Sprintf("%s was asked for, but %s=none turns it off", flag, setting),
+			Hint:    fmt.Sprintf("Leave out %s, or set %s to a provider", flag, setting),
+		}
+	}
+	if f.LLM {
+		if _, err := llm.ConfigFromEnv(); errors.Is(err, llm.ErrTurnedOff) {
+			return refuse("--llm", "MNEMOS_LLM_PROVIDER")
+		}
+	}
+	if f.Embed {
+		if _, err := embedding.ConfigFromEnv(); errors.Is(err, llm.ErrTurnedOff) {
+			setting := "MNEMOS_EMBED_PROVIDER"
+			if strings.TrimSpace(os.Getenv(setting)) == "" {
+				setting = "MNEMOS_LLM_PROVIDER"
+			}
+			return refuse("--embed", setting)
+		}
+	}
+	return nil
+}
+
 func main() {
 	if len(os.Args) < 2 {
 		printUsage()
@@ -176,12 +204,16 @@ func main() {
 		}
 	}
 
+	if err := refuseTurnedOff(flags); err != nil {
+		exitWithMnemosError(flags.Verbose, err)
+	}
+
 	// Auto-enable LLM and embeddings when Ollama is detected locally
 	// and no explicit provider is configured.
 	if !flags.LLM && os.Getenv("MNEMOS_LLM_PROVIDER") == "" && llm.OllamaAvailable() {
 		flags.LLM = true
 		flags.Embed = true
-		printProgress("ollama detected: enabling LLM extraction and embeddings")
+		printProgress("ollama detected: enabling LLM extraction and embeddings (MNEMOS_LLM_PROVIDER=none turns this off)")
 	}
 
 	if flags.Help {
@@ -941,7 +973,7 @@ func handleExtract(args []string, f Flags) {
 			return err
 		}
 		if f.LLM {
-			printProgress("llm extraction: sending content to %s", os.Getenv("MNEMOS_LLM_PROVIDER"))
+			printProgress("llm extraction: sending content to %s", llmProviderName())
 		}
 		ext, err := newExtractor(f.LLM)
 		if err != nil {
@@ -1125,7 +1157,7 @@ func handleProcess(args []string, f Flags) {
 			return err
 		}
 		if f.LLM {
-			printProgress("llm extraction: sending content to %s", os.Getenv("MNEMOS_LLM_PROVIDER"))
+			printProgress("llm extraction: sending content to %s", llmProviderName())
 		}
 		claims, links, entities, err := ext.ExtractFn(ctx, events)
 		if err != nil {
@@ -1214,7 +1246,7 @@ func handleProcess(args []string, f Flags) {
 			if err := job.SetStatus("embedding", ""); err != nil {
 				return err
 			}
-			printProgress("embedding: generating vectors with %s", os.Getenv("MNEMOS_EMBED_PROVIDER"))
+			printProgress("embedding: generating vectors with %s", embedProviderName())
 			if n, err := pipeline.GenerateEmbeddings(ctx, conn, events); err != nil {
 				// Embedding failure is non-fatal but should be prominent since --embed was explicit.
 				warn := icon("⚠️", "(!)")
@@ -1272,6 +1304,10 @@ func handleQuality(f Flags) {
 		metrics, err := engine.ComputeMemoryQuality(ctx)
 		if err != nil {
 			return fmt.Errorf("compute memory quality: %w", err)
+		}
+		if f.Human {
+			printQuality(metrics)
+			return nil
 		}
 
 		response := map[string]any{
