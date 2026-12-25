@@ -41,6 +41,8 @@ number, and a guess that looks like a record is worse than no record.
   case. Commit ids are stored in lower case too. Paths keep theirs; an absolute
   path or one with `..` is refused.
 - A reference is one line of printable text, at most 512 characters.
+- A decision holds at most 32 references, given and suggested together. One
+  more is refused with that number in the message; none is dropped silently.
 - The forms are GitHub's. Another tracker needs its own form, and an ADR.
 
 `--ref owner/repo#633` on a search finds both `task` and `pull_request`, since
@@ -109,7 +111,21 @@ stop it.
 A test keeps this true: it opens a generation-42 brain with the last released
 mnemos, records and lists decisions, and then finds every reference unchanged.
 
-### 7. Exports
+### 7. Deletion removes the references
+
+References live and die with their decision. When a decision is deleted, the
+cascade removes its references in the same transaction. This is a privacy rule
+as well as tidiness: a reference can name a private repository or task, so none
+may stay behind without its decision, and nothing keeps a copy or a history of
+a removed one. `decision unlink` removes a single one just as completely.
+
+Forgetting or retracting a belief does not delete the decisions that rested on
+it, so their references stay. Today the stores can only delete all decisions at
+once; a command that deletes a single one gets this behaviour from the cascade.
+
+Files exported earlier are out of reach: a reference in one stays there.
+
+### 8. Exports
 
 The knowledge export (`mnemos audit`, #637) carries decisions with their
 references. `--no-references` leaves the references out, for a file that goes to
