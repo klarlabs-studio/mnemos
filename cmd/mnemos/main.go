@@ -13,6 +13,7 @@ import (
 
 	"go.klarlabs.de/mnemos/internal/config"
 	"go.klarlabs.de/mnemos/internal/domain"
+	"go.klarlabs.de/mnemos/internal/embedding"
 	"go.klarlabs.de/mnemos/internal/extract"
 	"go.klarlabs.de/mnemos/internal/govwrite"
 	"go.klarlabs.de/mnemos/internal/ingest"
@@ -128,6 +129,33 @@ func newExtractor(useLLM bool) (*pipeline.Extractor, error) {
 	return ext, nil
 }
 
+// refuseTurnedOff stops a command that asks by flag for what the settings turn
+// off. `query --llm` would otherwise answer without a model and not say so.
+func refuseTurnedOff(f Flags) error {
+	refuse := func(flag, setting string) error {
+		return &MnemosError{
+			Code:    ExitUsage,
+			Message: fmt.Sprintf("%s was asked for, but %s=none turns it off", flag, setting),
+			Hint:    fmt.Sprintf("Leave out %s, or set %s to a provider", flag, setting),
+		}
+	}
+	if f.LLM {
+		if _, err := llm.ConfigFromEnv(); errors.Is(err, llm.ErrTurnedOff) {
+			return refuse("--llm", "MNEMOS_LLM_PROVIDER")
+		}
+	}
+	if f.Embed {
+		if _, err := embedding.ConfigFromEnv(); errors.Is(err, llm.ErrTurnedOff) {
+			setting := "MNEMOS_EMBED_PROVIDER"
+			if strings.TrimSpace(os.Getenv(setting)) == "" {
+				setting = "MNEMOS_LLM_PROVIDER"
+			}
+			return refuse("--embed", setting)
+		}
+	}
+	return nil
+}
+
 func main() {
 	if len(os.Args) < 2 {
 		printUsage()
@@ -174,6 +202,10 @@ func main() {
 		if fileInfo, _ := os.Stdout.Stat(); fileInfo != nil && fileInfo.Mode()&os.ModeCharDevice != 0 {
 			flags.Human = true
 		}
+	}
+
+	if err := refuseTurnedOff(flags); err != nil {
+		exitWithMnemosError(flags.Verbose, err)
 	}
 
 	// Auto-enable LLM and embeddings when Ollama is detected locally

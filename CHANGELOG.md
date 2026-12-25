@@ -20,11 +20,17 @@ notable changes.
   API key and account credit. Progress messages name the provider in use.
 - `mnemos quality --human` prints text, not JSON.
 
+### Changed for clients
+
+- "What happened with X" is now answered from any stored fact that names X, where it used to
+  be `insufficient_evidence`. The same goes for "tell me about X" and "what do we know about X".
+
 ### Added
 
 - `MNEMOS_LLM_PROVIDER=none` turns language models off, including the automatic use of a local
   Ollama, which the quickstart now mentions. `MNEMOS_EMBED_PROVIDER=none` does the same for
-  embeddings only.
+  embeddings only. A command that asks for either with `--llm` or `--embed` then stops with an
+  error.
 
 ## [0.141.1] — 2026-12-24
 
