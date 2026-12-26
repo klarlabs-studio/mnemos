@@ -112,6 +112,18 @@ the next number. Recording the same again adds nothing.
 | beliefs | added, never removed |
 | `chosen_at`, `created_at`, first recorder | kept |
 
+**Clarified on 2026-12-26, no new decision:**
+
+- The failed outcome and the refuted beliefs of a decision follow the rule for
+  the outcome: replaced when given, kept when empty.
+- The scope is one value. A given service, environment or team replaces all
+  three.
+- An empty value never removes an outcome or a scope. To correct a wrong one,
+  record the decision again under its id with the right value; the wrong one
+  stays readable in the history. When there is no right value, or the wrong one
+  must not stay readable, only `decision delete` removes it. The help text and
+  the documentation say this where they describe recording again.
+
 All stores follow this table; the memory store differed until now. Attaching an
 outcome to a decision that does not exist is an error.
 
