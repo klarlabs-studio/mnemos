@@ -358,15 +358,15 @@ func (r DecisionRepository) CountAll(ctx context.Context) (int64, error) {
 
 // Delete removes a decision, everything that holds its text or names it, and
 // adds the line that says so.
-func (r DecisionRepository) Delete(ctx context.Context, id string, by domain.WrittenBy) error {
+func (r DecisionRepository) Delete(ctx context.Context, id string, by domain.WrittenBy) (domain.DeletedText, error) {
 	tx, err := r.db.BeginTx(ctx, nil)
 	if err != nil {
-		return fmt.Errorf("begin deleting decision: %w", err)
+		return "", fmt.Errorf("begin deleting decision: %w", err)
 	}
 	defer func() { _ = tx.Rollback() }()
 	// Writers of this decision wait, so that none adds a version meanwhile.
 	if err := r.lock(ctx, tx, id); err != nil {
-		return err
+		return "", err
 	}
 	for _, stmt := range []struct {
 		what, sql string
@@ -381,26 +381,26 @@ func (r DecisionRepository) Delete(ctx context.Context, id string, by domain.Wri
 WHERE JSON_CONTAINS(decision_ids_json, JSON_QUOTE(?))`, []any{id, id}},
 	} {
 		if _, err := tx.ExecContext(ctx, stmt.sql, stmt.args...); err != nil {
-			return fmt.Errorf("delete %s: %w", stmt.what, err)
+			return "", fmt.Errorf("delete %s: %w", stmt.what, err)
 		}
 	}
 	res, err := tx.ExecContext(ctx, "DELETE FROM decisions WHERE id = ?", id)
 	if err != nil {
-		return fmt.Errorf("delete decision: %w", err)
+		return "", fmt.Errorf("delete decision: %w", err)
 	}
 	if n, err := res.RowsAffected(); err != nil {
-		return fmt.Errorf("delete decision: %w", err)
+		return "", fmt.Errorf("delete decision: %w", err)
 	} else if n == 0 {
-		return fmt.Errorf("decision %s %w", id, domain.ErrDecisionNotFound)
+		return "", fmt.Errorf("decision %s %w", id, domain.ErrDecisionNotFound)
 	}
 	by = by.OrUnknown()
 	if _, err := tx.ExecContext(ctx, "INSERT INTO decision_deletions (by_kind, by_id, by_session, for_user, deleted_at) VALUES (?, ?, ?, ?, ?)", string(by.Kind), by.ID, by.Session, by.ForUser, clock.Now().UTC()); err != nil {
-		return fmt.Errorf("record the deletion: %w", err)
+		return "", fmt.Errorf("record the deletion: %w", err)
 	}
 	if err := tx.Commit(); err != nil {
-		return fmt.Errorf("commit deleting decision: %w", err)
+		return "", fmt.Errorf("commit deleting decision: %w", err)
 	}
-	return nil
+	return domain.DeletedTextUntilCleanup, nil
 }
 
 // ListDeletions returns the lines Delete wrote, oldest first.

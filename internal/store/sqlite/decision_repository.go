@@ -67,7 +67,12 @@ func (r DecisionRepository) change(ctx context.Context, id string, kind domain.D
 // tryChange reports whether another writer may have been faster, so that the
 // change has to start again.
 func (r DecisionRepository) tryChange(ctx context.Context, id string, kind domain.DecisionChange, by domain.WrittenBy, next func(current *domain.Decision) (domain.Decision, error)) (again bool, err error) {
-	tx, err := r.db.BeginTx(ctx, nil)
+	conn, err := r.overwriting(ctx)
+	if err != nil {
+		return false, err
+	}
+	defer conn.release()
+	tx, err := conn.BeginTx(ctx, nil)
 	if err != nil {
 		return false, fmt.Errorf("begin decision change: %w", err)
 	}
@@ -320,10 +325,15 @@ func (r DecisionRepository) CountAll(ctx context.Context) (int64, error) {
 
 // Delete removes a decision, everything that holds its text or names it, and
 // adds the line that says so.
-func (r DecisionRepository) Delete(ctx context.Context, id string, by domain.WrittenBy) error {
-	tx, err := r.db.BeginTx(ctx, nil)
+func (r DecisionRepository) Delete(ctx context.Context, id string, by domain.WrittenBy) (domain.DeletedText, error) {
+	conn, err := r.overwriting(ctx)
 	if err != nil {
-		return fmt.Errorf("begin deleting decision: %w", err)
+		return "", err
+	}
+	defer conn.release()
+	tx, err := conn.BeginTx(ctx, nil)
+	if err != nil {
+		return "", fmt.Errorf("begin deleting decision: %w", err)
 	}
 	defer func() { _ = tx.Rollback() }()
 	for _, stmt := range []struct {
@@ -340,26 +350,26 @@ func (r DecisionRepository) Delete(ctx context.Context, id string, by domain.Wri
 WHERE EXISTS (SELECT 1 FROM json_each(incidents.decision_ids_json) WHERE value = ?)`, []any{id, id}},
 	} {
 		if _, err := tx.ExecContext(ctx, stmt.sql, stmt.args...); err != nil {
-			return fmt.Errorf("delete %s: %w", stmt.what, err)
+			return "", fmt.Errorf("delete %s: %w", stmt.what, err)
 		}
 	}
 	res, err := tx.ExecContext(ctx, "DELETE FROM decisions WHERE id = ?", id)
 	if err != nil {
-		return fmt.Errorf("delete decision: %w", err)
+		return "", fmt.Errorf("delete decision: %w", err)
 	}
 	if n, err := res.RowsAffected(); err != nil {
-		return fmt.Errorf("delete decision: %w", err)
+		return "", fmt.Errorf("delete decision: %w", err)
 	} else if n == 0 {
-		return fmt.Errorf("decision %s %w", id, domain.ErrDecisionNotFound)
+		return "", fmt.Errorf("decision %s %w", id, domain.ErrDecisionNotFound)
 	}
 	by = by.OrUnknown()
 	if _, err := tx.ExecContext(ctx, "INSERT INTO decision_deletions (by_kind, by_id, by_session, for_user, deleted_at) VALUES (?, ?, ?, ?, ?)", string(by.Kind), by.ID, by.Session, by.ForUser, clock.Now().UTC().Format(time.RFC3339Nano)); err != nil {
-		return fmt.Errorf("record the deletion: %w", err)
+		return "", fmt.Errorf("record the deletion: %w", err)
 	}
 	if err := tx.Commit(); err != nil {
-		return fmt.Errorf("commit deleting decision: %w", err)
+		return "", fmt.Errorf("commit deleting decision: %w", err)
 	}
-	return nil
+	return conn.emptyLog(ctx), nil
 }
 
 // ListDeletions returns the lines Delete wrote, oldest first.

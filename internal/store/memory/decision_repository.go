@@ -180,11 +180,11 @@ func (r DecisionRepository) CountAll(_ context.Context) (int64, error) {
 
 // Delete removes a decision and everything that names it, and adds the line that
 // says so.
-func (r DecisionRepository) Delete(_ context.Context, id string, by domain.WrittenBy) error {
+func (r DecisionRepository) Delete(_ context.Context, id string, by domain.WrittenBy) (domain.DeletedText, error) {
 	r.state.mu.Lock()
 	defer r.state.mu.Unlock()
 	if _, ok := r.state.decisions[id]; !ok {
-		return fmt.Errorf("decision %s %w", id, domain.ErrDecisionNotFound)
+		return "", fmt.Errorf("decision %s %w", id, domain.ErrDecisionNotFound)
 	}
 	delete(r.state.decisions, id)
 	delete(r.state.decisionBeliefs, id)
@@ -205,7 +205,7 @@ func (r DecisionRepository) Delete(_ context.Context, id string, by domain.Writt
 		r.state.incidents[incidentID] = incident
 	}
 	r.state.decisionDeletions = append(r.state.decisionDeletions, domain.DecisionDeletion{By: by.OrUnknown(), At: clock.Now().UTC()})
-	return nil
+	return domain.DeletedTextGone, nil
 }
 
 // ListDeletions returns the lines Delete wrote, oldest first.

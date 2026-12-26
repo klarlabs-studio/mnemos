@@ -156,6 +156,20 @@ type DecisionDeletion struct {
 	At time.Time
 }
 
+// DeletedText says where a store can still hold the text of a decision it has
+// deleted.
+type DeletedText string
+
+const (
+	// DeletedTextGone means the store overwrote it.
+	DeletedTextGone DeletedText = ""
+	// DeletedTextInLog means that another program was reading the database, so
+	// its write-ahead log could not be emptied yet.
+	DeletedTextInLog DeletedText = "write_ahead_log"
+	// DeletedTextUntilCleanup means the database frees the space itself, later.
+	DeletedTextUntilCleanup DeletedText = "until_database_cleanup"
+)
+
 // DecisionMark is who did something to a decision, and when. A zero At is
 // unknown.
 type DecisionMark struct {

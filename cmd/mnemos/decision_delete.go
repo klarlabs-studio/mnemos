@@ -14,16 +14,31 @@ const decisionDeleteLimits = `This removes the decision, all its versions, its e
 vector, and its id from associations and incidents. It cannot be undone.
 
 It does not reach backups, exports, copies of the database, logs, or anything
-already sent to a model or another program. The database can keep deleted text
-in its files until it reuses the space. Change a password that was recorded;
-deleting it is not enough.
+already sent to a model or another program. Change a password that was
+recorded; deleting it is not enough.
 `
+
+// whereDeletedTextRemains says what the database itself can still hold. A SQLite
+// brain overwrites what this version wrote; what an older mnemos left in free
+// space it cannot know.
+func whereDeletedTextRemains(text domain.DeletedText) string {
+	switch text {
+	case domain.DeletedTextGone:
+		return "The database file no longer holds what this version of mnemos wrote. Copies that an older version left in free space of a SQLite file go only when the file is rewritten: sqlite3 <file> VACUUM."
+	case domain.DeletedTextInLog:
+		return "Another program was reading the database, so the text can still be in its -wal file. It goes at the next checkpoint, at the latest when the last program closes the database."
+	default:
+		return "The database frees the space itself: PostgreSQL with the next vacuum, MySQL with the next purge. Until then the text can still be in its files."
+	}
+}
 
 type decisionDeleteDTO struct {
 	Deleted bool `json:"deleted"`
 	// Kept names what the decision was linked to, which stays.
 	Kept decisionKeptDTO `json:"kept"`
 	Note string          `json:"note"`
+	// Database says what the database's own files can still hold.
+	Database string `json:"database"`
 }
 
 type decisionKeptDTO struct {
@@ -58,7 +73,8 @@ func handleDecisionDelete(ctx context.Context, args []string, f Flags) {
 		fmt.Printf("%s\n%s\n", d.Statement, decisionDeleteLimits)
 	}
 	confirmDestructiveOrExit(f, fmt.Sprintf("Delete decision %s from %s?", d.ID, displayDSN()))
-	if err := w.DeleteDecision(ctx, d.ID); err != nil {
+	text, err := w.DeleteDecision(ctx, d.ID)
+	if err != nil {
 		exitWithMnemosError(false, NewSystemError(err, "delete decision"))
 		return
 	}
@@ -71,6 +87,7 @@ func handleDecisionDelete(ctx context.Context, args []string, f Flags) {
 		Note: "Beliefs, actions, outcomes and the episodes a text came from stay. The history of a belief can still name the decision's id, never its text. " +
 			"What beliefs gained or lost through this decision goes with the next consolidation. " +
 			"Backups, exports, copies and logs are not reached; change a password that was recorded.",
+		Database: whereDeletedTextRemains(text),
 	})
 }
 

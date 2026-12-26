@@ -1,10 +1,13 @@
 package store_test
 
 import (
+	"bytes"
 	"context"
 	"database/sql"
 	"errors"
 	"fmt"
+	"os"
+	"path/filepath"
 	"reflect"
 	"strings"
 	"testing"
@@ -59,7 +62,9 @@ func TestDeleteDecision_AcrossBackends(t *testing.T) {
 				t.Fatal("the search finds nothing before the deletion either")
 			}
 
-			must(conn.Decisions.Delete(ctx, id, agent))
+			if _, err := conn.Decisions.Delete(ctx, id, agent); err != nil {
+				t.Fatal(err)
+			}
 
 			for _, word := range []string{id, text} {
 				if left := whereStored(t, conn, b.name, word); len(left) > 0 {
@@ -69,7 +74,7 @@ func TestDeleteDecision_AcrossBackends(t *testing.T) {
 			for name, err := range map[string]error{
 				"GetByID":       second(conn.Decisions.GetByID(ctx, id)),
 				"ListVersions":  second(conn.Decisions.ListVersions(ctx, id)),
-				"a second time": conn.Decisions.Delete(ctx, id, agent),
+				"a second time": second(conn.Decisions.Delete(ctx, id, agent)),
 			} {
 				if !errors.Is(err, domain.ErrDecisionNotFound) {
 					t.Errorf("%s after the deletion: %v", name, err)
@@ -172,4 +177,103 @@ func whereStored(t *testing.T, conn *store.Conn, backend, word string) []string 
 		}
 	}
 	return out
+}
+
+// The text is gone from the files too, not only from the tables. It was recorded
+// again before, long and short, among other decisions that make rows move.
+func TestDeleteDecision_LeavesNoTextInTheFiles(t *testing.T) {
+	ctx := context.Background()
+	const secret = "hunter2-was-the-password"
+	for _, scheme := range []string{"sqlite", "libsql"} {
+		for _, repeats := range []int{1, 8, 60, 600} {
+			t.Run(fmt.Sprintf("%s, %d times the text", scheme, repeats), func(t *testing.T) {
+				file := filepath.Join(t.TempDir(), "brain.db")
+				conn, err := store.Open(ctx, scheme+"://"+file)
+				if err != nil {
+					t.Fatal(err)
+				}
+				defer func() { _ = conn.Close() }()
+				record := func(id, text string) {
+					t.Helper()
+					if err := conn.Decisions.Append(ctx, domain.Decision{ID: id, Statement: text, Reasoning: text, Alternatives: []string{text},
+						RiskLevel: domain.RiskLevelLow, ChosenAt: time.Now()}, domain.WrittenBy{}); err != nil {
+						t.Fatal(err)
+					}
+				}
+				others := func(prefix string) {
+					for i := range 60 {
+						record(fmt.Sprintf("dc-%02d-%s", i, prefix), strings.Repeat("other ", 1+i*7%90))
+					}
+				}
+				others("a")
+				text := strings.Repeat(secret+" ", repeats)
+				record("dc-30-secret", "first "+text)
+				record("dc-30-secret", "second "+text)
+				record("dc-30-secret", "corrected")
+				others("b")
+				if inFiles(t, file, secret) == 0 {
+					t.Fatal("the text is not found before the deletion either")
+				}
+				left, err := conn.Decisions.Delete(ctx, "dc-30-secret", domain.WrittenBy{})
+				if err != nil || left != domain.DeletedTextGone {
+					t.Fatalf("deleted, with the text left in %q, %v", left, err)
+				}
+				if n := inFiles(t, file, secret); n != 0 {
+					t.Errorf("the text is still in the files %d times", n)
+				}
+			})
+		}
+	}
+}
+
+// Somebody who reads meanwhile keeps the log from being emptied. The answer
+// says so instead of promising too much.
+func TestDeleteDecision_SaysWhenTheLogIsBusy(t *testing.T) {
+	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+	defer cancel()
+	file := filepath.Join(t.TempDir(), "brain.db")
+	conn, err := store.Open(ctx, "sqlite://"+file)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = conn.Close() }()
+	seedDecisions(t, conn, "dc-1")
+	reader, err := conn.Raw.(*sql.DB).BeginTx(ctx, &sql.TxOptions{ReadOnly: true})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = reader.Rollback() }()
+	var n int
+	if err := reader.QueryRowContext(ctx, "SELECT COUNT(*) FROM decisions").Scan(&n); err != nil {
+		t.Fatal(err)
+	}
+	if left, err := conn.Decisions.Delete(ctx, "dc-1", domain.WrittenBy{}); err != nil || left != domain.DeletedTextInLog {
+		t.Errorf("the text is left in %q, %v; want the log named", left, err)
+	}
+}
+
+func seedDecisions(t *testing.T, conn *store.Conn, ids ...string) {
+	t.Helper()
+	for _, id := range ids {
+		if err := conn.Decisions.Append(context.Background(), domain.Decision{ID: id, Statement: id, RiskLevel: domain.RiskLevelLow, ChosenAt: time.Now()}, domain.WrittenBy{}); err != nil {
+			t.Fatal(err)
+		}
+	}
+}
+
+// inFiles counts word in the database file and in its logs.
+func inFiles(t *testing.T, file, word string) int {
+	t.Helper()
+	n := 0
+	for _, suffix := range []string{"", "-wal", "-journal"} {
+		raw, err := os.ReadFile(file + suffix) //nolint:gosec // the test's own file
+		if errors.Is(err, os.ErrNotExist) {
+			continue
+		}
+		if err != nil {
+			t.Fatal(err)
+		}
+		n += bytes.Count(raw, []byte(word))
+	}
+	return n
 }

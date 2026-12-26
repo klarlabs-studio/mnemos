@@ -979,8 +979,9 @@ type DecisionRepository interface {
 	// holds its text or names it: links to beliefs, expected outcome, search
 	// vector, associations and its id in incidents. In the same transaction it
 	// adds a line that says by whom and when. A decision that is not stored is
-	// an error. Beliefs, actions and outcomes stay.
-	Delete(ctx context.Context, id string, by domain.WrittenBy) error
+	// an error. Beliefs, actions and outcomes stay. It says where the database
+	// itself can still hold the text.
+	Delete(ctx context.Context, id string, by domain.WrittenBy) (domain.DeletedText, error)
 	// ListDeletions returns the lines Delete wrote, oldest first.
 	ListDeletions(ctx context.Context) ([]domain.DecisionDeletion, error)
 	CountAll(ctx context.Context) (int64, error)

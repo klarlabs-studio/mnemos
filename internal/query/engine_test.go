@@ -850,7 +850,9 @@ func (r fakeDecisionRepo) ListVersions(_ context.Context, _ string) ([]domain.De
 	return nil, nil
 }
 
-func (fakeDecisionRepo) Delete(context.Context, string, domain.WrittenBy) error { return nil }
+func (fakeDecisionRepo) Delete(context.Context, string, domain.WrittenBy) (domain.DeletedText, error) {
+	return domain.DeletedTextGone, nil
+}
 func (fakeDecisionRepo) ListDeletions(context.Context) ([]domain.DecisionDeletion, error) {
 	return nil, nil
 }

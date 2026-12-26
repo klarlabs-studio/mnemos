@@ -361,7 +361,7 @@ func TestDecisionCommands_Delete(t *testing.T) {
 	must("decision", "show", "dc-1")
 
 	out := must("decision", "delete", "dc-1", "--yes")
-	for _, part := range []string{`"deleted": true`, `"outcome_id": "oc-1"`, "change a password"} {
+	for _, part := range []string{`"deleted": true`, `"outcome_id": "oc-1"`, "change a password", "no longer holds"} {
 		if !strings.Contains(out, part) {
 			t.Errorf("the answer lacks %s: %s", part, out)
 		}

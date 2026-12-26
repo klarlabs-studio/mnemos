@@ -313,7 +313,9 @@ Record real operational changes and their observed results so the synthesis laye
 
 - the beliefs, actions, outcomes and episodes it was linked to. A belief's history can still name the decision's id, never its text. What beliefs gained or lost through the decision goes with the next consolidation;
 - one line that says a decision was deleted, by whom and when, without its id: `mnemos decision history --deletions`;
-- everything outside the database: backups, exports, copies, logs, and what was already sent to a model. The database itself can keep deleted text in its files until it reuses the space. So change a password that was recorded; deleting it is not enough.
+- everything outside the database: backups, exports, copies, logs, and what was already sent to a model. So change a password that was recorded; deleting it is not enough.
+
+In a SQLite or local libSQL brain, the text is overwritten in the database file and its log is emptied. If another program is reading at that moment, the command says that the log still holds it. Two cases it cannot reach: copies that a version before this one left in free space of the file, which go when the file is rewritten (`sqlite3 <file> VACUUM`), and Postgres and MySQL, which free deleted rows themselves with their next vacuum or purge.
 
 ### Markdown round-trip + history (v0.13+)
 

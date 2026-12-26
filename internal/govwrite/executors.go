@@ -418,18 +418,19 @@ func (e deleteDecisionExecutor) Execute(ctx context.Context, input any, _ axidom
 	if !ok {
 		return axidomain.ExecutionResult{}, nil, fmt.Errorf("delete_decision: unexpected input %T", input)
 	}
-	if err := e.conn.Decisions.Delete(ctx, in.DecisionID, in.By); err != nil {
+	text, err := e.conn.Decisions.Delete(ctx, in.DecisionID, in.By)
+	if err != nil {
 		return axidomain.ExecutionResult{}, nil, err
 	}
-	return axidomain.ExecutionResult{Data: true, Summary: "deleted a decision"},
+	return axidomain.ExecutionResult{Data: text, Summary: "deleted a decision"},
 		ev("mnemos.delete.decision", map[string]any{"by_kind": string(in.By.OrUnknown().Kind)}), nil
 }
 
 // DeleteDecision deletes one decision with all its versions and everything that
-// names it, and leaves a line that says by whom and when.
-func (w *Writer) DeleteDecision(ctx context.Context, id string) error {
-	_, err := dispatch[bool](ctx, w, actionDeleteDecision, deleteDecisionInput{DecisionID: id, By: attribution.From(ctx, "")})
-	return err
+// names it, and leaves a line that says by whom and when. It returns where the
+// database can still hold the text.
+func (w *Writer) DeleteDecision(ctx context.Context, id string) (domain.DeletedText, error) {
+	return dispatch[domain.DeletedText](ctx, w, actionDeleteDecision, deleteDecisionInput{DecisionID: id, By: attribution.From(ctx, "")})
 }
 
 // --- Playbook ---
