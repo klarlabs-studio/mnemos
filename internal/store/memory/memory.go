@@ -152,6 +152,7 @@ type state struct {
 	decisions         map[string]storedDecision
 	decisionOrder     []string
 	decisionBeliefs   map[string]map[string]struct{} // decision_id -> set of claim_ids
+	decisionVersions  map[string][]domain.DecisionVersion
 	playbooks         map[string]storedPlaybook
 	playbookOrder     []string
 	playbookLessons   map[string]map[string]struct{} // playbook_id -> set of lesson_ids
@@ -206,6 +207,7 @@ func newState() *state {
 		lessonEvidence:    map[string]map[string]struct{}{},
 		decisions:         map[string]storedDecision{},
 		decisionBeliefs:   map[string]map[string]struct{}{},
+		decisionVersions:  map[string][]domain.DecisionVersion{},
 		playbooks:         map[string]storedPlaybook{},
 		playbookLessons:   map[string]map[string]struct{}{},
 		lessonVersions:    map[string][]storedEntityVersion{},
@@ -265,6 +267,7 @@ func (s *state) clear() {
 	s.decisions = map[string]storedDecision{}
 	s.decisionOrder = nil
 	s.decisionBeliefs = map[string]map[string]struct{}{}
+	s.decisionVersions = map[string][]domain.DecisionVersion{}
 	s.playbooks = map[string]storedPlaybook{}
 	s.playbookOrder = nil
 	s.playbookLessons = map[string]map[string]struct{}{}

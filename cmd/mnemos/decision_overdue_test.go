@@ -41,7 +41,7 @@ func TestOverdueDecisions_SameOnEverySurface(t *testing.T) {
 		{"dc-later", []string{"cl-run-a"}, future},
 		{"dc-plain", nil, time.Time{}},
 	} {
-		if err := f.conn.Decisions.Append(ctx, domain.Decision{ID: d.id, Statement: d.id, RiskLevel: domain.RiskLevelLow, Beliefs: d.beliefs, ChosenAt: past}); err != nil {
+		if err := f.conn.Decisions.Append(ctx, domain.Decision{ID: d.id, Statement: d.id, RiskLevel: domain.RiskLevelLow, Beliefs: d.beliefs, ChosenAt: past}, domain.WrittenBy{}); err != nil {
 			t.Fatal(err)
 		}
 		if err := f.conn.Decisions.AppendBeliefs(ctx, d.id, d.beliefs); err != nil {

@@ -1,0 +1,224 @@
+package domain
+
+import (
+	"encoding/json"
+	"fmt"
+	"slices"
+	"time"
+)
+
+// WriterKind says what mnemos knows about who wrote something (ADR 0052). It
+// is a record and not a proof.
+type WriterKind string
+
+const (
+	// WriterPerson is a token issued to a user, on REST or gRPC.
+	WriterPerson WriterKind = "person"
+	// WriterAgent is an agent's token, a call through MCP, or the CLI run by a
+	// recognised agent.
+	WriterAgent WriterKind = "agent"
+	// WriterConfiguredUser is a user id from the settings: every agent started
+	// from that shell has it too, so it does not show who was typing.
+	WriterConfiguredUser WriterKind = "configured_user"
+	// WriterUnknown is everything else.
+	WriterUnknown WriterKind = "unknown"
+)
+
+// WrittenBy names who made a change, as far as mnemos can see. A caller cannot
+// state it.
+type WrittenBy struct {
+	Kind WriterKind
+	// ID is the user's or agent's id, empty when unknown.
+	ID string
+	// Session is the agent's session, where it is known.
+	Session string
+	// ForUser is the registered user whose token or setting an agent used.
+	ForUser string
+}
+
+// OrUnknown returns by with an empty kind written out as unknown.
+func (by WrittenBy) OrUnknown() WrittenBy {
+	if by.Kind == "" {
+		by.Kind = WriterUnknown
+	}
+	return by
+}
+
+// DecisionChange is what a version of a decision came from.
+type DecisionChange string
+
+const (
+	// DecisionRecorded is the first record.
+	DecisionRecorded DecisionChange = "recorded"
+	// DecisionRevised is the decision recorded again with other content.
+	DecisionRevised DecisionChange = "revised"
+	// DecisionOutcomeAttached is an outcome attached or replaced.
+	DecisionOutcomeAttached DecisionChange = "outcome_attached"
+	// DecisionImported is a state that no version accounts for: the decision
+	// is from before mnemos kept versions, or a mnemos that keeps none changed
+	// it. It is saved when the decision next changes.
+	DecisionImported DecisionChange = "imported"
+)
+
+// DecisionVersion is a decision as it was after one change.
+type DecisionVersion struct {
+	DecisionID string
+	Version    int // 1, 2, 3 …
+	Change     DecisionChange
+	State      Decision
+	By         WrittenBy
+	// At is the writing process's clock, UTC.
+	At time.Time
+}
+
+// RecordedAgain returns the decision that results from recording next under
+// the id of d (ADR 0052, section 5). Every store follows it:
+//
+//   - statement, plan, reasoning, risk and alternatives are replaced;
+//   - outcome and scope are replaced when given and kept when empty;
+//   - beliefs are added, never removed;
+//   - the time of the choice, the first recorder and the time of recording stay.
+func (d Decision) RecordedAgain(next Decision) Decision {
+	out := next
+	out.ID, out.ChosenAt, out.CreatedBy, out.CreatedAt = d.ID, d.ChosenAt, d.CreatedBy, d.CreatedAt
+	if next.OutcomeID == "" {
+		out.OutcomeID = d.OutcomeID
+	}
+	if next.FailedOutcomeID == "" {
+		out.FailedOutcomeID = d.FailedOutcomeID
+	}
+	if len(next.RefutedBeliefs) == 0 {
+		out.RefutedBeliefs = d.RefutedBeliefs
+	}
+	if next.Scope.IsEmpty() {
+		out.Scope = d.Scope
+	}
+	out.Beliefs = union(d.Beliefs, next.Beliefs)
+	return out
+}
+
+// SameContent reports whether both decisions say the same. Beliefs are a set;
+// the order of alternatives counts.
+func (d Decision) SameContent(other Decision) bool {
+	return d.ID == other.ID && d.Statement == other.Statement && d.Plan == other.Plan &&
+		d.Reasoning == other.Reasoning && d.RiskLevel == other.RiskLevel &&
+		d.OutcomeID == other.OutcomeID && d.FailedOutcomeID == other.FailedOutcomeID &&
+		d.Scope == other.Scope &&
+		slices.Equal(d.Alternatives, other.Alternatives) &&
+		slices.Equal(union(d.Beliefs, nil), union(other.Beliefs, nil)) &&
+		slices.Equal(union(d.RefutedBeliefs, nil), union(other.RefutedBeliefs, nil))
+}
+
+// DecisionVersionsFor returns the versions to store when a decision goes from
+// current to after, in order. current is nil for a new decision, last is its
+// latest stored version, nil without one. Nothing changed means none, and a
+// current state that last does not account for is saved first.
+func DecisionVersionsFor(current *Decision, last *DecisionVersion, after Decision, change DecisionChange, by WrittenBy, at time.Time) []DecisionVersion {
+	if current == nil {
+		return []DecisionVersion{{DecisionID: after.ID, Version: 1, Change: DecisionRecorded, State: after, By: by.OrUnknown(), At: at.UTC()}}
+	}
+	if current.SameContent(after) {
+		return nil
+	}
+	var out []DecisionVersion
+	if v, ok := unaccountedVersion(*current, last); ok {
+		out = append(out, v)
+		last = &v
+	}
+	return append(out, DecisionVersion{
+		DecisionID: after.ID, Version: last.Version + 1, Change: change, State: after, By: by.OrUnknown(), At: at.UTC(),
+	})
+}
+
+// WithCurrentDecision returns a decision's stored versions, oldest first, with
+// its current state at the end when they do not account for it.
+func WithCurrentDecision(stored []DecisionVersion, current Decision) []DecisionVersion {
+	var last *DecisionVersion
+	if len(stored) > 0 {
+		last = &stored[len(stored)-1]
+	}
+	if v, ok := unaccountedVersion(current, last); ok {
+		return append(slices.Clone(stored), v)
+	}
+	return stored
+}
+
+// unaccountedVersion returns the version that saves current, unless last is
+// that state. Without a last version, the decision's own recorder and time are
+// what is known. After one, neither the author nor the time of the change is.
+func unaccountedVersion(current Decision, last *DecisionVersion) (DecisionVersion, bool) {
+	v := DecisionVersion{DecisionID: current.ID, Version: 1, Change: DecisionImported, State: current, By: WrittenBy{Kind: WriterUnknown}}
+	if last != nil {
+		v.Version = last.Version + 1
+		return v, !last.State.SameContent(current)
+	}
+	v.At = current.CreatedAt.UTC()
+	if current.CreatedBy != SystemUser {
+		v.By.ID = current.CreatedBy
+	}
+	return v, true
+}
+
+func union(a, b []string) []string {
+	out := slices.Concat(a, b)
+	slices.Sort(out)
+	return slices.Compact(out)
+}
+
+// decisionPayloadFormat numbers the stored form of a version, so that a later
+// form can be told from this one.
+const decisionPayloadFormat = 1
+
+type decisionPayload struct {
+	Format          int       `json:"format"`
+	ID              string    `json:"id"`
+	Statement       string    `json:"statement"`
+	Plan            string    `json:"plan,omitempty"`
+	Reasoning       string    `json:"reasoning,omitempty"`
+	RiskLevel       string    `json:"risk_level"`
+	Beliefs         []string  `json:"beliefs,omitempty"`
+	Alternatives    []string  `json:"alternatives,omitempty"`
+	OutcomeID       string    `json:"outcome_id,omitempty"`
+	RefutedBeliefs  []string  `json:"refuted_beliefs,omitempty"`
+	FailedOutcomeID string    `json:"failed_outcome_id,omitempty"`
+	Service         string    `json:"service,omitempty"`
+	Env             string    `json:"env,omitempty"`
+	Team            string    `json:"team,omitempty"`
+	ChosenAt        time.Time `json:"chosen_at"`
+	CreatedBy       string    `json:"created_by,omitempty"`
+	CreatedAt       time.Time `json:"created_at"`
+}
+
+// EncodeDecisionState returns the form in which a version keeps d.
+func EncodeDecisionState(d Decision) (string, error) {
+	raw, err := json.Marshal(decisionPayload{
+		Format: decisionPayloadFormat, ID: d.ID, Statement: d.Statement, Plan: d.Plan, Reasoning: d.Reasoning,
+		RiskLevel: string(d.RiskLevel), Beliefs: d.Beliefs, Alternatives: d.Alternatives, OutcomeID: d.OutcomeID,
+		RefutedBeliefs: d.RefutedBeliefs, FailedOutcomeID: d.FailedOutcomeID,
+		Service: d.Scope.Service, Env: d.Scope.Env, Team: d.Scope.Team,
+		ChosenAt: d.ChosenAt.UTC(), CreatedBy: d.CreatedBy, CreatedAt: d.CreatedAt.UTC(),
+	})
+	if err != nil {
+		return "", fmt.Errorf("encode decision %s: %w", d.ID, err)
+	}
+	return string(raw), nil
+}
+
+// DecodeDecisionState reads what EncodeDecisionState wrote. A form from a later
+// mnemos is an error: reading it as this one could leave fields out silently.
+func DecodeDecisionState(raw string) (Decision, error) {
+	var p decisionPayload
+	if err := json.Unmarshal([]byte(raw), &p); err != nil {
+		return Decision{}, fmt.Errorf("decode decision version: %w", err)
+	}
+	if p.Format != decisionPayloadFormat {
+		return Decision{}, fmt.Errorf("decision version has format %d, this mnemos reads %d", p.Format, decisionPayloadFormat)
+	}
+	return Decision{
+		ID: p.ID, Statement: p.Statement, Plan: p.Plan, Reasoning: p.Reasoning, RiskLevel: RiskLevel(p.RiskLevel),
+		Beliefs: p.Beliefs, Alternatives: p.Alternatives, OutcomeID: p.OutcomeID,
+		RefutedBeliefs: p.RefutedBeliefs, FailedOutcomeID: p.FailedOutcomeID,
+		Scope:    Scope{Service: p.Service, Env: p.Env, Team: p.Team},
+		ChosenAt: p.ChosenAt, CreatedBy: p.CreatedBy, CreatedAt: p.CreatedAt,
+	}, nil
+}

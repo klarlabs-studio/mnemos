@@ -115,7 +115,7 @@ func TestWhyWereWeWrong_HydratesDecisions(t *testing.T) {
 	now := time.Now().UTC()
 	if err := conn.Decisions.Append(ctx, domain.Decision{
 		ID: "dc-1", Statement: "ship it", RiskLevel: domain.RiskLevelMedium, ChosenAt: now,
-	}); err != nil {
+	}, domain.WrittenBy{}); err != nil {
 		t.Fatalf("seed decision: %v", err)
 	}
 	if _, err := incident.Open(ctx, conn.Incidents, writer(conn), incident.OpenRequest{

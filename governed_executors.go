@@ -543,7 +543,7 @@ func (e recordDecisionExecutor) Execute(ctx context.Context, input any, _ axidom
 	if err := dom.Validate(); err != nil {
 		return axidomain.ExecutionResult{}, nil, fmt.Errorf("record_decision: %w", err)
 	}
-	if err := m.conn.Decisions.Append(ctx, dom); err != nil {
+	if err := m.conn.Decisions.Append(ctx, dom, domain.WrittenBy{ID: m.actorID}); err != nil {
 		return axidomain.ExecutionResult{}, nil, fmt.Errorf("append decision: %w", err)
 	}
 

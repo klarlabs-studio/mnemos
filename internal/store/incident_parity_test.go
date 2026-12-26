@@ -40,7 +40,7 @@ func TestIncidents_RoundTripAcrossBackends(t *testing.T) {
 			}
 			if err := conn.Decisions.Append(ctx, domain.Decision{
 				ID: "dc-inc-parity", Statement: "ship on friday", RiskLevel: domain.RiskLevelHigh, ChosenAt: opened,
-			}); err != nil {
+			}, domain.WrittenBy{}); err != nil {
 				t.Fatalf("seed decision: %v", err)
 			}
 			write := func(ctx context.Context, inc domain.Incident) (string, error) {

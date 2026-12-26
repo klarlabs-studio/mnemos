@@ -20,7 +20,7 @@ func TestGRPC_IncidentLifecycle(t *testing.T) {
 	now := time.Now().UTC()
 	if err := conn.Decisions.Append(context.Background(), domain.Decision{
 		ID: "dc-1", Statement: "ship it", RiskLevel: domain.RiskLevelHigh, ChosenAt: now,
-	}); err != nil {
+	}, domain.WrittenBy{}); err != nil {
 		t.Fatalf("seed decision: %v", err)
 	}
 

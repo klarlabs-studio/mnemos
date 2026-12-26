@@ -382,7 +382,7 @@ func (e decisionExecutor) Execute(ctx context.Context, input any, _ axidomain.Ca
 	if !ok {
 		return axidomain.ExecutionResult{}, nil, fmt.Errorf("write_decision: unexpected input %T", input)
 	}
-	if err := e.conn.Decisions.Append(ctx, in.Decision); err != nil {
+	if err := e.conn.Decisions.Append(ctx, in.Decision, domain.WrittenBy{ID: in.Decision.CreatedBy}); err != nil {
 		return axidomain.ExecutionResult{}, nil, fmt.Errorf("append decision: %w", err)
 	}
 	return axidomain.ExecutionResult{
@@ -590,7 +590,7 @@ func (e attachOutcomeExecutor) Execute(ctx context.Context, input any, _ axidoma
 	if !ok {
 		return axidomain.ExecutionResult{}, nil, fmt.Errorf("attach_outcome: unexpected input %T", input)
 	}
-	if err := e.conn.Decisions.AttachOutcome(ctx, in.DecisionID, in.OutcomeID); err != nil {
+	if err := e.conn.Decisions.AttachOutcome(ctx, in.DecisionID, in.OutcomeID, domain.WrittenBy{ID: in.Actor}); err != nil {
 		return axidomain.ExecutionResult{}, nil, fmt.Errorf("attach outcome: %w", err)
 	}
 	if err := autoedge.OnDecisionOutcomeAttached(ctx, e.conn.Decisions, e.conn.Outcomes, e.conn.EntityRels, in.DecisionID, in.OutcomeID, in.Actor); err != nil {

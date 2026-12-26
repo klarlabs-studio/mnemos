@@ -191,6 +191,18 @@ type DecisionBelief struct {
 	ClaimID    string `json:"claim_id"`
 }
 
+type DecisionVersion struct {
+	DecisionID  string `json:"decision_id"`
+	Version     int64  `json:"version"`
+	Change      string `json:"change"`
+	PayloadJson string `json:"payload_json"`
+	ByKind      string `json:"by_kind"`
+	ByID        string `json:"by_id"`
+	BySession   string `json:"by_session"`
+	ForUser     string `json:"for_user"`
+	ChangedAt   string `json:"changed_at"`
+}
+
 type Embedding struct {
 	EntityID   string `json:"entity_id"`
 	EntityType string `json:"entity_type"`
@@ -334,6 +346,12 @@ type PlaybookVersion struct {
 	PayloadJson string `json:"payload_json"`
 	ValidFrom   string `json:"valid_from"`
 	ValidTo     string `json:"valid_to"`
+}
+
+type RecallExposure struct {
+	SessionID string `json:"session_id"`
+	ClaimID   string `json:"claim_id"`
+	ExposedAt string `json:"exposed_at"`
 }
 
 type Relationship struct {

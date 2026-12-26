@@ -153,7 +153,7 @@ func TestClient_Incidents_AgainstServe(t *testing.T) {
 	f := newRunScopeFixture(t)
 	ctx := context.Background()
 	now := time.Now().UTC()
-	if err := f.conn.Decisions.Append(ctx, domain.Decision{ID: "dc-1", Statement: "ship friday", RiskLevel: domain.RiskLevelHigh, ChosenAt: now}); err != nil {
+	if err := f.conn.Decisions.Append(ctx, domain.Decision{ID: "dc-1", Statement: "ship friday", RiskLevel: domain.RiskLevelHigh, ChosenAt: now}, domain.WrittenBy{}); err != nil {
 		t.Fatalf("seed decision: %v", err)
 	}
 	c := client.New(f.srv.URL, client.WithToken(f.openToken(t, []string{domain.ScopeClaimsWrite})))

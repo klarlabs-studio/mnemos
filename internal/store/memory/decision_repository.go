@@ -3,6 +3,7 @@ package memory
 import (
 	"context"
 	"fmt"
+	"slices"
 	"sort"
 	"time"
 
@@ -16,43 +17,103 @@ type DecisionRepository struct {
 	state *state
 }
 
-// Append upserts a decision and seeds its belief link rows.
-func (r DecisionRepository) Append(_ context.Context, decision domain.Decision) error {
+// Append records the decision, or records it again under its id by the rules of
+// [domain.Decision.RecordedAgain], and keeps every state it has had.
+func (r DecisionRepository) Append(_ context.Context, decision domain.Decision, by domain.WrittenBy) error {
 	if err := decision.Validate(); err != nil {
 		return fmt.Errorf("invalid decision: %w", err)
 	}
 	r.state.mu.Lock()
 	defer r.state.mu.Unlock()
-	createdAt := decision.CreatedAt
-	if createdAt.IsZero() {
-		createdAt = clock.Now().UTC()
+	if current := r.currentLocked(decision.ID); current != nil {
+		return r.changeLocked(current, current.RecordedAgain(decision), domain.DecisionRevised, by)
 	}
-	stored := storedDecision{
-		ID:              decision.ID,
-		Statement:       decision.Statement,
-		Plan:            decision.Plan,
-		Reasoning:       decision.Reasoning,
-		RiskLevel:       decision.RiskLevel,
-		Alternatives:    append([]string(nil), decision.Alternatives...),
-		OutcomeID:       decision.OutcomeID,
-		Scope:           decision.Scope,
-		ChosenAt:        decision.ChosenAt.UTC(),
-		CreatedBy:       actorOr(decision.CreatedBy),
-		CreatedAt:       createdAt.UTC(),
-		RefutedBeliefs:  append([]string(nil), decision.RefutedBeliefs...),
-		FailedOutcomeID: decision.FailedOutcomeID,
+	first := decision
+	first.CreatedBy, first.ChosenAt = actorOr(decision.CreatedBy), decision.ChosenAt.UTC()
+	if first.CreatedAt.IsZero() {
+		first.CreatedAt = clock.Now()
 	}
-	if _, exists := r.state.decisions[decision.ID]; !exists {
-		r.state.decisionOrder = append(r.state.decisionOrder, decision.ID)
+	first.CreatedAt = first.CreatedAt.UTC()
+	return r.changeLocked(nil, first, domain.DecisionRecorded, by)
+}
+
+// changeLocked stores after and the versions that account for it. The state
+// lock is held.
+func (r DecisionRepository) changeLocked(current *domain.Decision, after domain.Decision, change domain.DecisionChange, by domain.WrittenBy) error {
+	var last *domain.DecisionVersion
+	if stored := r.state.decisionVersions[after.ID]; len(stored) > 0 {
+		last = &stored[len(stored)-1]
 	}
-	r.state.decisions[decision.ID] = stored
-	if r.state.decisionBeliefs[decision.ID] == nil {
-		r.state.decisionBeliefs[decision.ID] = map[string]struct{}{}
+	versions := domain.DecisionVersionsFor(current, last, after, change, by, clock.Now())
+	if len(versions) == 0 {
+		return nil
 	}
-	for _, cid := range decision.Beliefs {
-		r.state.decisionBeliefs[decision.ID][cid] = struct{}{}
+	if current == nil {
+		r.state.decisionOrder = append(r.state.decisionOrder, after.ID)
+	}
+	r.state.decisions[after.ID] = storedDecision{
+		ID:              after.ID,
+		Statement:       after.Statement,
+		Plan:            after.Plan,
+		Reasoning:       after.Reasoning,
+		RiskLevel:       after.RiskLevel,
+		Alternatives:    slices.Clone(after.Alternatives),
+		OutcomeID:       after.OutcomeID,
+		Scope:           after.Scope,
+		ChosenAt:        after.ChosenAt,
+		CreatedBy:       after.CreatedBy,
+		CreatedAt:       after.CreatedAt,
+		RefutedBeliefs:  slices.Clone(after.RefutedBeliefs),
+		FailedOutcomeID: after.FailedOutcomeID,
+	}
+	r.linkBeliefsLocked(after.ID, after.Beliefs)
+	for _, v := range versions {
+		v.State = cloneDecision(v.State)
+		r.state.decisionVersions[after.ID] = append(r.state.decisionVersions[after.ID], v)
 	}
 	return nil
+}
+
+func (r DecisionRepository) linkBeliefsLocked(decisionID string, claimIDs []string) {
+	if r.state.decisionBeliefs[decisionID] == nil {
+		r.state.decisionBeliefs[decisionID] = map[string]struct{}{}
+	}
+	for _, cid := range claimIDs {
+		r.state.decisionBeliefs[decisionID][cid] = struct{}{}
+	}
+}
+
+// currentLocked returns the stored decision, nil when there is none.
+func (r DecisionRepository) currentLocked(id string) *domain.Decision {
+	stored, ok := r.state.decisions[id]
+	if !ok {
+		return nil
+	}
+	d := stored.toDomain()
+	d.Beliefs = r.beliefsForLocked(id)
+	return &d
+}
+
+// cloneDecision copies the lists, so that no caller can change a kept version.
+func cloneDecision(d domain.Decision) domain.Decision {
+	d.Beliefs, d.Alternatives, d.RefutedBeliefs = slices.Clone(d.Beliefs), slices.Clone(d.Alternatives), slices.Clone(d.RefutedBeliefs)
+	return d
+}
+
+// ListVersions returns every state the decision has had, oldest first and the
+// current one last.
+func (r DecisionRepository) ListVersions(_ context.Context, decisionID string) ([]domain.DecisionVersion, error) {
+	r.state.mu.RLock()
+	defer r.state.mu.RUnlock()
+	current := r.currentLocked(decisionID)
+	if current == nil {
+		return nil, fmt.Errorf("decision %s not found", decisionID)
+	}
+	out := domain.WithCurrentDecision(slices.Clone(r.state.decisionVersions[decisionID]), *current)
+	for i := range out {
+		out[i].State = cloneDecision(out[i].State)
+	}
+	return out, nil
 }
 
 // GetByID returns the decision plus its beliefs.
@@ -78,17 +139,18 @@ func (r DecisionRepository) ListByRiskLevel(_ context.Context, level string) ([]
 	return r.listFiltered(func(s storedDecision) bool { return string(s.RiskLevel) == level }), nil
 }
 
-// AttachOutcome wires an outcome id onto an existing decision.
-func (r DecisionRepository) AttachOutcome(_ context.Context, decisionID, outcomeID string) error {
+// AttachOutcome sets the decision's outcome. The one it replaces stays in the
+// versions.
+func (r DecisionRepository) AttachOutcome(_ context.Context, decisionID, outcomeID string, by domain.WrittenBy) error {
 	r.state.mu.Lock()
 	defer r.state.mu.Unlock()
-	d, ok := r.state.decisions[decisionID]
-	if !ok {
+	current := r.currentLocked(decisionID)
+	if current == nil {
 		return fmt.Errorf("decision %s not found", decisionID)
 	}
-	d.OutcomeID = outcomeID
-	r.state.decisions[decisionID] = d
-	return nil
+	after := *current
+	after.OutcomeID = outcomeID
+	return r.changeLocked(current, after, domain.DecisionOutcomeAttached, by)
 }
 
 // CountAll returns the total number of decisions stored.
@@ -105,6 +167,7 @@ func (r DecisionRepository) DeleteAll(_ context.Context) error {
 	r.state.decisions = map[string]storedDecision{}
 	r.state.decisionOrder = nil
 	r.state.decisionBeliefs = map[string]map[string]struct{}{}
+	r.state.decisionVersions = map[string][]domain.DecisionVersion{}
 	return nil
 }
 

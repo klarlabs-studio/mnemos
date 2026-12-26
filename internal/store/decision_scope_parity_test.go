@@ -33,7 +33,7 @@ func TestDecisionScope_RoundTripAcrossBackends(t *testing.T) {
 			unscoped := scoped
 			unscoped.ID, unscoped.Scope = "dc-scope-none", domain.Scope{}
 			for _, d := range []domain.Decision{scoped, unscoped} {
-				if err := b.conn.Decisions.Append(ctx, d); err != nil {
+				if err := b.conn.Decisions.Append(ctx, d, domain.WrittenBy{}); err != nil {
 					t.Fatalf("append %s: %v", d.ID, err)
 				}
 			}

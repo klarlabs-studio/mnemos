@@ -28,7 +28,7 @@ func seedRiskyDecision(t *testing.T, m *memory, id string, risk domain.RiskLevel
 	if err := m.conn.Decisions.Append(context.Background(), domain.Decision{
 		ID: id, Statement: "decision " + id, RiskLevel: risk,
 		Beliefs: beliefs, ChosenAt: time.Now().UTC(),
-	}); err != nil {
+	}, domain.WrittenBy{}); err != nil {
 		t.Fatalf("seed decision %s: %v", id, err)
 	}
 }

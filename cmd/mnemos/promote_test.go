@@ -322,7 +322,7 @@ func TestDirectSurpriseSource_UsesBackingClaimsNotScope(t *testing.T) {
 	if err := conn.Decisions.Append(ctx, domain.Decision{
 		ID: "D1", Statement: "roll back", RiskLevel: domain.RiskLevelMedium,
 		Beliefs: []string{"C1"}, OutcomeID: "O1", Scope: scope, ChosenAt: now, CreatedAt: now,
-	}); err != nil {
+	}, domain.WrittenBy{}); err != nil {
 		t.Fatalf("append decision: %v", err)
 	}
 	_ = conn.Close()

@@ -843,7 +843,12 @@ type fakeDecisionRepo struct {
 	decisions []domain.Decision
 }
 
-func (r fakeDecisionRepo) Append(_ context.Context, _ domain.Decision) error { return nil }
+func (r fakeDecisionRepo) Append(_ context.Context, _ domain.Decision, _ domain.WrittenBy) error {
+	return nil
+}
+func (r fakeDecisionRepo) ListVersions(_ context.Context, _ string) ([]domain.DecisionVersion, error) {
+	return nil, nil
+}
 func (r fakeDecisionRepo) GetByID(_ context.Context, id string) (domain.Decision, error) {
 	for _, d := range r.decisions {
 		if d.ID == id {
@@ -864,7 +869,9 @@ func (r fakeDecisionRepo) ListByRiskLevel(_ context.Context, level string) ([]do
 	}
 	return out, nil
 }
-func (r fakeDecisionRepo) AttachOutcome(_ context.Context, _, _ string) error { return nil }
+func (r fakeDecisionRepo) AttachOutcome(_ context.Context, _, _ string, _ domain.WrittenBy) error {
+	return nil
+}
 func (r fakeDecisionRepo) CountAll(_ context.Context) (int64, error) {
 	return int64(len(r.decisions)), nil
 }
