@@ -237,6 +237,9 @@ func handlePush(args []string, _ Flags) {
 	fmt.Printf("  folded:        %d (already held by the registry; stored as redirects)\n", pushedClaims.Folded)
 	fmt.Printf("  relationships: %d\n", pushedRels)
 	fmt.Printf("  embeddings:    %d\n", pushedEmbeddings)
+	if err := warnDecisionsLeftOut(ctx, conn, os.Stderr, "a push"); err != nil {
+		exitWithMnemosError(false, NewSystemError(err, "count decisions"))
+	}
 }
 
 // handlePull downloads all events, claims, and relationships from the

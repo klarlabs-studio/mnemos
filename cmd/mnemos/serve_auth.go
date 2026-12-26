@@ -217,6 +217,8 @@ func requireScope(w http.ResponseWriter, r *http.Request, want string) bool {
 //     context for created_by stamping.
 func jwtAuthMiddleware(verifier *auth.Verifier, h http.Handler, requireTenant, publicReads, metricsPublic bool) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		// Until a token says who calls, nobody is known to write (ADR 0052).
+		r = r.WithContext(attribution.With(r.Context(), domain.WrittenBy{}))
 		if r.Method == http.MethodPost && r.URL.Path == "/v1/leads" {
 			h.ServeHTTP(w, r)
 			return

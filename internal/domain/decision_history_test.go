@@ -101,7 +101,7 @@ func TestParseDecidedBy(t *testing.T) {
 			t.Errorf("%q: got %+v, %v", raw, got, err)
 		}
 	}
-	for _, raw := range []string{"Felix", "person:", "person", ":Felix", "unknown:x", "configured_user:usr_1", "person:a\nb", "person:" + strings.Repeat("x", 201)} {
+	for _, raw := range []string{"Felix", "person:", "person", ":Felix", "unknown:x", "configured_user:usr_1", "person:a\nb", "person:a\u0085b", "person:a\u2028b", "person:a\u202eb", "person:a\u200bb", "person:" + strings.Repeat("x", 201)} {
 		if got, err := ParseDecidedBy(raw); err == nil {
 			t.Errorf("%q was read as %+v", raw, got)
 		}

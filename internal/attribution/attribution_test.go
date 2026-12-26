@@ -97,8 +97,8 @@ func TestFromMCP(t *testing.T) {
 
 // A client chooses its own name, so it can hold anything.
 func TestFromMCP_CleansTheClientsName(t *testing.T) {
-	got := attribution.FromMCP(" evil\nby: Felix (person)\x1b[2J"+strings.Repeat("ä", 300), nil, "", nil).ID
-	if strings.ContainsAny(got, "\n\x1b") || len([]rune(got)) > 200 || !strings.HasPrefix(got, "evilby") {
+	got := attribution.FromMCP(" evil\nby:\u202e\u2066\u200b\u2028\u0085 Felix (person)\x1b[2J"+strings.Repeat("ä", 300), nil, "", nil).ID
+	if strings.ContainsFunc(got, domain.BreaksLine) || len([]rune(got)) > 200 || !strings.HasPrefix(got, "evilby: Felix (person)[2J") {
 		t.Errorf("got %q", got)
 	}
 }

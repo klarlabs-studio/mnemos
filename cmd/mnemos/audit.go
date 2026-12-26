@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"io"
 	"os"
 	"time"
 
@@ -87,6 +88,24 @@ func handleAudit(args []string, flags Flags) {
 		exitWithMnemosError(false, NewSystemError(err, "encode audit export"))
 		return
 	}
+	if err := warnDecisionsLeftOut(ctx, conn, os.Stderr, "this export"); err != nil {
+		exitWithMnemosError(false, NewSystemError(err, "count decisions"))
+	}
+}
+
+// warnDecisionsLeftOut says how many decisions the brain holds that where does
+// not contain, and says nothing when there are none. The export carries them
+// once #637 is done.
+func warnDecisionsLeftOut(ctx context.Context, conn *store.Conn, w io.Writer, where string) error {
+	if conn.Decisions == nil {
+		return nil
+	}
+	n, err := conn.Decisions.CountAll(ctx)
+	if err != nil || n == 0 {
+		return err
+	}
+	_, err = fmt.Fprintf(w, "note: %d decision(s) and their history are not part of %s; a copy of the database keeps them\n", n, where)
+	return err
 }
 
 func buildAuditExport(ctx context.Context, conn *store.Conn, dbPath string, includeEmbeddings bool) (auditExport, error) {

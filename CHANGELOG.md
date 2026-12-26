@@ -33,6 +33,8 @@ notable changes.
   when none is given, and replaces all three when one is. Until now a new value was
   dropped without a word. An empty outcome no longer clears the stored one. To correct a
   wrong value, record the decision again with the right one.
+- `mnemos audit` and `mnemos push` say how many decisions they leave out. The help and the
+  README called the audit export the full knowledge base, which it is not (#637).
 - Attaching an outcome to a decision that does not exist is an error. It used to report
   success and store nothing.
 

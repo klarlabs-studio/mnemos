@@ -127,6 +127,25 @@ the next number. Recording the same again adds nothing.
 All stores follow this table; the memory store differed until now. Attaching an
 outcome to a decision that does not exist is an error.
 
+**Size, measured on 2026-12-26 (SQLite).** A version holds the whole state, so
+it grows with the text and with the number of beliefs. For a decision with about
+1,500 characters of text and three alternatives:
+
+| Beliefs | One version | 50 versions add to the file |
+|---|---|---|
+| 5 | 1.9 KB | 200 KB |
+| 20 | 2.5 KB | 200 KB |
+| 200 | 9.3 KB | 460 KB |
+
+Up to about 4 KB a version takes one page of the file, whatever its size.
+Nothing is pruned: most decisions are recorded once, and recording the same
+again adds nothing.
+
+**Between brains.** Versions stay in the brain that wrote them. `mnemos push`,
+`pull` and `global` promotion carry no decisions at all, and `mnemos audit`
+leaves them out until #637. `audit` and `push` say how many decisions stay
+behind. A copy of the database keeps everything.
+
 ### 6. Decisions stored before
 
 They stay valid, and nothing is written for them until they change. They show

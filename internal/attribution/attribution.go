@@ -166,7 +166,7 @@ const maxNameLength = 200
 // one line.
 func clean(name string) string {
 	name = strings.Map(func(r rune) rune {
-		if r < ' ' || r == 0x7f {
+		if domain.BreaksLine(r) {
 			return -1
 		}
 		return r

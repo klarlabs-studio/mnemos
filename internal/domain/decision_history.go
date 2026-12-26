@@ -51,6 +51,13 @@ func (by WrittenBy) OrUnknown() WrittenBy {
 	return by
 }
 
+// BreaksLine reports whether r can move or hide text next to it when a name is
+// shown: control characters, line and paragraph separators, and format
+// characters such as those that turn the writing direction around.
+func BreaksLine(r rune) bool {
+	return unicode.IsControl(r) || unicode.In(r, unicode.Cf, unicode.Zl, unicode.Zp)
+}
+
 // DecidedBy names who made a decision, as stated. The zero value is unknown.
 type DecidedBy struct {
 	Kind WriterKind // person or agent, empty when unknown
@@ -93,8 +100,8 @@ func (by DecidedBy) Validate() error {
 	if (by.Kind != WriterPerson && by.Kind != WriterAgent) || by.Name == "" {
 		return errors.New("decided by must be person:<name> or agent:<name>")
 	}
-	if utf8.RuneCountInString(by.Name) > maxDecidedByName || strings.ContainsFunc(by.Name, unicode.IsControl) {
-		return fmt.Errorf("the name in decided by must be one line of at most %d characters", maxDecidedByName)
+	if utf8.RuneCountInString(by.Name) > maxDecidedByName || strings.ContainsFunc(by.Name, BreaksLine) {
+		return fmt.Errorf("the name in decided by must be one line of at most %d visible characters", maxDecidedByName)
 	}
 	return nil
 }
