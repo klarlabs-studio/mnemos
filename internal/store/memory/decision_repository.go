@@ -178,6 +178,43 @@ func (r DecisionRepository) CountAll(_ context.Context) (int64, error) {
 	return int64(len(r.state.decisions)), nil
 }
 
+// Delete removes a decision and everything that names it, and adds the line that
+// says so.
+func (r DecisionRepository) Delete(_ context.Context, id string, by domain.WrittenBy) error {
+	r.state.mu.Lock()
+	defer r.state.mu.Unlock()
+	if _, ok := r.state.decisions[id]; !ok {
+		return fmt.Errorf("decision %s %w", id, domain.ErrDecisionNotFound)
+	}
+	delete(r.state.decisions, id)
+	delete(r.state.decisionBeliefs, id)
+	delete(r.state.decisionVersions, id)
+	r.state.decisionOrder = slices.DeleteFunc(r.state.decisionOrder, func(other string) bool { return other == id })
+	delete(r.state.expectations, domain.DecisionExpectationKey(id))
+	delete(r.state.embeddings, embeddingKey{EntityID: id, EntityType: domain.RelEntityDecision})
+	for key, relID := range r.state.entityRelKey {
+		edge := r.state.entityRels[relID]
+		if (edge.FromType == domain.RelEntityDecision && edge.FromID == id) || (edge.ToType == domain.RelEntityDecision && edge.ToID == id) {
+			delete(r.state.entityRels, relID)
+			delete(r.state.entityRelKey, key)
+			r.state.entityRelOrder = slices.DeleteFunc(r.state.entityRelOrder, func(other string) bool { return other == relID })
+		}
+	}
+	for incidentID, incident := range r.state.incidents {
+		incident.DecisionIDs = slices.DeleteFunc(slices.Clone(incident.DecisionIDs), func(other string) bool { return other == id })
+		r.state.incidents[incidentID] = incident
+	}
+	r.state.decisionDeletions = append(r.state.decisionDeletions, domain.DecisionDeletion{By: by.OrUnknown(), At: clock.Now().UTC()})
+	return nil
+}
+
+// ListDeletions returns the lines Delete wrote, oldest first.
+func (r DecisionRepository) ListDeletions(_ context.Context) ([]domain.DecisionDeletion, error) {
+	r.state.mu.RLock()
+	defer r.state.mu.RUnlock()
+	return slices.Clone(r.state.decisionDeletions), nil
+}
+
 // DeleteAll wipes decisions + decision_beliefs.
 func (r DecisionRepository) DeleteAll(_ context.Context) error {
 	r.state.mu.Lock()

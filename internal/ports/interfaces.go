@@ -975,6 +975,14 @@ type DecisionRepository interface {
 	// oldest first, in one read for many. Unlike ListVersions it does not look
 	// at the current state, which the last version may not account for.
 	ListStoredVersions(ctx context.Context, decisionIDs []string) (map[string][]domain.DecisionVersion, error)
+	// Delete removes one decision with all its versions and everything that
+	// holds its text or names it: links to beliefs, expected outcome, search
+	// vector, associations and its id in incidents. In the same transaction it
+	// adds a line that says by whom and when. A decision that is not stored is
+	// an error. Beliefs, actions and outcomes stay.
+	Delete(ctx context.Context, id string, by domain.WrittenBy) error
+	// ListDeletions returns the lines Delete wrote, oldest first.
+	ListDeletions(ctx context.Context) ([]domain.DecisionDeletion, error)
 	CountAll(ctx context.Context) (int64, error)
 	DeleteAll(ctx context.Context) error
 	AppendBeliefs(ctx context.Context, decisionID string, claimIDs []string) error

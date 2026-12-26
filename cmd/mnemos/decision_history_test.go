@@ -1,13 +1,9 @@
 package main
 
 import (
-	"context"
 	"encoding/json"
 	"errors"
 	"net/http"
-	"os"
-	"os/exec"
-	"path/filepath"
 	"reflect"
 	"strings"
 	"testing"
@@ -305,31 +301,7 @@ func TestDecidedBy_IsStatedNotGuessed(t *testing.T) {
 }
 
 func TestDecisionCommands_WhoAndHistory(t *testing.T) {
-	bin, err := os.Executable()
-	if err != nil {
-		t.Fatal(err)
-	}
-	home := t.TempDir()
-	run := func(args ...string) (string, string, int) {
-		t.Helper()
-		ctx, cancel := context.WithTimeout(t.Context(), time.Minute)
-		defer cancel()
-		cmd := exec.CommandContext(ctx, bin, args...)
-		cmd.Dir = home
-		cmd.Env = []string{
-			"PATH=" + os.Getenv("PATH"), "HOME=" + home, "USERPROFILE=" + home, "CLAUDECODE=1",
-			"MNEMOS_DB_URL=sqlite://" + filepath.Join(home, "brain.db"), "MNEMOS_LLM_PROVIDER=none",
-			"MNEMOS_EMBED_PROVIDER=none", runCommandEnv + "=1",
-		}
-		var stdout, stderr strings.Builder
-		cmd.Stdout, cmd.Stderr = &stdout, &stderr
-		err := cmd.Run()
-		var exit *exec.ExitError
-		if err != nil && !errors.As(err, &exit) {
-			t.Fatal(err)
-		}
-		return stdout.String(), stderr.String(), cmd.ProcessState.ExitCode()
-	}
+	run := commandRunner(t)
 	for _, args := range [][]string{
 		{"--id", "dc-1", "--statement", "use sqlite", "--service", "apy", "--env", "prod"},
 		{"--id", "dc-1", "--statement", "use sqlite", "--decided-by", "person:Felix", "--service", "api", "--env", "prod", "--team", "core"},
@@ -367,5 +339,44 @@ func TestDecisionCommands_WhoAndHistory(t *testing.T) {
 		if _, msg, code := run(tt.args...); code != int(ExitUsage) || !strings.Contains(msg, tt.want) {
 			t.Errorf("%v: exit %d, %q; want a usage error with %q", tt.args, code, msg, tt.want)
 		}
+	}
+}
+
+// Nothing is deleted without a clear yes. Afterwards the decision is gone, and
+// one line says that somebody deleted something, but not what.
+func TestDecisionCommands_Delete(t *testing.T) {
+	run := commandRunner(t)
+	must := func(args ...string) string {
+		t.Helper()
+		out, msg, code := run(args...)
+		if code != 0 {
+			t.Fatalf("mnemos %v: exit %d: %s%s", args, code, out, msg)
+		}
+		return out
+	}
+	must("decision", "record", "--id", "dc-1", "--statement", "the password is hunter2", "--risk", "low", "--outcome", "oc-1")
+	if _, msg, code := run("decision", "delete", "dc-1"); code != int(ExitUsage) || !strings.Contains(msg, "--yes") {
+		t.Errorf("without a yes: exit %d, %q", code, msg)
+	}
+	must("decision", "show", "dc-1")
+
+	out := must("decision", "delete", "dc-1", "--yes")
+	for _, part := range []string{`"deleted": true`, `"outcome_id": "oc-1"`, "change a password"} {
+		if !strings.Contains(out, part) {
+			t.Errorf("the answer lacks %s: %s", part, out)
+		}
+	}
+	if strings.Contains(out, "hunter2") {
+		t.Errorf("the answer repeats the text: %s", out)
+	}
+	if list := must("decision", "list"); strings.TrimSpace(list) != "[]" {
+		t.Errorf("still listed: %s", list)
+	}
+	deletions := must("decision", "history", "--deletions")
+	if !strings.Contains(deletions, `"kind": "agent"`) || !strings.Contains(deletions, `"id": "claude-code"`) || strings.Contains(deletions, "dc-1") {
+		t.Errorf("deletions: %s", deletions)
+	}
+	if _, msg, code := run("decision", "delete", "dc-1", "--yes"); code != int(ExitUsage) || !strings.Contains(msg, "there is no decision dc-1") {
+		t.Errorf("a second time: exit %d, %q", code, msg)
 	}
 }

@@ -356,6 +356,75 @@ func (r DecisionRepository) CountAll(ctx context.Context) (int64, error) {
 	return n, nil
 }
 
+// Delete removes a decision, everything that holds its text or names it, and
+// adds the line that says so.
+func (r DecisionRepository) Delete(ctx context.Context, id string, by domain.WrittenBy) error {
+	tx, err := r.db.BeginTx(ctx, nil)
+	if err != nil {
+		return fmt.Errorf("begin deleting decision: %w", err)
+	}
+	defer func() { _ = tx.Rollback() }()
+	// Writers of this decision wait, so that none adds a version meanwhile.
+	if err := r.lock(ctx, tx, id); err != nil {
+		return err
+	}
+	for _, stmt := range []struct {
+		what, sql string
+		args      []any
+	}{
+		{"versions", "DELETE FROM decision_versions WHERE decision_id = ?", []any{id}},
+		{"links to beliefs", "DELETE FROM decision_beliefs WHERE decision_id = ?", []any{id}},
+		{"search vector", "DELETE FROM embeddings WHERE entity_type = ? AND entity_id = ?", []any{domain.RelEntityDecision, id}},
+		{"associations", "DELETE FROM entity_relationships WHERE (from_type = ? AND from_id = ?) OR (to_type = ? AND to_id = ?)", []any{domain.RelEntityDecision, id, domain.RelEntityDecision, id}},
+		{"id in incidents", `UPDATE incidents SET decision_ids_json = (
+	SELECT COALESCE(JSON_ARRAYAGG(j.v), JSON_ARRAY()) FROM JSON_TABLE(decision_ids_json, '$[*]' COLUMNS (v VARCHAR(190) PATH '$')) j WHERE j.v <> ?)
+WHERE JSON_CONTAINS(decision_ids_json, JSON_QUOTE(?))`, []any{id, id}},
+	} {
+		if _, err := tx.ExecContext(ctx, stmt.sql, stmt.args...); err != nil {
+			return fmt.Errorf("delete %s: %w", stmt.what, err)
+		}
+	}
+	res, err := tx.ExecContext(ctx, "DELETE FROM decisions WHERE id = ?", id)
+	if err != nil {
+		return fmt.Errorf("delete decision: %w", err)
+	}
+	if n, err := res.RowsAffected(); err != nil {
+		return fmt.Errorf("delete decision: %w", err)
+	} else if n == 0 {
+		return fmt.Errorf("decision %s %w", id, domain.ErrDecisionNotFound)
+	}
+	by = by.OrUnknown()
+	if _, err := tx.ExecContext(ctx, "INSERT INTO decision_deletions (by_kind, by_id, by_session, for_user, deleted_at) VALUES (?, ?, ?, ?, ?)", string(by.Kind), by.ID, by.Session, by.ForUser, clock.Now().UTC()); err != nil {
+		return fmt.Errorf("record the deletion: %w", err)
+	}
+	if err := tx.Commit(); err != nil {
+		return fmt.Errorf("commit deleting decision: %w", err)
+	}
+	return nil
+}
+
+// ListDeletions returns the lines Delete wrote, oldest first.
+func (r DecisionRepository) ListDeletions(ctx context.Context) ([]domain.DecisionDeletion, error) {
+	rows, err := r.db.QueryContext(ctx, "SELECT by_kind, by_id, by_session, for_user, deleted_at FROM decision_deletions ORDER BY id")
+	if err != nil {
+		return nil, fmt.Errorf("list decision deletions: %w", err)
+	}
+	defer func() { _ = rows.Close() }()
+	out := make([]domain.DecisionDeletion, 0)
+	for rows.Next() {
+		var d domain.DecisionDeletion
+		if err := rows.Scan(&d.By.Kind, &d.By.ID, &d.By.Session, &d.By.ForUser, &d.At); err != nil {
+			return nil, fmt.Errorf("scan decision deletion: %w", err)
+		}
+		d.At = d.At.UTC()
+		out = append(out, d)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, fmt.Errorf("list decision deletions: %w", err)
+	}
+	return out, nil
+}
+
 // DeleteAll wipes decisions + decision_beliefs.
 func (r DecisionRepository) DeleteAll(ctx context.Context) error {
 	if _, err := r.db.ExecContext(ctx, `DELETE FROM decision_beliefs`); err != nil {

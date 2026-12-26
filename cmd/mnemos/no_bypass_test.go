@@ -49,6 +49,8 @@ var storageReadMethods = map[string]bool{
 	// Counts.
 	"CountAll": true, "CountByType": true, "Count": true,
 	"CountClaimsBelowTrust": true,
+	// Decision versions and the lines deletions leave (SELECTs).
+	"ListStoredVersions": true, "ListDeletions": true,
 	// Read-only searches / scorers (no row mutation).
 	"SearchByText": true, "SearchClaimsByVector": true, "AverageTrust": true,
 }

@@ -17,7 +17,7 @@ import (
 // handleDecision routes `mnemos decision <subcommand> ...`.
 func handleDecision(args []string, f Flags) {
 	if len(args) == 0 {
-		exitWithMnemosError(false, NewUserError("usage: mnemos decision <record|list|show|history|observe|attach-outcome>"))
+		exitWithMnemosError(false, NewUserError("usage: mnemos decision <record|list|show|history|observe|attach-outcome|delete>"))
 		return
 	}
 	sub := args[0]
@@ -35,8 +35,10 @@ func handleDecision(args []string, f Flags) {
 		handleDecisionObserve(rest)
 	case "attach-outcome":
 		handleDecisionAttachOutcome(cliWriter(f), rest)
+	case "delete":
+		handleDecisionDelete(cliWriter(f), rest, f)
 	default:
-		exitWithMnemosError(false, NewUserError("unknown decision subcommand %q (want record, list, show, history, observe, attach-outcome)", sub))
+		exitWithMnemosError(false, NewUserError("unknown decision subcommand %q (want record, list, show, history, observe, attach-outcome, delete)", sub))
 	}
 }
 

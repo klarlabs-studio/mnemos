@@ -568,6 +568,17 @@ CREATE TABLE IF NOT EXISTS decision_versions (
   PRIMARY KEY (decision_id, version)
 );
 
+-- One line for each deleted decision: that it happened, by whom and when. It
+-- names neither the decision nor its text (ADR 0052, section 9).
+CREATE TABLE IF NOT EXISTS decision_deletions (
+  id         bigint      GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+  by_kind    text        NOT NULL,
+  by_id      text        NOT NULL,
+  by_session text        NOT NULL,
+  for_user   text        NOT NULL,
+  deleted_at timestamptz NOT NULL
+);
+
 CREATE TABLE IF NOT EXISTS playbooks (
   id            text             PRIMARY KEY,
   trigger       text             NOT NULL,
@@ -727,7 +738,7 @@ DECLARE
   scoped text[] := ARRAY[
     'events','claims','entities','claim_entities','claim_evidence','relationships',
     'compilation_jobs','claim_status_history','claim_validity_history','claim_credit_history','claim_trust_input_history','closed_claim_evidence','closed_relationships','event_dependencies','event_dependency_history','pending_references','recall_exposures','embeddings','agents','actions',
-    'outcomes','lessons','lesson_evidence','decisions','decision_beliefs','decision_versions',
+    'outcomes','lessons','lesson_evidence','decisions','decision_beliefs','decision_versions','decision_deletions',
     'playbooks','playbook_lessons','lesson_versions','playbook_versions',
     'entity_relationships','working_memory_blocks','claim_expectations',
     'cognitive_journal','incidents'

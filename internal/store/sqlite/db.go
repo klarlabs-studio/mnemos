@@ -656,6 +656,17 @@ CREATE TABLE IF NOT EXISTS decision_versions (
 );
 
 -- Phase 6: playbooks + playbook_lessons
+-- One line for each deleted decision: that it happened, by whom and when. It
+-- names neither the decision nor its text (ADR 0052, section 9).
+CREATE TABLE IF NOT EXISTS decision_deletions (
+	id INTEGER PRIMARY KEY AUTOINCREMENT,
+	by_kind TEXT NOT NULL,
+	by_id TEXT NOT NULL,
+	by_session TEXT NOT NULL,
+	for_user TEXT NOT NULL,
+	deleted_at TEXT NOT NULL
+);
+
 CREATE TABLE IF NOT EXISTS playbooks (
 	id TEXT PRIMARY KEY,
 	trigger TEXT NOT NULL,
@@ -907,7 +918,8 @@ CREATE TABLE IF NOT EXISTS relate_token_state (
 // to which agent session.
 // v42 (#638, ADR 0052) adds decision_versions (CREATE TABLE IF NOT EXISTS): who
 // changed a decision, when, and every state it has had. No backfill: a decision
-// from before gets its first version when it next changes.
+// from before gets its first version when it next changes. decision_deletions
+// came later in the same unreleased generation; as a new table it needs no bump.
 const currentSchemaVersion = 42
 
 // addMissingColumn declares one defensive column-add. Each entry is

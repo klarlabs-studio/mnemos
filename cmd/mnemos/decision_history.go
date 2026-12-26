@@ -23,6 +23,11 @@ type decisionWriterDTO struct {
 	ForUser string `json:"for_user,omitempty" jsonschema:"description=The user whose token or setting an agent used"`
 }
 
+func writtenByToDTO(by domain.WrittenBy) decisionWriterDTO {
+	by = by.OrUnknown()
+	return decisionWriterDTO{Kind: string(by.Kind), ID: by.ID, Session: by.Session, ForUser: by.ForUser}
+}
+
 func decisionWriterToDTO(by *mnemos.DecisionWriter) *decisionWriterDTO {
 	if by == nil {
 		return nil
@@ -95,11 +100,7 @@ func decisionHistoryOf(ctx context.Context, conn *store.Conn, id string) (decisi
 	}
 	out := decisionHistoryDTO{DecisionID: id, Versions: make([]decisionVersionDTO, 0, len(versions))}
 	for _, v := range versions {
-		by := v.By.OrUnknown()
-		dto := decisionVersionDTO{
-			Version: v.Version, Change: string(v.Change), At: rfc3339OrEmpty(v.At),
-			By: decisionWriterDTO{Kind: string(by.Kind), ID: by.ID, Session: by.Session, ForUser: by.ForUser},
-		}
+		dto := decisionVersionDTO{Version: v.Version, Change: string(v.Change), At: rfc3339OrEmpty(v.At), By: writtenByToDTO(v.By)}
 		if s := v.State; !v.Unreadable {
 			dto.State = &decisionStateDTO{
 				Statement: s.Statement, Plan: s.Plan, Reasoning: s.Reasoning, RiskLevel: string(s.RiskLevel), Beliefs: s.Beliefs,
@@ -154,11 +155,15 @@ func mcpDecisionHistory(ctx context.Context, in mcpDecisionHistoryInput) (decisi
 }
 
 func handleDecisionHistory(args []string) {
+	ctx := context.Background()
 	if len(args) != 1 {
-		exitWithMnemosError(false, NewUserError("usage: decision history <decision-id>"))
+		exitWithMnemosError(false, NewUserError("usage: decision history <decision-id> | --deletions"))
 		return
 	}
-	ctx := context.Background()
+	if args[0] == "--deletions" {
+		showDecisionDeletions(ctx)
+		return
+	}
 	conn, err := openConn(ctx)
 	if err != nil {
 		exitWithMnemosError(false, NewSystemError(err, "open store"))

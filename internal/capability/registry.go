@@ -602,7 +602,7 @@ var Registry = []Capability{
 			Go: Has("DecisionHistory"), REST: Has("GET /v1/decisions/{id}/history"), GRPC: Has("GetDecisionHistory"),
 			MCP: Has("decision_history"), MCPLite: No(notLite), HTTPLite: No(notLite), Client: Has("GetDecisionHistory"),
 		},
-		Notes: "Reads the versions as the store keeps them (ADR 0052). A state written by a later mnemos in a form this one cannot read is listed with its author and time, without its content.",
+		Notes: "Reads the versions as the store keeps them (ADR 0052). A state written by a later mnemos in a form this one cannot read is listed with its author and time, without its content. Deleting a decision is a command only (mnemos decision delete, which asks first), on no transport: an agent must not remove its own traces with a tool made for people (ADR 0052, section 8).",
 	},
 	{
 		ID: "decision.list", Effect: Read,

@@ -149,6 +149,13 @@ func (v *DecisionVersion) ReadState(raw string) error {
 	return err
 }
 
+// DecisionDeletion says that a decision was deleted, by whom and when. It does
+// not say which: neither id nor text is kept (ADR 0052, section 9).
+type DecisionDeletion struct {
+	By WrittenBy
+	At time.Time
+}
+
 // DecisionMark is who did something to a decision, and when. A zero At is
 // unknown.
 type DecisionMark struct {

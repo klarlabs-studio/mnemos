@@ -67,6 +67,7 @@ const (
 	actionWriteOutcome       = "write_outcome"
 	actionWriteLesson        = "write_lesson"
 	actionWriteDecision      = "write_decision"
+	actionDeleteDecision     = "delete_decision"
 	actionWritePlaybook      = "write_playbook"
 	actionWriteEntityRels    = "write_entity_rels"
 	actionWriteIncident      = "write_incident"
@@ -146,6 +147,8 @@ func actions() []kernel.Action {
 			Description: "Upsert a synthesised or hand-authored lesson."},
 		{Name: actionWriteDecision, Effect: axidomain.EffectWriteLocal, Idempotent: true,
 			Description: "Upsert a decision record."},
+		{Name: actionDeleteDecision, Effect: axidomain.EffectWriteLocal, Idempotent: true,
+			Description: "Delete a decision with its versions and everything that names it."},
 		{Name: actionWritePlaybook, Effect: axidomain.EffectWriteLocal, Idempotent: true,
 			Description: "Upsert a synthesised or hand-authored playbook."},
 		{Name: actionWriteEntityRels, Effect: axidomain.EffectWriteLocal, Idempotent: true,
@@ -211,6 +214,7 @@ func executors(conn *store.Conn) map[string]axidomain.ActionExecutor {
 		kernel.ExecutorRef(actionWriteOutcome):          outcomeExecutor{conn: conn},
 		kernel.ExecutorRef(actionWriteLesson):           lessonExecutor{conn: conn},
 		kernel.ExecutorRef(actionWriteDecision):         decisionExecutor{conn: conn},
+		kernel.ExecutorRef(actionDeleteDecision):        deleteDecisionExecutor{conn: conn},
 		kernel.ExecutorRef(actionWritePlaybook):         playbookExecutor{conn: conn},
 		kernel.ExecutorRef(actionWriteEntityRels):       entityRelsExecutor{conn: conn},
 		kernel.ExecutorRef(actionWriteIncident):         incidentExecutor{conn: conn},

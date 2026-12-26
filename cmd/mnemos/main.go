@@ -1568,6 +1568,8 @@ func printUsage() {
 	fmt.Println("  decision observe <id> <n>            Record the value that arrived for an expected outcome")
 	fmt.Println("  decision show|attach-outcome         Show a decision, or attach an outcome to it")
 	fmt.Println("  decision history <id>                Show what a decision said before, who changed it and when")
+	fmt.Println("                                       (--deletions lists that decisions were deleted, by whom and when)")
+	fmt.Println("  decision delete <id> [--yes]         Delete a decision with all its versions; backups and logs keep theirs")
 	fmt.Println("  action record --kind <k> [...]       Record an operational action")
 	fmt.Println("                                       (--metadata env=<e>,team=<t> scopes the lessons it teaches)")
 	fmt.Println("  action list [--subject S] [--run R]  List recorded actions")

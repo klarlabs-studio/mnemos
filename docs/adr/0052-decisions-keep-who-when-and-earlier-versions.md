@@ -174,10 +174,14 @@ It removes, in one transaction:
 - its links to beliefs, its expected outcome (stored in `claim_expectations`
   under the decision's key) and associations that name it;
 - its id from incidents;
-- its references and their history (ADR 0051).
+- its references and their history (ADR 0051);
+- its search vector, which is made from its text (clarified on 2026-12-26).
 
 It does not remove the beliefs, actions and outcomes it was linked to, nor the
-episodes a text came from. The command says so and names what stays.
+episodes a text came from. The command says so and names what stays. The history
+of a belief can still name the decision's id, never its text, and what beliefs
+gained or lost through the decision goes with the next consolidation (clarified
+on 2026-12-26).
 
 **What deletion does not reach:** backups, exports, copies and replicas of the
 database, server and agent logs, and anything already sent to a model or another

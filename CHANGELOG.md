@@ -55,6 +55,11 @@ notable changes.
   return every version. What mnemos does not know reads `unknown`.
 - `--decided-by person:<name>` or `agent:<name>` states who made a decision, on MCP, REST, gRPC
   and in Go too. mnemos never fills it from who recorded the decision.
+- **`mnemos decision delete <id>` (#638)** removes one decision with all its versions, its
+  expected outcome, its search vector and its id in associations and incidents. It asks first,
+  and there is no such tool on MCP. One line stays, without id or text: that a decision was
+  deleted, by whom and when (`mnemos decision history --deletions`). Backups, exports, copies
+  and logs are not reached, so change a password that was recorded.
 - `mnemos decision record` takes `--service`, `--env` and `--team`, and so do MCP, REST and the
   Go library. Their reads return all three.
 - **Decisions whose result is overdue (#633).** `mnemos decision list --overdue` lists decisions

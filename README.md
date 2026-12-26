@@ -300,6 +300,7 @@ Record real operational changes and their observed results so the synthesis laye
 | `mnemos decision record --statement "..." --risk <low\|medium\|high\|critical> [--belief cl_id]... [--alternative "..."]... [--expect <number> [--tolerance <number>] [--horizon <date>]] [--decided-by person:<name>\|agent:<name>] [--service X] [--env X] [--team X] [--id <id>]` | Record an agent decision with its belief evidence and, if you like, the outcome you expect by a date, who made it and where it applies. With the `--id` of an existing decision, record it again: a wrong value is corrected this way and stays readable in the history |
 | `mnemos decision list [--risk X] [--overdue]` / `mnemos decision show <id>` | Audit recorded decisions; `--overdue` lists those whose date has passed without a result |
 | `mnemos decision history <id>` | Every version of a decision, oldest first, with who made each change and when |
+| `mnemos decision delete <id> [--yes]` | Delete a decision with all its versions |
 | `mnemos decision observe <decision-id> <number>` | Record the value that arrived for a decision's expected outcome |
 | `mnemos decision attach-outcome <decision-id> <outcome-id>` | Wire an outcome onto a previously recorded decision |
 
@@ -307,6 +308,12 @@ Record real operational changes and their observed results so the synthesis laye
 
 - **Who made it** is what the recorder states with `--decided-by`. Without it, the decision reads `unknown`. Mnemos never fills it in from the recorder: an agent that writes down your decision did not make it.
 - **Who recorded or changed it** is what Mnemos sees: a person or an agent by their token, an agent by its MCP client or by the signs it leaves on the command line. A user id from `MNEMOS_USER_ID` or `--as` reads `configured_user`, because every agent started from that shell has it too. This is a record, not a proof.
+
+**Removing a decision.** A wrong value is corrected by recording the decision again, and stays readable in the history. Text that must not stay, such as a password or a name, needs `mnemos decision delete <id>`. It removes the decision, its versions, its expected outcome and search vector, and its id from associations and incidents. What remains:
+
+- the beliefs, actions, outcomes and episodes it was linked to. A belief's history can still name the decision's id, never its text. What beliefs gained or lost through the decision goes with the next consolidation;
+- one line that says a decision was deleted, by whom and when, without its id: `mnemos decision history --deletions`;
+- everything outside the database: backups, exports, copies, logs, and what was already sent to a model. The database itself can keep deleted text in its files until it reuses the space. So change a password that was recorded; deleting it is not enough.
 
 ### Markdown round-trip + history (v0.13+)
 
