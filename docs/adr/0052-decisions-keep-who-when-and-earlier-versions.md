@@ -1,6 +1,7 @@
 # ADR 0052: Decisions keep who, when and their earlier versions
 
-- **Status:** Proposed.
+- **Status:** Accepted, 2026-12-26, by the owner, including `decision delete` and
+  its limits (sections 8 and 9).
 - **Date:** 2026-12-25
 - **Deciders:** Felix Geelhaar
 - **Builds on:** ADR 0014 (credit assignment), ADR 0049 (expectations tied to
