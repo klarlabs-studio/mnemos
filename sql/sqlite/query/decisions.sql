@@ -67,6 +67,12 @@ VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?);
 -- name: CountDecisions :one
 SELECT COUNT(*) FROM decisions;
 
+-- name: DeleteAllDecisionRefs :exec
+DELETE FROM decision_refs;
+
+-- name: DeleteAllDecisionRefHistory :exec
+DELETE FROM decision_ref_history;
+
 -- name: DeleteAllDecisionVersions :exec
 DELETE FROM decision_versions;
 

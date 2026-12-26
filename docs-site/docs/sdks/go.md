@@ -131,6 +131,7 @@ block, err := c.Context(ctx, "chat-session-1", client.ContextOptions{})
 | `c.Recall(ctx, query, opts)` | `GET /v1/recall` |
 | `c.GetClaim` / `SetClaimLifecycle` / `Classify` | `/v1/beliefs/{id}`, `/v1/beliefs/{id}/lifecycle`, `/v1/classify` |
 | `c.ListDecisions` / `c.GetDecision` / `c.GetDecisionHistory` | `/v1/decisions`, `/v1/decisions/{id}`, `/v1/decisions/{id}/history` |
+| `c.LinkDecision` / `c.UnlinkDecision` / `c.ListDecisionsByReference` / `c.GetDecisionReferenceHistory` | `/v1/decisions/{id}/references`, `/v1/decisions?ref=`, `/v1/decisions/{id}/history` |
 | `c.WhoKnows` / `KnowledgeGaps` / `Calibration` / `Hypercorrections` / `Recombinations` | the matching `/v1/*` connected-brain reads |
 | `c.Blocks` / `SetBlock` / `AppendBlock` | `/v1/blocks` |
 | `c.AnalogousClaims(ctx, claimID, …)` | `GET /v1/beliefs/{id}/analogous` |

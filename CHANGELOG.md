@@ -63,6 +63,13 @@ notable changes.
   password that was recorded.
 - `mnemos decision record` takes `--service`, `--env` and `--team`, and so do MCP, REST and the
   Go library. Their reads return all three.
+- **Link a decision to the work it belongs to (#633).** `mnemos decision record --ref
+  pull_request=owner/repo#12` names a task, pull request, commit or ADR, `mnemos decision link`
+  and `unlink` change it later, and `mnemos decision list --ref owner/repo#12` finds the
+  decisions again. The same on MCP, REST, gRPC and in Go. Only exact forms are accepted, up to 32
+  for a decision. Each link keeps who made it and when, and a removed one stays in the history.
+  mnemos never opens what a link names, and a link changes no trust. Libraries that implement
+  `mnemos.Memory` themselves need four new methods.
 - **Decisions whose result is overdue (#633).** `mnemos decision list --overdue` lists decisions
   whose date has passed with neither an observed value nor an outcome. The same on MCP
   (`query_decisions` with `overdue`), REST (`GET /v1/decisions?overdue=true`), gRPC and the Go

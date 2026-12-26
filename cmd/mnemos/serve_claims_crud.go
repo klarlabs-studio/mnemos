@@ -172,6 +172,8 @@ func decisionToDTO(d mnemos.Decision) decisionDTO {
 //
 //	GET  ?limit=        → the decision browse list
 //	GET  ?overdue=true  → only decisions whose outcome is overdue
+//	GET  ?ref=          → only decisions linked to that work; suggested=true
+//	                      also counts links nobody has confirmed
 //	POST                → record a decision (requires claims:write)
 func makeDecisionsHandler(mem mnemos.Memory, gw *govwrite.Writer) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
@@ -190,6 +192,10 @@ func makeDecisionsHandler(mem mnemos.Memory, gw *govwrite.Writer) http.HandlerFu
 				writeError(w, http.StatusBadRequest, "overdue must be true or false")
 				return
 			}
+		}
+		if ref := r.URL.Query().Get("ref"); ref != "" {
+			listDecisionsByReference(w, r, mem, connOf(scopedWriter(r.Context(), gw)), ref, overdue)
+			return
 		}
 		decisions, err := listDecisionsFor(r.Context(), mem, connOf(scopedWriter(r.Context(), gw)), overdue, parseLimitQuery(r, 50))
 		if errors.Is(err, mnemos.ErrExpectationsUnsupported) {
@@ -223,6 +229,7 @@ type recordDecisionRequest struct {
 	Service      string   `json:"service,omitempty"`
 	Env          string   `json:"env,omitempty"`
 	Team         string   `json:"team,omitempty"`
+	References   []string `json:"references,omitempty"`
 	// Expectation is the decision's expected outcome (ADR 0049).
 	Expectation *decisionExpectationInput `json:"expectation,omitempty"`
 }
@@ -264,7 +271,8 @@ func recordDecisionHandler(mem mnemos.Memory, w http.ResponseWriter, r *http.Req
 }
 
 // makeDecisionSubresourceHandler serves GET /v1/decisions/{id},
-// GET /v1/decisions/{id}/history (ADR 0052) and
+// GET /v1/decisions/{id}/history (ADR 0052),
+// POST and DELETE /v1/decisions/{id}/references (ADR 0051) and
 // POST /v1/decisions/{id}/observation (ADR 0049).
 func makeDecisionSubresourceHandler(mem mnemos.Memory, gw *govwrite.Writer) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
@@ -272,6 +280,8 @@ func makeDecisionSubresourceHandler(mem mnemos.Memory, gw *govwrite.Writer) http
 			switch {
 			case parts[0] != "" && parts[1] == "observation":
 				makeDecisionObservationHandler(gw, parts[0])(w, r)
+			case parts[0] != "" && parts[1] == "references":
+				decisionReferencesHandler(scopedMem(r.Context(), mem), parts[0], w, r)
 			case parts[0] != "" && parts[1] == "history":
 				makeDecisionHistoryHandler(gw, parts[0])(w, r)
 			default:

@@ -78,6 +78,24 @@ func (q *Queries) DeleteAllDecisionBeliefs(ctx context.Context) error {
 	return err
 }
 
+const deleteAllDecisionRefHistory = `-- name: DeleteAllDecisionRefHistory :exec
+DELETE FROM decision_ref_history
+`
+
+func (q *Queries) DeleteAllDecisionRefHistory(ctx context.Context) error {
+	_, err := q.db.ExecContext(ctx, deleteAllDecisionRefHistory)
+	return err
+}
+
+const deleteAllDecisionRefs = `-- name: DeleteAllDecisionRefs :exec
+DELETE FROM decision_refs
+`
+
+func (q *Queries) DeleteAllDecisionRefs(ctx context.Context) error {
+	_, err := q.db.ExecContext(ctx, deleteAllDecisionRefs)
+	return err
+}
+
 const deleteAllDecisionVersions = `-- name: DeleteAllDecisionVersions :exec
 DELETE FROM decision_versions
 `

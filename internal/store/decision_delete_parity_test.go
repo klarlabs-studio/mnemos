@@ -48,6 +48,9 @@ func TestDeleteDecision_AcrossBackends(t *testing.T) {
 					{ID: "er-from-" + decision, Kind: domain.RelationshipTypeValidates, FromID: decision, FromType: domain.RelEntityDecision, ToID: "cl-1", ToType: "claim", CreatedAt: now},
 					{ID: "er-to-" + decision, Kind: domain.RelationshipTypeCauses, FromID: "ac-1", FromType: "action", ToID: decision, ToType: domain.RelEntityDecision, CreatedAt: now},
 				}))
+				ref := domain.Reference{Kind: domain.ReferenceTask, Ref: "private/project#7"}
+				must(conn.DecisionRefs.Add(ctx, decision, []domain.Reference{ref, {Kind: domain.ReferenceADR, Ref: "private/project:" + decision + ".md"}}, domain.ReferenceGiven, agent))
+				must(conn.DecisionRefs.Remove(ctx, decision, ref, agent))
 				if conn.Expectations != nil {
 					must(conn.Expectations.Upsert(ctx, domain.Expectation{ClaimID: domain.DecisionExpectationKey(decision), Predicted: 3, CreatedAt: now}))
 				}
@@ -210,6 +213,15 @@ func TestDeleteDecision_LeavesNoTextInTheFiles(t *testing.T) {
 				record("dc-30-secret", "first "+text)
 				record("dc-30-secret", "second "+text)
 				record("dc-30-secret", "corrected")
+				ref := domain.Reference{Kind: domain.ReferenceADR, Ref: "o/r:" + secret + ".md"}
+				for range 3 { // moved about among the others, too
+					if err := conn.DecisionRefs.Add(ctx, "dc-30-secret", []domain.Reference{ref}, domain.ReferenceGiven, domain.WrittenBy{}); err != nil {
+						t.Fatal(err)
+					}
+					if err := conn.DecisionRefs.Remove(ctx, "dc-30-secret", ref, domain.WrittenBy{}); err != nil {
+						t.Fatal(err)
+					}
+				}
 				others("b")
 				if inFiles(t, file, secret) == 0 {
 					t.Fatal("the text is not found before the deletion either")

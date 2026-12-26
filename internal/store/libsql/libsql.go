@@ -96,6 +96,7 @@ func openProvider(ctx context.Context, dsn string) (*store.Conn, error) {
 		Outcomes:      sqlite.NewOutcomeRepository(db),
 		Lessons:       sqlite.NewLessonRepository(db),
 		Decisions:     sqlite.NewDecisionRepository(db),
+		DecisionRefs:  sqlite.NewDecisionReferenceRepository(db),
 		Playbooks:     sqlite.NewPlaybookRepository(db),
 		EntityRels:    sqlite.NewEntityRelationshipRepository(db),
 		Feedback:      sqlite.NewFeedbackRepository(db),

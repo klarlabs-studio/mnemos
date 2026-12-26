@@ -7,6 +7,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"slices"
 	"time"
 
 	"go.klarlabs.de/mnemos/internal/domain"
@@ -32,8 +33,62 @@ type Decision struct {
 	OutcomeBy *Writer    `json:",omitempty"`
 	OutcomeAt *time.Time `json:",omitempty"`
 	// Versions counts the states the decision has had, this one included.
-	Versions    int
+	Versions int
+	// References are the task, pull request, commit or ADR it belongs to, oldest
+	// first (ADR 0051).
+	References  []Reference  `json:",omitempty"`
 	Expectation *Expectation `json:",omitempty"`
+}
+
+// Reference is one piece of work a decision belongs to.
+type Reference struct {
+	// Kind is task, pull_request, commit or adr.
+	Kind string
+	Ref  string
+	// Origin is given, or suggested when mnemos found it in the text and nobody
+	// has confirmed it.
+	Origin string
+	By     Writer
+	At     time.Time
+}
+
+// ReferenceChange is one change to a decision's references: given, suggested,
+// accepted or removed.
+type ReferenceChange struct {
+	Change string
+	Kind   string
+	Ref    string
+	By     Writer
+	At     time.Time
+}
+
+// ReferenceHistory returns every change to a decision's references, oldest
+// first, so that a removed link can still be seen.
+func ReferenceHistory(ctx context.Context, conn *store.Conn, decisionID string) ([]ReferenceChange, error) {
+	changes, err := conn.DecisionRefs.History(ctx, decisionID)
+	if err != nil {
+		return nil, fmt.Errorf("read reference history: %w", err)
+	}
+	out := make([]ReferenceChange, 0, len(changes))
+	for _, c := range changes {
+		out = append(out, ReferenceChange{Change: string(c.Change), Kind: string(c.Kind), Ref: c.Ref, By: WriterOf(c.By), At: c.At})
+	}
+	return out, nil
+}
+
+// WithReference keeps the decisions that carry the reference raw names, in their
+// order. raw is "kind=ref", or "owner/repo#number" for a task or a pull request.
+// A suggestion counts only when suggested is true.
+func WithReference(ctx context.Context, conn *store.Conn, decisions []domain.Decision, raw string, suggested bool) ([]domain.Decision, error) {
+	refs, err := domain.FindReference(raw)
+	if err != nil {
+		return nil, err
+	}
+	ids, err := conn.DecisionRefs.DecisionsWith(ctx, refs, suggested)
+	if err != nil {
+		return nil, fmt.Errorf("find decisions by reference: %w", err)
+	}
+	return slices.DeleteFunc(slices.Clone(decisions), func(d domain.Decision) bool { return !slices.Contains(ids, d.ID) }), nil
 }
 
 // Writer is who made a change, as far as mnemos could see.
@@ -88,6 +143,10 @@ func addOrigins(ctx context.Context, conn *store.Conn, decisions []Decision) err
 	for i, d := range decisions {
 		ids[i] = d.ID
 	}
+	refs, err := conn.DecisionRefs.List(ctx, ids)
+	if err != nil {
+		return fmt.Errorf("read references: %w", err)
+	}
 	stored, err := conn.Decisions.ListStoredVersions(ctx, ids)
 	if err != nil {
 		return fmt.Errorf("read decision versions: %w", err)
@@ -106,6 +165,9 @@ func addOrigins(ctx context.Context, conn *store.Conn, decisions []Decision) err
 			}
 		} else {
 			versions = domain.WithCurrentDecision(versions, d.Decision)
+		}
+		for _, r := range refs[d.ID] {
+			d.References = append(d.References, Reference{Kind: string(r.Kind), Ref: r.Ref, Origin: string(r.Origin), By: WriterOf(r.By), At: r.At})
 		}
 		o := domain.OriginOf(d.Decision, versions)
 		d.DecidedBy = d.Decision.DecidedBy.String()

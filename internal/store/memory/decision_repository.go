@@ -189,6 +189,8 @@ func (r DecisionRepository) Delete(_ context.Context, id string, by domain.Writt
 	delete(r.state.decisions, id)
 	delete(r.state.decisionBeliefs, id)
 	delete(r.state.decisionVersions, id)
+	delete(r.state.decisionRefs, id)
+	delete(r.state.decisionRefHistory, id)
 	r.state.decisionOrder = slices.DeleteFunc(r.state.decisionOrder, func(other string) bool { return other == id })
 	delete(r.state.expectations, domain.DecisionExpectationKey(id))
 	delete(r.state.embeddings, embeddingKey{EntityID: id, EntityType: domain.RelEntityDecision})
@@ -223,6 +225,8 @@ func (r DecisionRepository) DeleteAll(_ context.Context) error {
 	r.state.decisionOrder = nil
 	r.state.decisionBeliefs = map[string]map[string]struct{}{}
 	r.state.decisionVersions = map[string][]domain.DecisionVersion{}
+	r.state.decisionRefs = map[string][]domain.DecisionReference{}
+	r.state.decisionRefHistory = map[string][]domain.DecisionReferenceChange{}
 	return nil
 }
 

@@ -48,7 +48,9 @@ by default, reads included.
 | `GET` | `/v1/recall` | JWT | Advanced recall (`?mode=…`) |
 | `GET` | `/v1/classify` | JWT | Novelty verdict for a candidate statement |
 | `GET` | `/v1/decisions`, `/v1/decisions/{id}` | JWT | Browse recorded decisions, with who decided, recorded and settled them |
-| `GET` | `/v1/decisions/{id}/history` | JWT | Every version of a decision, with who made each change and when |
+| `GET` | `/v1/decisions?ref=owner/repo%2312` | JWT | Decisions that belong to a task, pull request, commit or ADR; `suggested=true` adds links nobody has confirmed |
+| `GET` | `/v1/decisions/{id}/history` | JWT | Every version of a decision and every change to its links, with who made each change and when |
+| `POST`, `DELETE` | `/v1/decisions/{id}/references` | JWT (`claims:write`) | Link a decision to its work (`{"references": ["task=owner/repo#1"]}`), or take a link away (`?ref=`) |
 | `GET` `POST` | `/v1/blocks` | JWT | Working-memory blocks |
 | `GET` `POST` | `/v1/actions`, `/v1/actions/{id}/outcome` | JWT | Skill loop: list / record actions, record outcomes |
 | `GET` | `/v1/outcomes` | JWT | List recorded outcomes |
@@ -117,6 +119,7 @@ Designed to be dropped directly into an agent's system prompt. Layout is fixed s
 | `process_text` | ingest raw text → episodes → beliefs → associations |
 | `record_decision` | persist an agent decision with belief ids + alternatives |
 | `get_decision` / `decision_history` | one decision with who is behind it / every version of it |
+| `link_decision` / `unlink_decision` | link a decision to its task, pull request, commit or ADR / take a link away |
 | `record_action` / `record_outcome` | log operational changes + their results |
 | `synthesize_schemas` / `synthesize_reflexes` | derive higher-order patterns |
 | `query_schemas` / `query_reflex` | read back the derived schemas / reflexes |

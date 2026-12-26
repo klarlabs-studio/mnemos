@@ -214,6 +214,29 @@ type Decision struct {
 	Service  string `json:"service,omitempty"`
 	Env      string `json:"env,omitempty"`
 	Team     string `json:"team,omitempty"`
+	// References are the task, pull request, commit or ADR it belongs to.
+	References []DecisionReference `json:"references,omitempty"`
+}
+
+// DecisionReference is one piece of work a decision belongs to. Kind is "task",
+// "pull_request", "commit" or "adr"; Origin is "given", or "suggested" when the
+// server found it in the text and nobody has confirmed it.
+type DecisionReference struct {
+	Kind   string         `json:"kind"`
+	Ref    string         `json:"ref"`
+	Origin string         `json:"origin"`
+	By     DecisionWriter `json:"by"`
+	At     string         `json:"at,omitempty"`
+}
+
+// DecisionReferenceChange is one change to a decision's references: "given",
+// "suggested", "accepted" or "removed".
+type DecisionReferenceChange struct {
+	Change string         `json:"change"`
+	Kind   string         `json:"kind"`
+	Ref    string         `json:"ref"`
+	By     DecisionWriter `json:"by"`
+	At     string         `json:"at,omitempty"`
 }
 
 // DecisionWriter is who made a change, as far as the server could see. Kind is

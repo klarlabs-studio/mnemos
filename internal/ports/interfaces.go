@@ -990,6 +990,26 @@ type DecisionRepository interface {
 	ListBeliefs(ctx context.Context, decisionID string) ([]string, error)
 }
 
+// DecisionReferenceRepository keeps which task, pull request, commit or ADR a
+// decision belongs to (ADR 0051). A reference is data: it changes no trust, and
+// nothing opens what it names.
+type DecisionReferenceRepository interface {
+	// Add links refs to a decision by the rules of [domain.AddReferences] and
+	// writes a line per change into the history. A decision that is not stored
+	// is an error, and so is one reference too many; then nothing is added.
+	Add(ctx context.Context, decisionID string, refs []domain.Reference, origin domain.ReferenceOrigin, by domain.WrittenBy) error
+	// Remove takes a reference away; the history keeps that it was there. One
+	// that is not there is a [domain.ErrReferenceNotFound].
+	Remove(ctx context.Context, decisionID string, ref domain.Reference, by domain.WrittenBy) error
+	// List returns the references of each decision, oldest first.
+	List(ctx context.Context, decisionIDs []string) (map[string][]domain.DecisionReference, error)
+	// History returns every change to a decision's references, oldest first.
+	History(ctx context.Context, decisionID string) ([]domain.DecisionReferenceChange, error)
+	// DecisionsWith returns the ids of the decisions that carry any of refs. A
+	// suggestion counts only when suggested is true.
+	DecisionsWith(ctx context.Context, refs []domain.Reference, suggested bool) ([]string, error)
+}
+
 // PlaybookRepository persists synthesised playbooks and their link
 // table back to the lessons that justified them. Playbooks are
 // upsert-by-id so re-synthesis ratchets confidence and last_verified

@@ -102,6 +102,9 @@ type RecordDecisionRequest struct {
 	Service   string `json:"service,omitempty"`
 	Env       string `json:"env,omitempty"`
 	Team      string `json:"team,omitempty"`
+	// References are what the decision belongs to, each as "kind=ref", such as
+	// "pull_request=owner/repo#12".
+	References []string `json:"references,omitempty"`
 	// Expectation is the outcome the decision is expected to produce,
 	// resting on Beliefs (ADR 0049). Optional.
 	Expectation *ExpectedOutcome `json:"expectation,omitempty"`

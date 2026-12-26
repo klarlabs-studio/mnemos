@@ -63,6 +63,8 @@ const (
 	MnemosService_Classify_FullMethodName                  = "/mnemos.v1.MnemosService/Classify"
 	MnemosService_GetDecision_FullMethodName               = "/mnemos.v1.MnemosService/GetDecision"
 	MnemosService_GetDecisionHistory_FullMethodName        = "/mnemos.v1.MnemosService/GetDecisionHistory"
+	MnemosService_LinkDecision_FullMethodName              = "/mnemos.v1.MnemosService/LinkDecision"
+	MnemosService_UnlinkDecision_FullMethodName            = "/mnemos.v1.MnemosService/UnlinkDecision"
 	MnemosService_Recall_FullMethodName                    = "/mnemos.v1.MnemosService/Recall"
 	MnemosService_GetBlocks_FullMethodName                 = "/mnemos.v1.MnemosService/GetBlocks"
 	MnemosService_SetBlock_FullMethodName                  = "/mnemos.v1.MnemosService/SetBlock"
@@ -239,6 +241,11 @@ type MnemosServiceClient interface {
 	// GetDecisionHistory returns every state a decision has had, oldest first,
 	// with who made each change and when (ADR 0052).
 	GetDecisionHistory(ctx context.Context, in *GetDecisionHistoryRequest, opts ...grpc.CallOption) (*GetDecisionHistoryResponse, error)
+	// LinkDecision links a decision to the work it belongs to (ADR 0051).
+	// InvalidArgument for a reference that is not in its exact form.
+	LinkDecision(ctx context.Context, in *LinkDecisionRequest, opts ...grpc.CallOption) (*LinkDecisionResponse, error)
+	// UnlinkDecision takes a reference away; GetDecisionHistory still shows it.
+	UnlinkDecision(ctx context.Context, in *UnlinkDecisionRequest, opts ...grpc.CallOption) (*UnlinkDecisionResponse, error)
 	// --- Advanced recall (cognitive layer; parity with HTTP GET /v1/recall) ---
 	// Recall runs advanced retrieval; mode selects the epistemic-honesty variant
 	// (sufficiency | effort | context | conflicts | iterative).
@@ -777,6 +784,26 @@ func (c *mnemosServiceClient) GetDecisionHistory(ctx context.Context, in *GetDec
 	return out, nil
 }
 
+func (c *mnemosServiceClient) LinkDecision(ctx context.Context, in *LinkDecisionRequest, opts ...grpc.CallOption) (*LinkDecisionResponse, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(LinkDecisionResponse)
+	err := c.cc.Invoke(ctx, MnemosService_LinkDecision_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *mnemosServiceClient) UnlinkDecision(ctx context.Context, in *UnlinkDecisionRequest, opts ...grpc.CallOption) (*UnlinkDecisionResponse, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(UnlinkDecisionResponse)
+	err := c.cc.Invoke(ctx, MnemosService_UnlinkDecision_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
 func (c *mnemosServiceClient) Recall(ctx context.Context, in *RecallRequest, opts ...grpc.CallOption) (*RecallResponse, error) {
 	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
 	out := new(RecallResponse)
@@ -1203,6 +1230,11 @@ type MnemosServiceServer interface {
 	// GetDecisionHistory returns every state a decision has had, oldest first,
 	// with who made each change and when (ADR 0052).
 	GetDecisionHistory(context.Context, *GetDecisionHistoryRequest) (*GetDecisionHistoryResponse, error)
+	// LinkDecision links a decision to the work it belongs to (ADR 0051).
+	// InvalidArgument for a reference that is not in its exact form.
+	LinkDecision(context.Context, *LinkDecisionRequest) (*LinkDecisionResponse, error)
+	// UnlinkDecision takes a reference away; GetDecisionHistory still shows it.
+	UnlinkDecision(context.Context, *UnlinkDecisionRequest) (*UnlinkDecisionResponse, error)
 	// --- Advanced recall (cognitive layer; parity with HTTP GET /v1/recall) ---
 	// Recall runs advanced retrieval; mode selects the epistemic-honesty variant
 	// (sufficiency | effort | context | conflicts | iterative).
@@ -1432,6 +1464,12 @@ func (UnimplementedMnemosServiceServer) GetDecision(context.Context, *GetDecisio
 }
 func (UnimplementedMnemosServiceServer) GetDecisionHistory(context.Context, *GetDecisionHistoryRequest) (*GetDecisionHistoryResponse, error) {
 	return nil, status.Error(codes.Unimplemented, "method GetDecisionHistory not implemented")
+}
+func (UnimplementedMnemosServiceServer) LinkDecision(context.Context, *LinkDecisionRequest) (*LinkDecisionResponse, error) {
+	return nil, status.Error(codes.Unimplemented, "method LinkDecision not implemented")
+}
+func (UnimplementedMnemosServiceServer) UnlinkDecision(context.Context, *UnlinkDecisionRequest) (*UnlinkDecisionResponse, error) {
+	return nil, status.Error(codes.Unimplemented, "method UnlinkDecision not implemented")
 }
 func (UnimplementedMnemosServiceServer) Recall(context.Context, *RecallRequest) (*RecallResponse, error) {
 	return nil, status.Error(codes.Unimplemented, "method Recall not implemented")
@@ -2330,6 +2368,42 @@ func _MnemosService_GetDecisionHistory_Handler(srv interface{}, ctx context.Cont
 	return interceptor(ctx, in, info, handler)
 }
 
+func _MnemosService_LinkDecision_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(LinkDecisionRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(MnemosServiceServer).LinkDecision(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: MnemosService_LinkDecision_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(MnemosServiceServer).LinkDecision(ctx, req.(*LinkDecisionRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _MnemosService_UnlinkDecision_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(UnlinkDecisionRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(MnemosServiceServer).UnlinkDecision(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: MnemosService_UnlinkDecision_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(MnemosServiceServer).UnlinkDecision(ctx, req.(*UnlinkDecisionRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
 func _MnemosService_Recall_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
 	in := new(RecallRequest)
 	if err := dec(in); err != nil {
@@ -3016,6 +3090,14 @@ var MnemosService_ServiceDesc = grpc.ServiceDesc{
 		{
 			MethodName: "GetDecisionHistory",
 			Handler:    _MnemosService_GetDecisionHistory_Handler,
+		},
+		{
+			MethodName: "LinkDecision",
+			Handler:    _MnemosService_LinkDecision_Handler,
+		},
+		{
+			MethodName: "UnlinkDecision",
+			Handler:    _MnemosService_UnlinkDecision_Handler,
 		},
 		{
 			MethodName: "Recall",

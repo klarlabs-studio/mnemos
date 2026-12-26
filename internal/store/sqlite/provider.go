@@ -53,6 +53,7 @@ func openProvider(_ context.Context, dsn string) (*store.Conn, error) {
 		Dependencies:  NewEventDependencyRepository(db),
 		Lessons:       NewLessonRepository(db),
 		Decisions:     NewDecisionRepository(db),
+		DecisionRefs:  NewDecisionReferenceRepository(db),
 		Playbooks:     NewPlaybookRepository(db),
 		EntityRels:    NewEntityRelationshipRepository(db),
 		Incidents:     NewIncidentRepository(db),

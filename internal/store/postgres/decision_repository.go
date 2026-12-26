@@ -377,6 +377,8 @@ func (r DecisionRepository) Delete(ctx context.Context, id string, by domain.Wri
 		args      []any
 	}{
 		{"versions", fmt.Sprintf("DELETE FROM %s WHERE decision_id = $1", qualify(r.ns, "decision_versions")), []any{id}},
+		{"references", fmt.Sprintf("DELETE FROM %s WHERE decision_id = $1", qualify(r.ns, "decision_refs")), []any{id}},
+		{"reference history", fmt.Sprintf("DELETE FROM %s WHERE decision_id = $1", qualify(r.ns, "decision_ref_history")), []any{id}},
 		{"links to beliefs", fmt.Sprintf("DELETE FROM %s WHERE decision_id = $1", qualify(r.ns, "decision_beliefs")), []any{id}},
 		{"expected outcome", fmt.Sprintf("DELETE FROM %s WHERE claim_id = $1", qualify(r.ns, "claim_expectations")), []any{domain.DecisionExpectationKey(id)}},
 		{"search vector", fmt.Sprintf("DELETE FROM %s WHERE entity_type = $1 AND entity_id = $2", qualify(r.ns, "embeddings")), []any{domain.RelEntityDecision, id}},

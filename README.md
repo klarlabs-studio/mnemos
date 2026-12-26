@@ -297,8 +297,9 @@ Record real operational changes and their observed results so the synthesis laye
 
 | Command | Description |
 |---------|-------------|
-| `mnemos decision record --statement "..." --risk <low\|medium\|high\|critical> [--belief cl_id]... [--alternative "..."]... [--expect <number> [--tolerance <number>] [--horizon <date>]] [--decided-by person:<name>\|agent:<name>] [--service X] [--env X] [--team X] [--id <id>]` | Record an agent decision with its belief evidence and, if you like, the outcome you expect by a date, who made it and where it applies. With the `--id` of an existing decision, record it again: a wrong value is corrected this way and stays readable in the history |
-| `mnemos decision list [--risk X] [--overdue]` / `mnemos decision show <id>` | Audit recorded decisions; `--overdue` lists those whose date has passed without a result |
+| `mnemos decision record --statement "..." --risk <low\|medium\|high\|critical> [--belief cl_id]... [--alternative "..."]... [--expect <number> [--tolerance <number>] [--horizon <date>]] [--decided-by person:<name>\|agent:<name>] [--service X] [--ref <kind>=<reference>]... [--env X] [--team X] [--id <id>]` | Record an agent decision with its belief evidence and, if you like, the outcome you expect by a date, who made it and where it applies. With the `--id` of an existing decision, record it again: a wrong value is corrected this way and stays readable in the history |
+| `mnemos decision list [--risk X] [--overdue] [--ref owner/repo#12 [--suggested]]` / `mnemos decision show <id>` | Audit recorded decisions; `--overdue` lists those whose date has passed without a result, `--ref` those that belong to a task, pull request, commit or ADR |
+| `mnemos decision link <id> <kind>=<reference>...` / `mnemos decision unlink <id> <kind>=<reference>` | Link a decision to the work it belongs to, or take a link away |
 | `mnemos decision history <id>` | Every version of a decision, oldest first, with who made each change and when |
 | `mnemos decision delete <id> [--yes]` | Delete a decision with all its versions |
 | `mnemos decision observe <decision-id> <number>` | Record the value that arrived for a decision's expected outcome |
@@ -307,6 +308,7 @@ Record real operational changes and their observed results so the synthesis laye
 **Who is behind a decision.** Mnemos keeps two things apart:
 
 - **Who made it** is what the recorder states with `--decided-by`. Without it, the decision reads `unknown`. Mnemos never fills it in from the recorder: an agent that writes down your decision did not make it.
+- **What it belongs to** is a reference in one exact form: `task=owner/repo#1`, `pull_request=owner/repo#2`, `commit=owner/repo@<full SHA>` or `adr=owner/repo:path`. A short form such as `#1` is refused, because it does not say where. A decision holds up to 32. Mnemos stores a reference and never opens it, and it changes no trust. `decision history` also shows links that were taken away.
 - **Who recorded or changed it** is what Mnemos sees: a person or an agent by their token, an agent by its MCP client or by the signs it leaves on the command line. A user id from `MNEMOS_USER_ID` or `--as` reads `configured_user`, because every agent started from that shell has it too. This is a record, not a proof.
 
 **Removing a decision.** A wrong value is corrected by recording the decision again, and stays readable in the history. Text that must not stay, such as a password or a name, needs `mnemos decision delete <id>`. It removes the decision, its versions, its expected outcome and search vector, and its id from associations and incidents. What remains:

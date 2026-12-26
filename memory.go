@@ -216,6 +216,34 @@ type Decision struct {
 	DecidedBy string
 	// Origin is who recorded and settled the decision. Reads set it.
 	Origin DecisionOrigin
+	// References are the task, pull request, commit or ADR the decision belongs
+	// to (ADR 0051), at most 32. On write, Kind and Ref are read and added to
+	// those already there; [Memory.UnlinkDecision] takes one away.
+	References []DecisionReference
+}
+
+// DecisionReference is one piece of work a decision belongs to. Mnemos stores it
+// and never opens it, and it changes no trust.
+type DecisionReference struct {
+	// Kind is "task", "pull_request", "commit" or "adr".
+	Kind string
+	// Ref is the exact form: owner/repo#number for a task or pull request,
+	// owner/repo@<full SHA> for a commit, owner/repo:path for an ADR.
+	Ref string
+	// Origin is "given", or "suggested" when Mnemos found it in the text and
+	// nobody has confirmed it. Reads set it, and By and At.
+	Origin string
+	By     DecisionWriter
+	At     time.Time
+}
+
+// DecisionReferenceChange is one change to a decision's references.
+type DecisionReferenceChange struct {
+	// Change is "given", "suggested", "accepted" or "removed".
+	Change    string
+	Kind, Ref string
+	By        DecisionWriter
+	At        time.Time
 }
 
 // DecisionOrigin is what a decision's versions say about how it came about
@@ -1511,6 +1539,24 @@ type Memory interface {
 	// the current one last, with who made each change and when (ADR 0052). An
 	// unknown id is a not-found error.
 	DecisionHistory(ctx context.Context, id string) ([]DecisionVersion, error)
+
+	// LinkDecision links a stored decision to references in the form
+	// "kind=ref", such as "pull_request=owner/repo#12". Nothing is linked when
+	// one of them is refused; one that is already there changes nothing.
+	LinkDecision(ctx context.Context, id string, refs ...string) error
+
+	// UnlinkDecision takes a reference away. [Memory.DecisionReferenceHistory]
+	// keeps that it was there.
+	UnlinkDecision(ctx context.Context, id, ref string) error
+
+	// DecisionReferenceHistory returns every change to a decision's references,
+	// oldest first.
+	DecisionReferenceHistory(ctx context.Context, id string) ([]DecisionReferenceChange, error)
+
+	// ListDecisionsByReference returns the decisions linked to ref: "kind=ref",
+	// or "owner/repo#number" for a task or a pull request. A suggestion that
+	// nobody confirmed counts only when suggested is true.
+	ListDecisionsByReference(ctx context.Context, ref string, suggested bool, limit int) ([]Decision, error)
 
 	// ListDecisions returns recorded decisions (capped at limit; 0 = no cap) —
 	// the read side of the decision audit trail.

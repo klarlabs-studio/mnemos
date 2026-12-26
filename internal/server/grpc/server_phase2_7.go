@@ -9,6 +9,7 @@ package grpc
 import (
 	"context"
 	"errors"
+	"fmt"
 	"time"
 
 	"google.golang.org/grpc/codes"
@@ -18,6 +19,7 @@ import (
 	"go.klarlabs.de/mnemos/internal/beliefops"
 	"go.klarlabs.de/mnemos/internal/decisionread"
 	"go.klarlabs.de/mnemos/internal/domain"
+	"go.klarlabs.de/mnemos/internal/govwrite"
 	"go.klarlabs.de/mnemos/internal/skills"
 	mnemosv1 "go.klarlabs.de/mnemos/proto/gen/mnemos/v1"
 )
@@ -238,6 +240,11 @@ func (s *Server) ListDecisions(ctx context.Context, req *mnemosv1.ListDecisionsR
 		return nil, status.Errorf(codes.Internal, "list decisions: %v", err)
 	}
 	conn, now, runs := s.connFor(ctx), time.Now().UTC(), allowedRunsFromContext(ctx)
+	if req.GetReference() != "" {
+		if decisions, err = decisionread.WithReference(ctx, conn, decisions, req.GetReference(), req.GetSuggested()); err != nil {
+			return nil, referenceStatus("list decisions", err)
+		}
+	}
 	if req.GetOverdue() {
 		overdue, err := decisionread.Overdue(ctx, conn, decisions, now, runs)
 		if err != nil {
@@ -306,8 +313,19 @@ func (s *Server) AppendDecisions(ctx context.Context, req *mnemosv1.AppendDecisi
 		if err != nil {
 			return nil, err
 		}
+		raws := make([]string, 0, len(d.GetReferences()))
+		for _, r := range d.GetReferences() {
+			raws = append(raws, r.GetKind()+"="+r.GetRef())
+		}
+		refs, err := govwrite.CheckReferences(ctx, w.Conn(), d.Id, raws)
+		if err != nil {
+			return nil, referenceStatus(fmt.Sprintf("decisions[%d]", i), err)
+		}
 		if _, err := w.Decision(ctx, decision); err != nil {
 			return nil, status.Errorf(codes.Internal, "append decision %s: %v", decision.ID, err)
+		}
+		if err := w.LinkDecision(ctx, decision.ID, refs); err != nil {
+			return nil, status.Errorf(codes.Internal, "decision %s is recorded, its references are not: %v", decision.ID, err)
 		}
 		if expReq != nil {
 			if _, err := w.SetDecisionExpectation(ctx, *expReq); err != nil {
@@ -491,6 +509,9 @@ func decisionReadToProto(d decisionread.Decision) *mnemosv1.Decision {
 	out := decisionToProto(d.Decision)
 	out.RecordedBy, out.DecidedByStatedBy, out.OutcomeBy = writerToProto(&d.RecordedBy), writerToProto(d.StatedBy), writerToProto(d.OutcomeBy)
 	out.Versions = int32(d.Versions)
+	for _, r := range d.References {
+		out.References = append(out.References, &mnemosv1.DecisionReference{Kind: r.Kind, Ref: r.Ref, Origin: r.Origin, By: writerToProto(&r.By), At: timestampOrNil(r.At)})
+	}
 	if d.RecordedAt != nil {
 		out.RecordedAt = timestamppb.New(*d.RecordedAt)
 	}

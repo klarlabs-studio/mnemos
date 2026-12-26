@@ -133,5 +133,12 @@ func (s *Server) GetDecisionHistory(ctx context.Context, req *mnemosv1.GetDecisi
 		}
 		out.Versions = append(out.Versions, version)
 	}
+	changes, err := decisionread.ReferenceHistory(ctx, s.connFor(ctx), req.GetId())
+	if err != nil {
+		return nil, status.Errorf(codes.Internal, "decision history: %v", err)
+	}
+	for _, c := range changes {
+		out.References = append(out.References, &mnemosv1.DecisionReferenceChange{Change: c.Change, Kind: c.Kind, Ref: c.Ref, By: writerToProto(&c.By), At: timestampOrNil(c.At)})
+	}
 	return out, nil
 }

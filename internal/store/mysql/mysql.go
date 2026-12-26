@@ -194,6 +194,7 @@ func openProvider(ctx context.Context, dsn string) (*store.Conn, error) {
 		Dependencies:  EventDependencyRepository{db: db},
 		Lessons:       LessonRepository{db: db},
 		Decisions:     DecisionRepository{db: db},
+		DecisionRefs:  newDecisionReferenceRepository(db),
 		Playbooks:     PlaybookRepository{db: db},
 		EntityRels:    EntityRelationshipRepository{db: db},
 		Incidents:     IncidentRepository{db: db},

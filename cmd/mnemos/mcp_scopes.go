@@ -107,6 +107,8 @@ var mcpToolScopes = map[string]string{
 	"reconcile_expectations":     domain.ScopeClaimsWrite,
 	"record_feedback":            domain.ScopeClaimsWrite,
 	"record_decision":            domain.ScopeClaimsWrite,
+	"link_decision":              domain.ScopeClaimsWrite,
+	"unlink_decision":            domain.ScopeClaimsWrite,
 	"synthesize_schemas":         domain.ScopeClaimsWrite,
 	"synthesize_reflexes":        domain.ScopeClaimsWrite,
 	"memory_deprecate":           domain.ScopeClaimsWrite,

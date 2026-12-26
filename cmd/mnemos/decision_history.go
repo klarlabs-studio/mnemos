@@ -7,6 +7,7 @@ import (
 
 	"go.klarlabs.de/mcp/protocol"
 	"go.klarlabs.de/mnemos"
+	"go.klarlabs.de/mnemos/internal/decisionread"
 	"go.klarlabs.de/mnemos/internal/domain"
 	"go.klarlabs.de/mnemos/internal/govwrite"
 	"go.klarlabs.de/mnemos/internal/store"
@@ -48,6 +49,8 @@ type decisionOriginDTO struct {
 	Service    string             `json:"service,omitempty"`
 	Env        string             `json:"env,omitempty"`
 	Team       string             `json:"team,omitempty"`
+	// References are the work the decision belongs to (ADR 0051).
+	References []decisionReferenceDTO `json:"references,omitempty"`
 }
 
 func decisionOriginToDTO(d mnemos.Decision) decisionOriginDTO {
@@ -56,6 +59,11 @@ func decisionOriginToDTO(d mnemos.Decision) decisionOriginDTO {
 		RecordedAt: rfc3339OrEmpty(d.Origin.RecordedAt), OutcomeBy: decisionWriterToDTO(d.Origin.OutcomeBy),
 		OutcomeAt: rfc3339OrEmpty(d.Origin.OutcomeAt), Versions: d.Origin.Versions,
 		Service: d.Service, Env: d.Env, Team: d.Team,
+	}
+	for _, r := range d.References {
+		out.References = append(out.References, decisionReferenceDTO{
+			Kind: r.Kind, Ref: r.Ref, Origin: r.Origin, By: *decisionWriterToDTO(&r.By), At: rfc3339OrEmpty(r.At),
+		})
 	}
 	if d.Origin.Versions > 0 {
 		out.RecordedBy = decisionWriterToDTO(&d.Origin.RecordedBy)
@@ -91,6 +99,8 @@ type decisionStateDTO struct {
 type decisionHistoryDTO struct {
 	DecisionID string               `json:"decision_id"`
 	Versions   []decisionVersionDTO `json:"versions"`
+	// References is every change to the decision's references, oldest first.
+	References []decisionReferenceChangeDTO `json:"references,omitempty"`
 }
 
 func decisionHistoryOf(ctx context.Context, conn *store.Conn, id string) (decisionHistoryDTO, error) {
@@ -109,6 +119,15 @@ func decisionHistoryOf(ctx context.Context, conn *store.Conn, id string) (decisi
 			}
 		}
 		out.Versions = append(out.Versions, dto)
+	}
+	changes, err := decisionread.ReferenceHistory(ctx, conn, id)
+	if err != nil {
+		return decisionHistoryDTO{}, err
+	}
+	for _, c := range changes {
+		out.References = append(out.References, decisionReferenceChangeDTO{
+			Change: c.Change, Kind: c.Kind, Ref: c.Ref, By: decisionWriterDTO(c.By), At: rfc3339OrEmpty(c.At),
+		})
 	}
 	return out, nil
 }

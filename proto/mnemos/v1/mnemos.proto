@@ -169,6 +169,11 @@ service MnemosService {
   // GetDecisionHistory returns every state a decision has had, oldest first,
   // with who made each change and when (ADR 0052).
   rpc GetDecisionHistory(GetDecisionHistoryRequest) returns (GetDecisionHistoryResponse);
+  // LinkDecision links a decision to the work it belongs to (ADR 0051).
+  // InvalidArgument for a reference that is not in its exact form.
+  rpc LinkDecision(LinkDecisionRequest) returns (LinkDecisionResponse);
+  // UnlinkDecision takes a reference away; GetDecisionHistory still shows it.
+  rpc UnlinkDecision(UnlinkDecisionRequest) returns (UnlinkDecisionResponse);
 
   // --- Advanced recall (cognitive layer; parity with HTTP GET /v1/recall) ---
   // Recall runs advanced retrieval; mode selects the epistemic-honesty variant
@@ -602,7 +607,51 @@ message Decision {
   google.protobuf.Timestamp outcome_at   = 19;
   // versions counts the states the decision has had, this one included.
   int32                     versions     = 20;
+  // references are the task, pull request, commit or ADR the decision belongs
+  // to (ADR 0051), at most 32. In a write, kind and ref are read and added to
+  // those already there; UnlinkDecision takes one away.
+  repeated DecisionReference references  = 21;
 }
+
+// DecisionReference is one piece of work a decision belongs to.
+message DecisionReference {
+  // kind is task, pull_request, commit or adr.
+  string                    kind   = 1;
+  // ref is owner/repo#number for a task or pull request, owner/repo@<full SHA>
+  // for a commit, owner/repo:path for an ADR.
+  string                    ref    = 2;
+  // origin is given, or suggested when mnemos found it in the text and nobody
+  // has confirmed it. Set on reads only, like by and at.
+  string                    origin = 3;
+  DecisionWriter            by     = 4;
+  google.protobuf.Timestamp at     = 5;
+}
+
+// DecisionReferenceChange is one change to a decision's references.
+message DecisionReferenceChange {
+  // change is given, suggested, accepted or removed.
+  string                    change = 1;
+  string                    kind   = 2;
+  string                    ref    = 3;
+  DecisionWriter            by     = 4;
+  google.protobuf.Timestamp at     = 5;
+}
+
+// LinkDecisionRequest names references as "kind=ref". Nothing is linked when one
+// of them is refused.
+message LinkDecisionRequest {
+  string          id         = 1;
+  repeated string references = 2;
+}
+
+message LinkDecisionResponse { Decision decision = 1; }
+
+message UnlinkDecisionRequest {
+  string id        = 1;
+  string reference = 2; // "kind=ref"
+}
+
+message UnlinkDecisionResponse { Decision decision = 1; }
 
 // DecisionWriter is who made a change, as far as mnemos could see.
 message DecisionWriter {
@@ -630,7 +679,11 @@ message DecisionVersion {
 
 message GetDecisionHistoryRequest { string id = 1; }
 
-message GetDecisionHistoryResponse { repeated DecisionVersion versions = 1; }
+message GetDecisionHistoryResponse {
+  repeated DecisionVersion         versions   = 1;
+  // references is every change to the decision's references, oldest first.
+  repeated DecisionReferenceChange references = 2;
+}
 
 // DecisionExpectation is a decision's expected outcome (ADR 0049).
 message DecisionExpectation {
@@ -651,6 +704,11 @@ message ListDecisionsRequest {
   // overdue limits the list to decisions whose expected outcome is overdue.
   // Unimplemented on a store without expectations.
   bool       overdue    = 3;
+  // reference limits the list to decisions linked to it: "kind=ref", or
+  // "owner/repo#number" for a task or a pull request.
+  string     reference  = 4;
+  // suggested also counts references nobody has confirmed.
+  bool       suggested  = 5;
 }
 
 message ListDecisionsResponse {

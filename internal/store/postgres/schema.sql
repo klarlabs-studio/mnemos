@@ -579,6 +579,39 @@ CREATE TABLE IF NOT EXISTS decision_deletions (
   deleted_at timestamptz NOT NULL
 );
 
+-- Which task, pull request, commit or ADR a decision belongs to (ADR 0051), and
+-- every change to that. origin is given or suggested; change is given, suggested,
+-- accepted or removed.
+CREATE TABLE IF NOT EXISTS decision_refs (
+  decision_id text        NOT NULL REFERENCES decisions(id) ON DELETE CASCADE,
+  kind        text        NOT NULL,
+  ref         text        NOT NULL,
+  origin      text        NOT NULL,
+  by_kind     text        NOT NULL,
+  by_id       text        NOT NULL,
+  by_session  text        NOT NULL,
+  for_user    text        NOT NULL,
+  created_at  timestamptz NOT NULL,
+  PRIMARY KEY (decision_id, kind, ref)
+);
+
+CREATE INDEX IF NOT EXISTS idx_decision_refs_ref ON decision_refs(ref);
+
+CREATE TABLE IF NOT EXISTS decision_ref_history (
+  id          bigint      GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+  decision_id text        NOT NULL REFERENCES decisions(id) ON DELETE CASCADE,
+  kind        text        NOT NULL,
+  ref         text        NOT NULL,
+  change      text        NOT NULL,
+  by_kind     text        NOT NULL,
+  by_id       text        NOT NULL,
+  by_session  text        NOT NULL,
+  for_user    text        NOT NULL,
+  changed_at  timestamptz NOT NULL
+);
+
+CREATE INDEX IF NOT EXISTS idx_decision_ref_history_decision ON decision_ref_history(decision_id);
+
 CREATE TABLE IF NOT EXISTS playbooks (
   id            text             PRIMARY KEY,
   trigger       text             NOT NULL,
@@ -738,7 +771,7 @@ DECLARE
   scoped text[] := ARRAY[
     'events','claims','entities','claim_entities','claim_evidence','relationships',
     'compilation_jobs','claim_status_history','claim_validity_history','claim_credit_history','claim_trust_input_history','closed_claim_evidence','closed_relationships','event_dependencies','event_dependency_history','pending_references','recall_exposures','embeddings','agents','actions',
-    'outcomes','lessons','lesson_evidence','decisions','decision_beliefs','decision_versions','decision_deletions',
+    'outcomes','lessons','lesson_evidence','decisions','decision_beliefs','decision_versions','decision_deletions','decision_refs','decision_ref_history',
     'playbooks','playbook_lessons','lesson_versions','playbook_versions',
     'entity_relationships','working_memory_blocks','claim_expectations',
     'cognitive_journal','incidents'

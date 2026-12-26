@@ -341,6 +341,8 @@ func (r DecisionRepository) Delete(ctx context.Context, id string, by domain.Wri
 		args      []any
 	}{
 		{"versions", "DELETE FROM decision_versions WHERE decision_id = ?", []any{id}},
+		{"references", "DELETE FROM decision_refs WHERE decision_id = ?", []any{id}},
+		{"reference history", "DELETE FROM decision_ref_history WHERE decision_id = ?", []any{id}},
 		{"links to beliefs", "DELETE FROM decision_beliefs WHERE decision_id = ?", []any{id}},
 		{"expected outcome", "DELETE FROM claim_expectations WHERE claim_id = ?", []any{domain.DecisionExpectationKey(id)}},
 		{"search vector", "DELETE FROM embeddings WHERE entity_type = ? AND entity_id = ?", []any{domain.RelEntityDecision, id}},
@@ -397,10 +399,16 @@ func (r DecisionRepository) ListDeletions(ctx context.Context) ([]domain.Decisio
 	return out, nil
 }
 
-// DeleteAll wipes decisions, their beliefs and their versions. The versions are
+// DeleteAll wipes decisions, their beliefs, versions and references. All are
 // named although they would go with their decision: a libSQL connection does not
 // enforce foreign keys.
 func (r DecisionRepository) DeleteAll(ctx context.Context) error {
+	if err := r.q.DeleteAllDecisionRefs(ctx); err != nil {
+		return fmt.Errorf("delete all decision references: %w", err)
+	}
+	if err := r.q.DeleteAllDecisionRefHistory(ctx); err != nil {
+		return fmt.Errorf("delete all reference histories: %w", err)
+	}
 	if err := r.q.DeleteAllDecisionVersions(ctx); err != nil {
 		return fmt.Errorf("delete all decision versions: %w", err)
 	}

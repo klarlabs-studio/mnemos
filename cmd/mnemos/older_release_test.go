@@ -65,7 +65,14 @@ func TestOlderReleaseOnTheSameBrain(t *testing.T) {
 		t.Fatal(err)
 	}
 
+	// References have tables of their own, which an older mnemos does not touch.
+	reference := domain.Reference{Kind: domain.ReferenceTask, Ref: "o/r#1"}
+	if err := conn.DecisionRefs.Add(t.Context(), "dc-1", []domain.Reference{reference}, domain.ReferenceGiven, domain.WrittenBy{}); err != nil {
+		t.Fatal(err)
+	}
+
 	run(older, "decision", "show", "dc-1")
+	run(older, "decision", "list")
 	record(older, "by the older one")
 
 	versions, err := conn.Decisions.ListVersions(t.Context(), "dc-1")
@@ -84,6 +91,11 @@ func TestOlderReleaseOnTheSameBrain(t *testing.T) {
 	}
 	if last.State.DecidedBy != decidedBy {
 		t.Errorf("the older mnemos dropped who decided: %+v", last.State.DecidedBy)
+	}
+
+	refs, err := conn.DecisionRefs.List(t.Context(), []string{"dc-1"})
+	if err != nil || len(refs["dc-1"]) != 1 || refs["dc-1"][0].Reference != reference {
+		t.Errorf("the older mnemos changed the references: %+v, %v", refs, err)
 	}
 
 	// The next change by this mnemos stores that state for good.

@@ -373,6 +373,8 @@ func (r DecisionRepository) Delete(ctx context.Context, id string, by domain.Wri
 		args      []any
 	}{
 		{"versions", "DELETE FROM decision_versions WHERE decision_id = ?", []any{id}},
+		{"references", "DELETE FROM decision_refs WHERE decision_id = ?", []any{id}},
+		{"reference history", "DELETE FROM decision_ref_history WHERE decision_id = ?", []any{id}},
 		{"links to beliefs", "DELETE FROM decision_beliefs WHERE decision_id = ?", []any{id}},
 		{"search vector", "DELETE FROM embeddings WHERE entity_type = ? AND entity_id = ?", []any{domain.RelEntityDecision, id}},
 		{"associations", "DELETE FROM entity_relationships WHERE (from_type = ? AND from_id = ?) OR (to_type = ? AND to_id = ?)", []any{domain.RelEntityDecision, id, domain.RelEntityDecision, id}},

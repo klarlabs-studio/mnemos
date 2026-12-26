@@ -29,6 +29,7 @@ import (
 	"go.klarlabs.de/mnemos/internal/decisionread"
 	"go.klarlabs.de/mnemos/internal/domain"
 	"go.klarlabs.de/mnemos/internal/embedding"
+	"go.klarlabs.de/mnemos/internal/govwrite"
 	"go.klarlabs.de/mnemos/internal/kernel"
 	"go.klarlabs.de/mnemos/internal/llm"
 	"go.klarlabs.de/mnemos/internal/pipeline"
@@ -224,9 +225,22 @@ func (m *memory) RecordDecision(ctx context.Context, d Decision) (string, error)
 		}
 		exp = &checked
 	}
+	raws := make([]string, 0, len(d.References))
+	for _, r := range d.References {
+		raws = append(raws, r.Kind+"="+r.Ref)
+	}
+	refs, err := govwrite.CheckReferences(ctx, m.conn, d.ID, raws)
+	if err != nil {
+		return "", fmt.Errorf("mnemos: RecordDecision: %w", err)
+	}
 	out, err := dispatchWrite[recordDecisionOutput](ctx, m, actionRecordDecision, recordDecisionInput{Decision: d})
 	if err != nil {
 		return "", err
+	}
+	if len(refs) > 0 {
+		if _, err := dispatchWrite[string](ctx, m, actionLinkDecision, linkDecisionInput{DecisionID: out.DecisionID, Add: refs}); err != nil {
+			return out.DecisionID, fmt.Errorf("mnemos: RecordDecision: decision %s recorded, references not: %w", out.DecisionID, err)
+		}
 	}
 	if exp != nil {
 		if _, err := dispatchWrite[domain.Expectation](ctx, m, actionSetExpectation, *exp); err != nil {
@@ -351,6 +365,9 @@ func toPublicDecisions(read []decisionread.Decision) []Decision {
 	for _, r := range read {
 		d := toPublicDecision(r.Decision)
 		d.Origin = toDecisionOrigin(r)
+		for _, ref := range r.References {
+			d.References = append(d.References, DecisionReference{Kind: ref.Kind, Ref: ref.Ref, Origin: ref.Origin, By: toDecisionWriter(ref.By), At: ref.At})
+		}
 		if e := r.Expectation; e != nil {
 			d.Expectation = &ExpectedOutcome{Predicted: e.Predicted, Tolerance: e.Tolerance, Observed: e.Observed, Overdue: e.Overdue}
 			if e.Horizon != nil {
