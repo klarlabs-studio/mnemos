@@ -22,7 +22,7 @@ import (
 // say stays.
 func TestDeleteDecision_AcrossBackends(t *testing.T) {
 	ctx := context.Background()
-	const id, other, text = "dc-remove-me", "dc-stay", "hunter2-was-the-password"
+	const id, other, text = "dc-remove-me", "dc-stay", "a-sentence-to-be-deleted"
 	for _, b := range decisionBackends(t) {
 		t.Run(b.name, func(t *testing.T) {
 			conn, now := b.conn, time.Now().UTC().Truncate(time.Second)
@@ -186,7 +186,7 @@ func whereStored(t *testing.T, conn *store.Conn, backend, word string) []string 
 // again before, long and short, among other decisions that make rows move.
 func TestDeleteDecision_LeavesNoTextInTheFiles(t *testing.T) {
 	ctx := context.Background()
-	const secret = "hunter2-was-the-password"
+	const phrase = "a-sentence-to-be-deleted"
 	for _, scheme := range []string{"sqlite", "libsql"} {
 		for _, repeats := range []int{1, 8, 60, 600} {
 			t.Run(fmt.Sprintf("%s, %d times the text", scheme, repeats), func(t *testing.T) {
@@ -209,28 +209,28 @@ func TestDeleteDecision_LeavesNoTextInTheFiles(t *testing.T) {
 					}
 				}
 				others("a")
-				text := strings.Repeat(secret+" ", repeats)
-				record("dc-30-secret", "first "+text)
-				record("dc-30-secret", "second "+text)
-				record("dc-30-secret", "corrected")
-				ref := domain.Reference{Kind: domain.ReferenceADR, Ref: "o/r:" + secret + ".md"}
+				text := strings.Repeat(phrase+" ", repeats)
+				record("dc-30-deleted", "first "+text)
+				record("dc-30-deleted", "second "+text)
+				record("dc-30-deleted", "corrected")
+				ref := domain.Reference{Kind: domain.ReferenceADR, Ref: "o/r:" + phrase + ".md"}
 				for range 3 { // moved about among the others, too
-					if err := conn.DecisionRefs.Add(ctx, "dc-30-secret", []domain.Reference{ref}, domain.ReferenceGiven, domain.WrittenBy{}); err != nil {
+					if err := conn.DecisionRefs.Add(ctx, "dc-30-deleted", []domain.Reference{ref}, domain.ReferenceGiven, domain.WrittenBy{}); err != nil {
 						t.Fatal(err)
 					}
-					if err := conn.DecisionRefs.Remove(ctx, "dc-30-secret", ref, domain.WrittenBy{}); err != nil {
+					if err := conn.DecisionRefs.Remove(ctx, "dc-30-deleted", ref, domain.WrittenBy{}); err != nil {
 						t.Fatal(err)
 					}
 				}
 				others("b")
-				if inFiles(t, file, secret) == 0 {
+				if inFiles(t, file, phrase) == 0 {
 					t.Fatal("the text is not found before the deletion either")
 				}
-				left, err := conn.Decisions.Delete(ctx, "dc-30-secret", domain.WrittenBy{})
+				left, err := conn.Decisions.Delete(ctx, "dc-30-deleted", domain.WrittenBy{})
 				if err != nil || left != domain.DeletedTextGone {
 					t.Fatalf("deleted, with the text left in %q, %v", left, err)
 				}
-				if n := inFiles(t, file, secret); n != 0 {
+				if n := inFiles(t, file, phrase); n != 0 {
 					t.Errorf("the text is still in the files %d times", n)
 				}
 			})
