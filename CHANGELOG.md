@@ -23,6 +23,9 @@ notable changes.
 - When Ollama lacks the model, the warning says so and how to get it, instead of pointing to an
   API key and account credit. Progress messages name the provider in use.
 - `mnemos quality --human` prints text, not JSON.
+- `mnemos reset`, `delete-claim` and `delete-event` without `--yes` deleted nothing but reported
+  success when a script or an agent started them without a terminal. Now they fail and say that
+  `--yes` is needed.
 
 ### Changed for clients
 

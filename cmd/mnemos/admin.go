@@ -17,6 +17,8 @@ import (
 	"go.klarlabs.de/mnemos/internal/store"
 	"go.klarlabs.de/mnemos/internal/trust"
 	"go.klarlabs.de/mnemos/internal/workflow"
+
+	"golang.org/x/term"
 )
 
 // resetCounts captures what was removed during a reset for the user-facing
@@ -42,16 +44,11 @@ func handleReset(args []string, f Flags) {
 		}
 	}
 
-	if !f.Yes {
-		desc := "all events, claims, relationships, and embeddings"
-		if keepEvents {
-			desc = "all claims, relationships, and embeddings (events kept)"
-		}
-		if !confirm(fmt.Sprintf("This will delete %s from %s. Continue?", desc, displayDSN())) {
-			fmt.Println("aborted")
-			os.Exit(int(ExitSuccess))
-		}
+	desc := "all events, claims, relationships, and embeddings"
+	if keepEvents {
+		desc = "all claims, relationships, and embeddings (events kept)"
 	}
+	confirmDestructiveOrExit(f, fmt.Sprintf("This will delete %s from %s. Continue?", desc, displayDSN()))
 
 	err := runJob("reset", map[string]string{"keep_events": fmt.Sprintf("%t", keepEvents)}, f.Verbose, func(ctx context.Context, _ *workflow.Job, w *govwrite.Writer) error {
 		gc, err := w.Reset(ctx, keepEvents)
@@ -570,11 +567,11 @@ func confirm(prompt string) bool {
 	return line == "y" || line == "yes"
 }
 
-// stdinIsInteractive reports whether stdin is a terminal (so a y/N prompt can
-// actually be answered).
+// stdinIsInteractive reports whether somebody can answer a question: stdin is a
+// terminal. Being a character device is not enough, /dev/null is one too, and
+// agents and scripts often start commands with it.
 func stdinIsInteractive() bool {
-	fi, err := os.Stdin.Stat()
-	return err == nil && fi.Mode()&os.ModeCharDevice != 0
+	return term.IsTerminal(int(os.Stdin.Fd())) //nolint:gosec // a file descriptor fits an int
 }
 
 // confirmDestructiveOrExit gates a destructive command. With --yes it returns.
