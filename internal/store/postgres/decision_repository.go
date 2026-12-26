@@ -37,8 +37,8 @@ func (r DecisionRepository) Append(ctx context.Context, decision domain.Decision
 		createdAt = clock.Now().UTC()
 	}
 	_, err = r.db.ExecContext(ctx, fmt.Sprintf(`
-INSERT INTO %s (id, statement, plan, reasoning, risk_level, alternatives_json, outcome_id, chosen_at, created_by, created_at, refuted_beliefs_json, failed_outcome_id)
-VALUES ($1, $2, $3, $4, $5, $6::jsonb, $7, $8, $9, $10, $11::jsonb, $12)
+INSERT INTO %s (id, statement, plan, reasoning, risk_level, alternatives_json, outcome_id, chosen_at, created_by, created_at, scope_service, scope_env, scope_team, refuted_beliefs_json, failed_outcome_id)
+VALUES ($1, $2, $3, $4, $5, $6::jsonb, $7, $8, $9, $10, $11, $12, $13, $14::jsonb, $15)
 ON CONFLICT (id) DO UPDATE SET
   statement = EXCLUDED.statement,
   plan = EXCLUDED.plan,
@@ -54,6 +54,7 @@ ON CONFLICT (id) DO UPDATE SET
 		decision.ChosenAt.UTC(),
 		actorOr(decision.CreatedBy),
 		createdAt.UTC(),
+		decision.Scope.Service, decision.Scope.Env, decision.Scope.Team,
 		string(refuted),
 		decision.FailedOutcomeID,
 	)
@@ -71,7 +72,7 @@ ON CONFLICT (id) DO UPDATE SET
 // GetByID returns the decision plus its beliefs.
 func (r DecisionRepository) GetByID(ctx context.Context, id string) (domain.Decision, error) {
 	row := r.db.QueryRowContext(ctx, fmt.Sprintf(`
-SELECT id, statement, plan, reasoning, risk_level, alternatives_json::text, outcome_id, chosen_at, created_by, created_at, refuted_beliefs_json::text, failed_outcome_id
+SELECT id, statement, plan, reasoning, risk_level, alternatives_json::text, outcome_id, chosen_at, created_by, created_at, scope_service, scope_env, scope_team, refuted_beliefs_json::text, failed_outcome_id
 FROM %s WHERE id = $1`, qualify(r.ns, "decisions")), id)
 	d, err := scanDecisionRow(row)
 	if errors.Is(err, sql.ErrNoRows) {
@@ -91,7 +92,7 @@ FROM %s WHERE id = $1`, qualify(r.ns, "decisions")), id)
 // ListAll returns every decision newest-first.
 func (r DecisionRepository) ListAll(ctx context.Context) ([]domain.Decision, error) {
 	rows, err := r.db.QueryContext(ctx, fmt.Sprintf(`
-SELECT id, statement, plan, reasoning, risk_level, alternatives_json::text, outcome_id, chosen_at, created_by, created_at, refuted_beliefs_json::text, failed_outcome_id
+SELECT id, statement, plan, reasoning, risk_level, alternatives_json::text, outcome_id, chosen_at, created_by, created_at, scope_service, scope_env, scope_team, refuted_beliefs_json::text, failed_outcome_id
 FROM %s ORDER BY chosen_at DESC`, qualify(r.ns, "decisions")))
 	if err != nil {
 		return nil, fmt.Errorf("list all decisions: %w", err)
@@ -103,7 +104,7 @@ FROM %s ORDER BY chosen_at DESC`, qualify(r.ns, "decisions")))
 // ListByRiskLevel returns decisions filtered by risk level.
 func (r DecisionRepository) ListByRiskLevel(ctx context.Context, level string) ([]domain.Decision, error) {
 	rows, err := r.db.QueryContext(ctx, fmt.Sprintf(`
-SELECT id, statement, plan, reasoning, risk_level, alternatives_json::text, outcome_id, chosen_at, created_by, created_at, refuted_beliefs_json::text, failed_outcome_id
+SELECT id, statement, plan, reasoning, risk_level, alternatives_json::text, outcome_id, chosen_at, created_by, created_at, scope_service, scope_env, scope_team, refuted_beliefs_json::text, failed_outcome_id
 FROM %s WHERE risk_level = $1 ORDER BY chosen_at DESC`, qualify(r.ns, "decisions")), level)
 	if err != nil {
 		return nil, fmt.Errorf("list decisions by risk_level: %w", err)
@@ -209,6 +210,7 @@ func scanDecisionRow(row *sql.Row) (domain.Decision, error) {
 	if err := row.Scan(
 		&d.ID, &d.Statement, &d.Plan, &d.Reasoning, &risk,
 		&altsRaw, &d.OutcomeID, &d.ChosenAt, &d.CreatedBy, &d.CreatedAt,
+		&d.Scope.Service, &d.Scope.Env, &d.Scope.Team,
 		&refutedRaw, &d.FailedOutcomeID,
 	); err != nil {
 		return domain.Decision{}, err
@@ -229,6 +231,7 @@ func scanDecisionRows(rows *sql.Rows) (domain.Decision, error) {
 	if err := rows.Scan(
 		&d.ID, &d.Statement, &d.Plan, &d.Reasoning, &risk,
 		&altsRaw, &d.OutcomeID, &d.ChosenAt, &d.CreatedBy, &d.CreatedAt,
+		&d.Scope.Service, &d.Scope.Env, &d.Scope.Team,
 		&refutedRaw, &d.FailedOutcomeID,
 	); err != nil {
 		return domain.Decision{}, err
