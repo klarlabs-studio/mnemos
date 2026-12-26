@@ -107,7 +107,7 @@ func (r DecisionRepository) ListVersions(_ context.Context, decisionID string) (
 	defer r.state.mu.RUnlock()
 	current := r.currentLocked(decisionID)
 	if current == nil {
-		return nil, fmt.Errorf("decision %s not found", decisionID)
+		return nil, fmt.Errorf("decision %s %w", decisionID, domain.ErrDecisionNotFound)
 	}
 	out := domain.WithCurrentDecision(slices.Clone(r.state.decisionVersions[decisionID]), *current)
 	for i := range out {
@@ -122,7 +122,7 @@ func (r DecisionRepository) GetByID(_ context.Context, id string) (domain.Decisi
 	defer r.state.mu.RUnlock()
 	stored, ok := r.state.decisions[id]
 	if !ok {
-		return domain.Decision{}, fmt.Errorf("decision %s not found", id)
+		return domain.Decision{}, fmt.Errorf("decision %s %w", id, domain.ErrDecisionNotFound)
 	}
 	d := stored.toDomain()
 	d.Beliefs = r.beliefsForLocked(id)
@@ -146,7 +146,7 @@ func (r DecisionRepository) AttachOutcome(_ context.Context, decisionID, outcome
 	defer r.state.mu.Unlock()
 	current := r.currentLocked(decisionID)
 	if current == nil {
-		return fmt.Errorf("decision %s not found", decisionID)
+		return fmt.Errorf("decision %s %w", decisionID, domain.ErrDecisionNotFound)
 	}
 	after := *current
 	after.OutcomeID = outcomeID

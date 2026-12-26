@@ -2,10 +2,14 @@ package domain
 
 import (
 	"encoding/json"
+	"errors"
 	"fmt"
 	"slices"
 	"time"
 )
+
+// ErrDecisionNotFound is returned for an id no decision has.
+var ErrDecisionNotFound = errors.New("not found")
 
 // WriterKind says what mnemos knows about who wrote something (ADR 0052). It
 // is a record and not a proof.

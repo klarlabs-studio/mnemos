@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"go.klarlabs.de/bolt"
+	"go.klarlabs.de/mnemos/internal/attribution"
 	"go.klarlabs.de/mnemos/internal/auth"
 	"go.klarlabs.de/mnemos/internal/domain"
 )
@@ -282,6 +283,7 @@ func jwtAuthMiddleware(verifier *auth.Verifier, h http.Handler, requireTenant, p
 		}
 
 		ctx := withActor(r.Context(), claims.UserID)
+		ctx = attribution.With(ctx, attribution.FromToken(*claims))
 		ctx = withScopes(ctx, claims.Scopes)
 		ctx = withAllowedRuns(ctx, claims.Runs)
 		if requireTenant {

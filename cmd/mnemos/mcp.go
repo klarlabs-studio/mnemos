@@ -1052,7 +1052,8 @@ func handleMCP(args []string) {
 		closeConnCache()
 	}()
 
-	mw := mcp.WithMiddleware(mcpMiddlewareStack(logger)...)
+	mw := mcp.WithMiddleware(append(mcpMiddlewareStack(logger),
+		mcpAttributionMiddleware(mcpActor, serveCfg.httpAddr == "", os.Getenv))...)
 	if serveCfg.httpAddr != "" {
 		// Multi-tenant scoping isolates per token tenant: Postgres by RLS,
 		// sqlite/mysql/local libSQL by a separate namespace per tenant. Refuse to

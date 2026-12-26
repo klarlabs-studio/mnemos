@@ -216,7 +216,7 @@ func scanDecisionVersion(row interface{ Scan(dest ...any) error }) (v domain.Dec
 func (r DecisionRepository) GetByID(ctx context.Context, id string) (domain.Decision, error) {
 	d, err := r.get(ctx, r.db, id)
 	if errors.Is(err, sql.ErrNoRows) {
-		return domain.Decision{}, fmt.Errorf("decision %s not found", id)
+		return domain.Decision{}, fmt.Errorf("decision %s %w", id, domain.ErrDecisionNotFound)
 	}
 	return d, err
 }
@@ -262,7 +262,7 @@ FROM decisions WHERE risk_level = ? ORDER BY chosen_at DESC`, level)
 func (r DecisionRepository) AttachOutcome(ctx context.Context, decisionID, outcomeID string, by domain.WrittenBy) error {
 	return r.change(ctx, decisionID, domain.DecisionOutcomeAttached, by, func(current *domain.Decision) (domain.Decision, error) {
 		if current == nil {
-			return domain.Decision{}, fmt.Errorf("decision %s not found", decisionID)
+			return domain.Decision{}, fmt.Errorf("decision %s %w", decisionID, domain.ErrDecisionNotFound)
 		}
 		after := *current
 		after.OutcomeID = outcomeID

@@ -141,7 +141,7 @@ func saveDecision(ctx context.Context, q *sqlcgen.Queries, d domain.Decision) er
 func (r DecisionRepository) GetByID(ctx context.Context, id string) (domain.Decision, error) {
 	d, err := getDecision(ctx, r.q, id)
 	if errors.Is(err, sql.ErrNoRows) {
-		return domain.Decision{}, fmt.Errorf("decision %s not found", id)
+		return domain.Decision{}, fmt.Errorf("decision %s %w", id, domain.ErrDecisionNotFound)
 	}
 	return d, err
 }
@@ -184,7 +184,7 @@ func (r DecisionRepository) ListByRiskLevel(ctx context.Context, level string) (
 func (r DecisionRepository) AttachOutcome(ctx context.Context, decisionID, outcomeID string, by domain.WrittenBy) error {
 	return r.change(ctx, decisionID, domain.DecisionOutcomeAttached, by, func(current *domain.Decision) (domain.Decision, error) {
 		if current == nil {
-			return domain.Decision{}, fmt.Errorf("decision %s not found", decisionID)
+			return domain.Decision{}, fmt.Errorf("decision %s %w", decisionID, domain.ErrDecisionNotFound)
 		}
 		after := *current
 		after.OutcomeID = outcomeID
