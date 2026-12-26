@@ -54,6 +54,12 @@ FROM decision_versions
 WHERE decision_id = ?
 ORDER BY version;
 
+-- name: ListVersionsOfDecisions :many
+SELECT decision_id, version, change, payload_json, by_kind, by_id, by_session, for_user, changed_at
+FROM decision_versions
+WHERE decision_id IN (sqlc.slice('decision_ids'))
+ORDER BY decision_id, version;
+
 -- name: AppendDecisionVersion :exec
 INSERT INTO decision_versions (decision_id, version, change, payload_json, by_kind, by_id, by_session, for_user, changed_at)
 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?);

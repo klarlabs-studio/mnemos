@@ -849,6 +849,10 @@ func (r fakeDecisionRepo) Append(_ context.Context, _ domain.Decision, _ domain.
 func (r fakeDecisionRepo) ListVersions(_ context.Context, _ string) ([]domain.DecisionVersion, error) {
 	return nil, nil
 }
+
+func (fakeDecisionRepo) ListStoredVersions(context.Context, []string) (map[string][]domain.DecisionVersion, error) {
+	return nil, nil
+}
 func (r fakeDecisionRepo) GetByID(_ context.Context, id string) (domain.Decision, error) {
 	for _, d := range r.decisions {
 		if d.ID == id {

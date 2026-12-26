@@ -593,6 +593,16 @@ var Registry = []Capability{
 			Go: Has("GetDecision"), REST: Has("GET /v1/decisions/{id}"), GRPC: Has("GetDecision"),
 			MCP: Has("get_decision"), MCPLite: No(notLite), HTTPLite: No(notLite), Client: Has("GetDecision"),
 		},
+		Notes: "Every binding, and decision.list, also returns who made the decision as stated, who recorded it and when, who attached its outcome and when, and the number of versions (ADR 0052, internal/decisionread).",
+	},
+	{
+		ID: "decision.history", Effect: Read,
+		Summary: "Every state a decision has had, with who made each change and when",
+		On: map[Transport]Binding{
+			Go: Has("DecisionHistory"), REST: Has("GET /v1/decisions/{id}/history"), GRPC: Has("GetDecisionHistory"),
+			MCP: Has("decision_history"), MCPLite: No(notLite), HTTPLite: No(notLite), Client: Has("GetDecisionHistory"),
+		},
+		Notes: "Reads the versions as the store keeps them (ADR 0052). A state written by a later mnemos in a form this one cannot read is listed with its author and time, without its content.",
 	},
 	{
 		ID: "decision.list", Effect: Read,

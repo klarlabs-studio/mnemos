@@ -297,10 +297,16 @@ Record real operational changes and their observed results so the synthesis laye
 
 | Command | Description |
 |---------|-------------|
-| `mnemos decision record --statement "..." --risk <low\|medium\|high\|critical> [--belief cl_id]... [--alternative "..."]... [--expect <number> [--tolerance <number>] [--horizon <date>]]` | Record an agent decision with its belief evidence and, if you like, the outcome you expect by a date |
+| `mnemos decision record --statement "..." --risk <low\|medium\|high\|critical> [--belief cl_id]... [--alternative "..."]... [--expect <number> [--tolerance <number>] [--horizon <date>]] [--decided-by person:<name>\|agent:<name>] [--service X] [--env X] [--team X] [--id <id>]` | Record an agent decision with its belief evidence and, if you like, the outcome you expect by a date, who made it and where it applies. With the `--id` of an existing decision, record it again: a wrong value is corrected this way and stays readable in the history |
 | `mnemos decision list [--risk X] [--overdue]` / `mnemos decision show <id>` | Audit recorded decisions; `--overdue` lists those whose date has passed without a result |
+| `mnemos decision history <id>` | Every version of a decision, oldest first, with who made each change and when |
 | `mnemos decision observe <decision-id> <number>` | Record the value that arrived for a decision's expected outcome |
 | `mnemos decision attach-outcome <decision-id> <outcome-id>` | Wire an outcome onto a previously recorded decision |
+
+**Who is behind a decision.** Mnemos keeps two things apart:
+
+- **Who made it** is what the recorder states with `--decided-by`. Without it, the decision reads `unknown`. Mnemos never fills it in from the recorder: an agent that writes down your decision did not make it.
+- **Who recorded or changed it** is what Mnemos sees: a person or an agent by their token, an agent by its MCP client or by the signs it leaves on the command line. A user id from `MNEMOS_USER_ID` or `--as` reads `configured_user`, because every agent started from that shell has it too. This is a record, not a proof.
 
 ### Markdown round-trip + history (v0.13+)
 
@@ -356,7 +362,8 @@ by default (see "Authentication" below).
 | `/v1/context` | GET POST | JWT | Render the Context Block for a run |
 | `/v1/recall` | GET | JWT | Advanced recall (`?mode=sufficiency\|effort\|context\|conflicts\|iterative`) |
 | `/v1/classify` | GET | JWT | Novelty verdict for a candidate statement (`?text`) |
-| `/v1/decisions`, `/v1/decisions/{id}` | GET | JWT | Browse recorded decisions |
+| `/v1/decisions`, `/v1/decisions/{id}` | GET | JWT | Browse recorded decisions, with who decided, recorded and settled them |
+| `/v1/decisions/{id}/history` | GET | JWT | Every version of a decision, with who made each change and when |
 | `/v1/blocks` | GET POST | JWT (`claims:write` on POST) | Working-memory blocks |
 | `/v1/actions` | POST | JWT `claims:write` | Record an action; `/v1/actions/{id}/outcome` records its result |
 | `/v1/synthesize` | POST | JWT `claims:write` | Derive schemas + reflexes |

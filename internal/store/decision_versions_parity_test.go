@@ -375,3 +375,42 @@ func TestDecisionVersions_AWriterThatWaitsTooLongGivesUp(t *testing.T) {
 		})
 	}
 }
+
+// Reading many decisions at once gives what reading each of them gives, on
+// every backend and beyond the size of one read.
+func TestListStoredVersions(t *testing.T) {
+	ctx := context.Background()
+	for _, b := range decisionBackends(t) {
+		t.Run(b.name, func(t *testing.T) {
+			ids := []string{"dc-none"}
+			for _, id := range []string{"dc-one", "dc-two"} {
+				d := domain.Decision{ID: id, Statement: "first", RiskLevel: domain.RiskLevelLow, ChosenAt: time.Now()}
+				for _, d.Statement = range []string{"first", "second"} {
+					if err := b.conn.Decisions.Append(ctx, d, domain.WrittenBy{Kind: domain.WriterAgent, ID: id}); err != nil {
+						t.Fatal(err)
+					}
+				}
+				ids = append(ids, id)
+			}
+			for i := range 600 { // more than one read holds
+				ids = append(ids, fmt.Sprintf("dc-missing-%d", i))
+			}
+			slices.Reverse(ids)
+			got, err := b.conn.Decisions.ListStoredVersions(ctx, ids)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if len(got) != 2 {
+				t.Errorf("versions of %d decisions, want 2", len(got))
+			}
+			for _, id := range []string{"dc-one", "dc-two"} {
+				if want := versionsOf(t, b.conn, id); !reflect.DeepEqual(got[id], want) {
+					t.Errorf("%s:\n%+v\nwant\n%+v", id, got[id], want)
+				}
+			}
+			if none, err := b.conn.Decisions.ListStoredVersions(ctx, nil); err != nil || len(none) != 0 {
+				t.Errorf("without ids: %v, %v", none, err)
+			}
+		})
+	}
+}

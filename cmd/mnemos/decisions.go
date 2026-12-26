@@ -17,7 +17,7 @@ import (
 // handleDecision routes `mnemos decision <subcommand> ...`.
 func handleDecision(args []string, f Flags) {
 	if len(args) == 0 {
-		exitWithMnemosError(false, NewUserError("usage: mnemos decision <record|list|show|observe|attach-outcome>"))
+		exitWithMnemosError(false, NewUserError("usage: mnemos decision <record|list|show|history|observe|attach-outcome>"))
 		return
 	}
 	sub := args[0]
@@ -29,12 +29,14 @@ func handleDecision(args []string, f Flags) {
 		handleDecisionList(rest)
 	case "show":
 		handleDecisionShow(rest)
+	case "history":
+		handleDecisionHistory(rest)
 	case "observe":
 		handleDecisionObserve(rest)
 	case "attach-outcome":
 		handleDecisionAttachOutcome(cliWriter(f), rest)
 	default:
-		exitWithMnemosError(false, NewUserError("unknown decision subcommand %q (want record, list, show, observe, attach-outcome)", sub))
+		exitWithMnemosError(false, NewUserError("unknown decision subcommand %q (want record, list, show, history, observe, attach-outcome)", sub))
 	}
 }
 
@@ -57,6 +59,8 @@ type decisionRecordArgs struct {
 	alternatives []string
 	chosenAt     time.Time
 	outcomeID    string
+	decidedBy    domain.DecidedBy
+	scope        domain.Scope
 	expectation  *decisionExpectationInput
 }
 
@@ -124,6 +128,29 @@ func parseDecisionRecordArgs(args []string) (decisionRecordArgs, error) {
 			}
 			out.outcomeID = args[i+1]
 			i++
+		case "--decided-by":
+			if i+1 >= len(args) {
+				return out, errorf("--decided-by requires a value")
+			}
+			by, err := domain.ParseDecidedBy(args[i+1])
+			if err != nil {
+				return out, errorf("--decided-by: %v", err)
+			}
+			out.decidedBy = by
+			i++
+		case "--service", "--env", "--team":
+			if i+1 >= len(args) {
+				return out, errorf("%s requires a value", args[i])
+			}
+			switch args[i] {
+			case "--service":
+				out.scope.Service = args[i+1]
+			case "--env":
+				out.scope.Env = args[i+1]
+			case "--team":
+				out.scope.Team = args[i+1]
+			}
+			i++
 		case "--expect", "--tolerance":
 			if i+1 >= len(args) {
 				return out, errorf("%s requires a value", args[i])
@@ -188,6 +215,8 @@ func handleDecisionRecord(ctx context.Context, args []string) {
 		Beliefs:      ra.beliefs,
 		Alternatives: ra.alternatives,
 		OutcomeID:    ra.outcomeID,
+		DecidedBy:    ra.decidedBy,
+		Scope:        ra.scope,
 		ChosenAt:     ra.chosenAt,
 	}
 	w, err := openWriter(ctx)
@@ -258,7 +287,7 @@ func handleDecisionList(args []string) {
 		exitWithMnemosError(false, NewSystemError(err, "list decisions"))
 		return
 	}
-	read := decisionread.WithExpectations
+	read := decisionread.Read
 	if overdue {
 		read = decisionread.Overdue
 	}
@@ -287,7 +316,7 @@ func handleDecisionShow(args []string) {
 		exitWithMnemosError(false, NewSystemError(err, "get decision"))
 		return
 	}
-	out, err := decisionread.WithExpectations(ctx, conn, []domain.Decision{d}, time.Now().UTC(), nil)
+	out, err := decisionread.Read(ctx, conn, []domain.Decision{d}, time.Now().UTC(), nil)
 	if err != nil {
 		exitWithMnemosError(false, NewSystemError(err, "get decision"))
 		return

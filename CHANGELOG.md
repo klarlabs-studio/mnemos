@@ -45,6 +45,15 @@ notable changes.
   wrote it and when: a person or an agent by token, an agent by its MCP client or by the signs
   it leaves on the command line, a user id as configured, or unknown. A request cannot state
   it. An older mnemos can go on using the same brain; what it changes has an unknown author.
+- **See who decided, who recorded it and what a decision said before (#638).** Every read of a
+  decision shows who made it, who recorded it and when, who attached its outcome and when, and
+  how many versions it has. `mnemos decision history <id>`, the MCP tool `decision_history`,
+  `GET /v1/decisions/{id}/history`, gRPC `GetDecisionHistory` and the Go library and client
+  return every version. What mnemos does not know reads `unknown`.
+- `--decided-by person:<name>` or `agent:<name>` states who made a decision, on MCP, REST, gRPC
+  and in Go too. mnemos never fills it from who recorded the decision.
+- `mnemos decision record` takes `--service`, `--env` and `--team`, and so do MCP, REST and the
+  Go library. Their reads return all three.
 - **Decisions whose result is overdue (#633).** `mnemos decision list --overdue` lists decisions
   whose date has passed with neither an observed value nor an outcome. The same on MCP
   (`query_decisions` with `overdue`), REST (`GET /v1/decisions?overdue=true`), gRPC and the Go

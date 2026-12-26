@@ -45,7 +45,7 @@ func TestOverdue(t *testing.T) {
 		}
 	}
 
-	read, err := decisionread.WithExpectations(ctx, conn, decisions, now, nil)
+	read, err := decisionread.Read(ctx, conn, decisions, now, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -84,14 +84,14 @@ func TestOverdue_AStoreWithoutExpectationsSaysSo(t *testing.T) {
 	if _, err := decisionread.Overdue(context.Background(), conn, decisions, now, nil); !errors.Is(err, govwrite.ErrExpectationsUnsupported) {
 		t.Errorf("Overdue: %v", err)
 	}
-	if read, err := decisionread.WithExpectations(context.Background(), conn, decisions, now, nil); err != nil || len(read) != 1 {
-		t.Errorf("WithExpectations: %v, %v; reads must keep working", read, err)
+	if read, err := decisionread.Read(context.Background(), conn, decisions, now, nil); err != nil || len(read) != 1 {
+		t.Errorf("Read: %v, %v; reads must keep working", read, err)
 	}
 }
 
 // A restricted caller sees an expected outcome only when every belief under
 // the decision lies in its runs.
-func TestWithExpectations_StaysInTheCallersRuns(t *testing.T) {
+func TestRead_StaysInTheCallersRuns(t *testing.T) {
 	ctx := context.Background()
 	conn := openStore(t)
 	for _, run := range []string{"mine", "other"} {

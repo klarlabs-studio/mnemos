@@ -528,8 +528,14 @@ func (e recordDecisionExecutor) Execute(ctx context.Context, input any, _ axidom
 	if risk == "" {
 		risk = domain.RiskLevelMedium
 	}
+	decidedBy, err := domain.ParseDecidedBy(d.DecidedBy)
+	if err != nil {
+		return axidomain.ExecutionResult{}, nil, fmt.Errorf("record_decision: %w", err)
+	}
 	dom := domain.Decision{
 		ID:           id,
+		DecidedBy:    decidedBy,
+		Scope:        domain.Scope{Service: d.Service, Env: d.Env, Team: d.Team},
 		Statement:    d.Statement,
 		Plan:         d.Plan,
 		Reasoning:    d.Reasoning,

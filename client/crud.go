@@ -80,3 +80,19 @@ func (c *Client) GetDecision(ctx context.Context, id string) (*Decision, error) 
 	}
 	return &out, nil
 }
+
+// GetDecisionHistory returns every state a decision has had, oldest first, or
+// nil on 404. GET /v1/decisions/{id}/history.
+func (c *Client) GetDecisionHistory(ctx context.Context, id string) ([]DecisionVersion, error) {
+	var out struct {
+		Versions []DecisionVersion `json:"versions"`
+	}
+	if err := c.do(ctx, http.MethodGet, "/v1/decisions/"+url.PathEscape(id)+"/history", nil, &out); err != nil {
+		var apiErr *APIError
+		if errors.As(err, &apiErr) && apiErr.Status == http.StatusNotFound {
+			return nil, nil
+		}
+		return nil, err
+	}
+	return out.Versions, nil
+}

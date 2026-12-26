@@ -166,6 +166,9 @@ service MnemosService {
   rpc Classify(ClassifyRequest) returns (ClassifyResponse);
   // GetDecision returns a single recorded decision by id.
   rpc GetDecision(GetDecisionRequest) returns (Decision);
+  // GetDecisionHistory returns every state a decision has had, oldest first,
+  // with who made each change and when (ADR 0052).
+  rpc GetDecisionHistory(GetDecisionHistoryRequest) returns (GetDecisionHistoryResponse);
 
   // --- Advanced recall (cognitive layer; parity with HTTP GET /v1/recall) ---
   // Recall runs advanced retrieval; mode selects the epistemic-honesty variant
@@ -585,7 +588,49 @@ message Decision {
   // on beliefs (ADR 0049). Reads return it with what arrived since; a token
   // limited to certain runs sees it only when all those beliefs lie in them.
   DecisionExpectation       expectation  = 13;
+  // decided_by is who made the decision, as its recorder states it (ADR 0052):
+  // "person:<name>" or "agent:<name>". Reads return "unknown" without it. It
+  // is never filled from the recorder.
+  string                    decided_by   = 14;
+  // The rest is what mnemos knows about how the decision came about. Set on
+  // reads only; a value in a write is ignored.
+  DecisionWriter            decided_by_stated_by = 15;
+  DecisionWriter            recorded_by  = 16;
+  // recorded_at and outcome_at are unset when nobody knows.
+  google.protobuf.Timestamp recorded_at  = 17;
+  DecisionWriter            outcome_by   = 18;
+  google.protobuf.Timestamp outcome_at   = 19;
+  // versions counts the states the decision has had, this one included.
+  int32                     versions     = 20;
 }
+
+// DecisionWriter is who made a change, as far as mnemos could see.
+message DecisionWriter {
+  // kind is person, agent, configured_user or unknown. configured_user is a
+  // user id from the settings; it does not show who was typing.
+  string kind     = 1;
+  string id       = 2;
+  string session  = 3;
+  // for_user is the user whose token or setting an agent used.
+  string for_user = 4;
+}
+
+// DecisionVersion is a decision as it was after one change.
+message DecisionVersion {
+  int32                     version = 1;
+  // change is recorded, revised, outcome_attached or imported: a state left by
+  // a mnemos that keeps no versions.
+  string                    change  = 2;
+  DecisionWriter            by      = 3;
+  google.protobuf.Timestamp at      = 4;
+  // state is the decision after the change. It is unset when a later mnemos
+  // wrote it in a form this one cannot read.
+  Decision                  state   = 5;
+}
+
+message GetDecisionHistoryRequest { string id = 1; }
+
+message GetDecisionHistoryResponse { repeated DecisionVersion versions = 1; }
 
 // DecisionExpectation is a decision's expected outcome (ADR 0049).
 message DecisionExpectation {

@@ -78,10 +78,11 @@ func (by DecidedBy) String() string {
 // maxDecidedByName is what every store can hold.
 const maxDecidedByName = 200
 
-// ParseDecidedBy reads "person:<name>" or "agent:<name>". Empty is unknown.
+// ParseDecidedBy reads "person:<name>" or "agent:<name>". Empty is unknown, and
+// so is "unknown", the form reads return.
 func ParseDecidedBy(raw string) (DecidedBy, error) {
 	raw = strings.TrimSpace(raw)
-	if raw == "" {
+	if raw == "" || raw == string(WriterUnknown) {
 		return DecidedBy{}, nil
 	}
 	kind, name, _ := strings.Cut(raw, ":")
@@ -131,6 +132,89 @@ type DecisionVersion struct {
 	By         WrittenBy
 	// At is the writing process's clock, UTC.
 	At time.Time
+	// Unreadable is true when a later mnemos wrote the state in a form this one
+	// does not know. State is then empty; who, when and what kind of change are
+	// still known.
+	Unreadable bool
+}
+
+// ReadState fills in the state from its stored form.
+func (v *DecisionVersion) ReadState(raw string) error {
+	state, err := DecodeDecisionState(raw)
+	if errors.Is(err, errDecisionFormat) {
+		v.Unreadable = true
+		return nil
+	}
+	v.State = state
+	return err
+}
+
+// DecisionMark is who did something to a decision, and when. A zero At is
+// unknown.
+type DecisionMark struct {
+	By WrittenBy
+	At time.Time
+}
+
+// DecisionOrigin is what a decision's versions say about how its current state
+// came about.
+type DecisionOrigin struct {
+	// Recorded is the first record.
+	Recorded DecisionMark
+	// Stated is who named the one who decided, nil when nobody is named.
+	Stated *DecisionMark
+	// Outcome is who attached the current outcome, nil without one.
+	Outcome *DecisionMark
+	// Versions counts the states the decision has had, the current one included.
+	Versions int
+}
+
+// OriginOf reads the origin of current from its versions, oldest first.
+//
+// An imported version says that a state was found, not who made it. What it
+// brings in has an unknown author, even when the decision's recorder is known.
+// So has what changed around a version that cannot be read here.
+func OriginOf(current Decision, versions []DecisionVersion) DecisionOrigin {
+	unknown := DecisionMark{By: WrittenBy{Kind: WriterUnknown}}
+	out := DecisionOrigin{Recorded: unknown, Versions: len(versions)}
+	if len(versions) == 0 {
+		return out
+	}
+	out.Recorded = DecisionMark{By: versions[0].By.OrUnknown(), At: versions[0].At}
+	var before Decision
+	follow := func(state Decision, mark DecisionMark) {
+		if state.DecidedBy != before.DecidedBy {
+			out.Stated = markUnless(state.DecidedBy.IsZero(), mark)
+		}
+		if state.OutcomeID != before.OutcomeID {
+			out.Outcome = markUnless(state.OutcomeID == "", mark)
+		}
+		before = state
+	}
+	afterUnreadable := false
+	for _, v := range versions {
+		if v.Unreadable {
+			afterUnreadable = true
+			continue
+		}
+		mark := DecisionMark{By: v.By.OrUnknown(), At: v.At}
+		if v.Change == DecisionImported || afterUnreadable {
+			mark = unknown
+		}
+		follow(v.State, mark)
+		afterUnreadable = false
+	}
+	if afterUnreadable {
+		follow(current, unknown)
+	}
+	return out
+}
+
+func markUnless(gone bool, mark DecisionMark) *DecisionMark {
+	if gone {
+		return nil
+	}
+	return &mark
 }
 
 // RecordedAgain returns the decision that results from recording next under
@@ -196,11 +280,15 @@ func DecisionVersionsFor(current *Decision, last *DecisionVersion, after Decisio
 }
 
 // WithCurrentDecision returns a decision's stored versions, oldest first, with
-// its current state at the end when they do not account for it.
+// its current state at the end when they do not account for it. After a version
+// that cannot be read here, that is not known, and nothing is added.
 func WithCurrentDecision(stored []DecisionVersion, current Decision) []DecisionVersion {
 	var last *DecisionVersion
 	if len(stored) > 0 {
 		last = &stored[len(stored)-1]
+		if last.Unreadable {
+			return stored
+		}
 	}
 	if v, ok := unaccountedVersion(current, last); ok {
 		return append(slices.Clone(stored), v)
@@ -272,6 +360,8 @@ func EncodeDecisionState(d Decision) (string, error) {
 	return string(raw), nil
 }
 
+var errDecisionFormat = errors.New("unknown format")
+
 // DecodeDecisionState reads what EncodeDecisionState wrote. A form from a later
 // mnemos is an error: reading it as this one could leave fields out silently.
 func DecodeDecisionState(raw string) (Decision, error) {
@@ -280,7 +370,7 @@ func DecodeDecisionState(raw string) (Decision, error) {
 		return Decision{}, fmt.Errorf("decode decision version: %w", err)
 	}
 	if p.Format != decisionPayloadFormat {
-		return Decision{}, fmt.Errorf("decision version has format %d, this mnemos reads %d", p.Format, decisionPayloadFormat)
+		return Decision{}, fmt.Errorf("%w: decision version has format %d, this mnemos reads %d", errDecisionFormat, p.Format, decisionPayloadFormat)
 	}
 	return Decision{
 		ID: p.ID, Statement: p.Statement, Plan: p.Plan, Reasoning: p.Reasoning, RiskLevel: RiskLevel(p.RiskLevel),

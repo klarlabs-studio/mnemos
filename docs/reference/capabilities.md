@@ -15,7 +15,7 @@ Every operation Mnemos exposes, and how each transport provides it. A cell is ei
 | http-lite | the root `http` package, a core subset |
 | client | `go.klarlabs.de/mnemos/client` |
 
-82 capabilities, 0 acknowledged gaps.
+83 capabilities, 0 acknowledged gaps.
 
 | Capability | Effect | go | rest | grpc | mcp | mcp-lite | http-lite | client |
 |---|---|:-:|:-:|:-:|:-:|:-:|:-:|:-:|
@@ -84,6 +84,7 @@ Every operation Mnemos exposes, and how each transport provides it. A cell is ei
 | [`reflex.append`](#reflexappend) | write | — | ✓ | ✓ | — | — | — | ✓ |
 | [`decision.record`](#decisionrecord) | write | ✓ | ✓ | ✓ | ✓ | — | — | ✓ |
 | [`decision.get`](#decisionget) | read | ✓ | ✓ | ✓ | ✓ | — | — | ✓ |
+| [`decision.history`](#decisionhistory) | read | ✓ | ✓ | ✓ | ✓ | — | — | ✓ |
 | [`decision.list`](#decisionlist) | read | ✓ | ✓ | ✓ | ✓ | — | — | ✓ |
 | [`blocks.read`](#blocksread) | read | ✓ | ✓ | ✓ | ✓ | — | — | ✓ |
 | [`blocks.write`](#blockswrite) | write | ✓ | ✓ | ✓ | ✓ | — | — | ✓ |
@@ -1067,6 +1068,24 @@ Read one decision record (read).
 | mcp-lite | _the lite adapters expose only the core Store port: remember, remember_claim/event, recall, get, scan, timeline_ |
 | http-lite | _the lite adapters expose only the core Store port: remember, remember_claim/event, recall, get, scan, timeline_ |
 | client | `GetDecision` |
+
+> Every binding, and decision.list, also returns who made the decision as stated, who recorded it and when, who attached its outcome and when, and the number of versions (ADR 0052, internal/decisionread).
+
+### decision.history
+
+Every state a decision has had, with who made each change and when (read).
+
+| Transport | Binding |
+|---|---|
+| go | `DecisionHistory` |
+| rest | `GET /v1/decisions/{id}/history` |
+| grpc | `GetDecisionHistory` |
+| mcp | `decision_history` |
+| mcp-lite | _the lite adapters expose only the core Store port: remember, remember_claim/event, recall, get, scan, timeline_ |
+| http-lite | _the lite adapters expose only the core Store port: remember, remember_claim/event, recall, get, scan, timeline_ |
+| client | `GetDecisionHistory` |
+
+> Reads the versions as the store keeps them (ADR 0052). A state written by a later mnemos in a form this one cannot read is listed with its author and time, without its content.
 
 ### decision.list
 

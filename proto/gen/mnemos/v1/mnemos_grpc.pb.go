@@ -62,6 +62,7 @@ const (
 	MnemosService_RemoveEpisodeDependency_FullMethodName   = "/mnemos.v1.MnemosService/RemoveEpisodeDependency"
 	MnemosService_Classify_FullMethodName                  = "/mnemos.v1.MnemosService/Classify"
 	MnemosService_GetDecision_FullMethodName               = "/mnemos.v1.MnemosService/GetDecision"
+	MnemosService_GetDecisionHistory_FullMethodName        = "/mnemos.v1.MnemosService/GetDecisionHistory"
 	MnemosService_Recall_FullMethodName                    = "/mnemos.v1.MnemosService/Recall"
 	MnemosService_GetBlocks_FullMethodName                 = "/mnemos.v1.MnemosService/GetBlocks"
 	MnemosService_SetBlock_FullMethodName                  = "/mnemos.v1.MnemosService/SetBlock"
@@ -235,6 +236,9 @@ type MnemosServiceClient interface {
 	Classify(ctx context.Context, in *ClassifyRequest, opts ...grpc.CallOption) (*ClassifyResponse, error)
 	// GetDecision returns a single recorded decision by id.
 	GetDecision(ctx context.Context, in *GetDecisionRequest, opts ...grpc.CallOption) (*Decision, error)
+	// GetDecisionHistory returns every state a decision has had, oldest first,
+	// with who made each change and when (ADR 0052).
+	GetDecisionHistory(ctx context.Context, in *GetDecisionHistoryRequest, opts ...grpc.CallOption) (*GetDecisionHistoryResponse, error)
 	// --- Advanced recall (cognitive layer; parity with HTTP GET /v1/recall) ---
 	// Recall runs advanced retrieval; mode selects the epistemic-honesty variant
 	// (sufficiency | effort | context | conflicts | iterative).
@@ -763,6 +767,16 @@ func (c *mnemosServiceClient) GetDecision(ctx context.Context, in *GetDecisionRe
 	return out, nil
 }
 
+func (c *mnemosServiceClient) GetDecisionHistory(ctx context.Context, in *GetDecisionHistoryRequest, opts ...grpc.CallOption) (*GetDecisionHistoryResponse, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(GetDecisionHistoryResponse)
+	err := c.cc.Invoke(ctx, MnemosService_GetDecisionHistory_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
 func (c *mnemosServiceClient) Recall(ctx context.Context, in *RecallRequest, opts ...grpc.CallOption) (*RecallResponse, error) {
 	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
 	out := new(RecallResponse)
@@ -1186,6 +1200,9 @@ type MnemosServiceServer interface {
 	Classify(context.Context, *ClassifyRequest) (*ClassifyResponse, error)
 	// GetDecision returns a single recorded decision by id.
 	GetDecision(context.Context, *GetDecisionRequest) (*Decision, error)
+	// GetDecisionHistory returns every state a decision has had, oldest first,
+	// with who made each change and when (ADR 0052).
+	GetDecisionHistory(context.Context, *GetDecisionHistoryRequest) (*GetDecisionHistoryResponse, error)
 	// --- Advanced recall (cognitive layer; parity with HTTP GET /v1/recall) ---
 	// Recall runs advanced retrieval; mode selects the epistemic-honesty variant
 	// (sufficiency | effort | context | conflicts | iterative).
@@ -1412,6 +1429,9 @@ func (UnimplementedMnemosServiceServer) Classify(context.Context, *ClassifyReque
 }
 func (UnimplementedMnemosServiceServer) GetDecision(context.Context, *GetDecisionRequest) (*Decision, error) {
 	return nil, status.Error(codes.Unimplemented, "method GetDecision not implemented")
+}
+func (UnimplementedMnemosServiceServer) GetDecisionHistory(context.Context, *GetDecisionHistoryRequest) (*GetDecisionHistoryResponse, error) {
+	return nil, status.Error(codes.Unimplemented, "method GetDecisionHistory not implemented")
 }
 func (UnimplementedMnemosServiceServer) Recall(context.Context, *RecallRequest) (*RecallResponse, error) {
 	return nil, status.Error(codes.Unimplemented, "method Recall not implemented")
@@ -2292,6 +2312,24 @@ func _MnemosService_GetDecision_Handler(srv interface{}, ctx context.Context, de
 	return interceptor(ctx, in, info, handler)
 }
 
+func _MnemosService_GetDecisionHistory_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(GetDecisionHistoryRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(MnemosServiceServer).GetDecisionHistory(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: MnemosService_GetDecisionHistory_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(MnemosServiceServer).GetDecisionHistory(ctx, req.(*GetDecisionHistoryRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
 func _MnemosService_Recall_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
 	in := new(RecallRequest)
 	if err := dec(in); err != nil {
@@ -2974,6 +3012,10 @@ var MnemosService_ServiceDesc = grpc.ServiceDesc{
 		{
 			MethodName: "GetDecision",
 			Handler:    _MnemosService_GetDecision_Handler,
+		},
+		{
+			MethodName: "GetDecisionHistory",
+			Handler:    _MnemosService_GetDecisionHistory_Handler,
 		},
 		{
 			MethodName: "Recall",

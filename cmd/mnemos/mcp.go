@@ -250,6 +250,10 @@ type mcpRecordDecisionInput struct {
 	Alternatives []string `json:"alternatives,omitempty" jsonschema:"description=Plans considered but not chosen"`
 	OutcomeID    string   `json:"outcomeId,omitempty" jsonschema:"description=Optional Outcome id when the result is already known"`
 	ChosenAt     string   `json:"chosenAt,omitempty" jsonschema:"description=When the decision was made (RFC3339 / 'now', defaults to now)"`
+	DecidedBy    string   `json:"decidedBy,omitempty" jsonschema:"description=Who made the decision: person:<name> or agent:<name>. Give it only when you know; without it the decision reads unknown. Who records it is added by mnemos"`
+	Service      string   `json:"service,omitempty" jsonschema:"description=Service the decision applies to"`
+	Env          string   `json:"env,omitempty" jsonschema:"description=Environment the decision applies to"`
+	Team         string   `json:"team,omitempty" jsonschema:"description=Team the decision applies to"`
 	// Expectation is the outcome the decision is expected to produce, resting
 	// on Beliefs (ADR 0049). Shared with the REST body, so it has one type.
 	Expectation *decisionExpectationInput `json:"expectation,omitempty" jsonschema:"description=Optional expected outcome {predicted, tolerance, horizon}; rests on beliefs (at least one required). Observe it with record_observation decisionId; reconcile_expectations attributes its surprise to the beliefs and revises them"`
@@ -940,7 +944,7 @@ func handleMCP(args []string) {
 		})
 
 	srv.Tool("get_decision").
-		Description("Fetch a single recorded decision by id.").
+		Description("Fetch a single recorded decision by id, with who made it (as stated), who recorded it and when, who attached its outcome, and how many versions it has.").
 		OutputSchema(mcpDecisionOutput{}).
 		Handler(func(ctx context.Context, input mcpGetDecisionInput) (mcpDecisionOutput, error) {
 			mem, err := getMem(ctx)
@@ -955,6 +959,13 @@ func handleMCP(args []string) {
 					"no decision with id " + input.ID)
 			}
 			return out, err
+		})
+
+	srv.Tool("decision_history").
+		Description("Return every state a recorded decision has had, oldest first, with who made each change and when. Use it when a decision changed and you need what it said before.").
+		OutputSchema(decisionHistoryDTO{}).
+		Handler(func(ctx context.Context, input mcpDecisionHistoryInput) (decisionHistoryDTO, error) {
+			return mcpDecisionHistory(ctx, input)
 		})
 
 	srv.Tool("recall").
@@ -1881,8 +1892,14 @@ func mcpRunRecordDecision(ctx context.Context, actor string, input mcpRecordDeci
 	if err != nil {
 		return mcpRecordDecisionOutput{}, fmt.Errorf("generate decision id: %w", err)
 	}
+	decidedBy, err := domain.ParseDecidedBy(input.DecidedBy)
+	if err != nil {
+		return mcpRecordDecisionOutput{}, userInputError(err)
+	}
 	d := domain.Decision{
 		ID:           id,
+		DecidedBy:    decidedBy,
+		Scope:        domain.Scope{Service: input.Service, Env: input.Env, Team: input.Team},
 		Statement:    input.Statement,
 		Plan:         input.Plan,
 		Reasoning:    input.Reasoning,
@@ -1974,7 +1991,7 @@ func mcpRunQueryDecisions(ctx context.Context, input mcpQueryDecisionsInput) (mc
 	if err != nil {
 		return mcpQueryDecisionsOutput{}, err
 	}
-	read := decisionread.WithExpectations
+	read := decisionread.Read
 	if input.Overdue {
 		read = decisionread.Overdue
 	}

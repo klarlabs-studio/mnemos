@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"slices"
 	"strings"
 
 	"go.klarlabs.de/mnemos/internal/clock"
@@ -224,6 +225,43 @@ FROM %s WHERE decision_id = $1 ORDER BY version`, qualify(r.ns, "decision_versio
 	if err != nil {
 		return nil, fmt.Errorf("list decision versions: %w", err)
 	}
+	out, err := readDecisionVersions(rows)
+	if err != nil {
+		return nil, err
+	}
+	return domain.WithCurrentDecision(out, current), nil
+}
+
+// versionsPerRead keeps a read below the number of values a statement may have.
+const versionsPerRead = 500
+
+// ListStoredVersions returns the versions stored for each of the decisions.
+func (r DecisionRepository) ListStoredVersions(ctx context.Context, decisionIDs []string) (map[string][]domain.DecisionVersion, error) {
+	out := make(map[string][]domain.DecisionVersion, len(decisionIDs))
+	for ids := range slices.Chunk(decisionIDs, versionsPerRead) {
+		marks, args := make([]string, len(ids)), make([]any, len(ids))
+		for i, id := range ids {
+			marks[i], args[i] = fmt.Sprintf("$%d", i+1), id
+		}
+		rows, err := r.db.QueryContext(ctx, fmt.Sprintf(`
+SELECT decision_id, version, change, payload_json, by_kind, by_id, by_session, for_user, changed_at
+FROM %s WHERE decision_id IN (%s) ORDER BY decision_id, version`, qualify(r.ns, "decision_versions"), strings.Join(marks, ", ")), args...)
+		if err != nil {
+			return nil, fmt.Errorf("list decision versions: %w", err)
+		}
+		versions, err := readDecisionVersions(rows)
+		if err != nil {
+			return nil, err
+		}
+		for _, v := range versions {
+			out[v.DecisionID] = append(out[v.DecisionID], v)
+		}
+	}
+	return out, nil
+}
+
+// readDecisionVersions reads and closes rows.
+func readDecisionVersions(rows *sql.Rows) ([]domain.DecisionVersion, error) {
 	defer func() { _ = rows.Close() }()
 	out := make([]domain.DecisionVersion, 0)
 	for rows.Next() {
@@ -231,7 +269,7 @@ FROM %s WHERE decision_id = $1 ORDER BY version`, qualify(r.ns, "decision_versio
 		if err != nil {
 			return nil, fmt.Errorf("scan decision version: %w", err)
 		}
-		if v.State, err = domain.DecodeDecisionState(payload); err != nil {
+		if err := v.ReadState(payload); err != nil {
 			return nil, err
 		}
 		out = append(out, v)
@@ -239,7 +277,7 @@ FROM %s WHERE decision_id = $1 ORDER BY version`, qualify(r.ns, "decision_versio
 	if err := rows.Err(); err != nil {
 		return nil, fmt.Errorf("list decision versions: %w", err)
 	}
-	return domain.WithCurrentDecision(out, current), nil
+	return out, nil
 }
 
 func scanDecisionVersion(row interface{ Scan(dest ...any) error }) (v domain.DecisionVersion, payload string, err error) {

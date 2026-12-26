@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"slices"
 	"time"
 
 	"go.klarlabs.de/mnemos/internal/clock"
@@ -218,16 +219,43 @@ func (r DecisionRepository) ListVersions(ctx context.Context, decisionID string)
 	}
 	out := make([]domain.DecisionVersion, 0, len(rows)+1)
 	for _, row := range rows {
-		v, err := mapDecisionVersion(row)
+		v, err := readDecisionVersion(row)
 		if err != nil {
-			return nil, err
-		}
-		if v.State, err = domain.DecodeDecisionState(row.PayloadJson); err != nil {
 			return nil, err
 		}
 		out = append(out, v)
 	}
 	return domain.WithCurrentDecision(out, current), nil
+}
+
+// versionsPerRead keeps a read below the number of values a statement may have.
+const versionsPerRead = 500
+
+// ListStoredVersions returns the versions stored for each of the decisions.
+func (r DecisionRepository) ListStoredVersions(ctx context.Context, decisionIDs []string) (map[string][]domain.DecisionVersion, error) {
+	out := make(map[string][]domain.DecisionVersion, len(decisionIDs))
+	for ids := range slices.Chunk(decisionIDs, versionsPerRead) {
+		rows, err := r.q.ListVersionsOfDecisions(ctx, ids)
+		if err != nil {
+			return nil, fmt.Errorf("list decision versions: %w", err)
+		}
+		for _, row := range rows {
+			v, err := readDecisionVersion(row)
+			if err != nil {
+				return nil, err
+			}
+			out[v.DecisionID] = append(out[v.DecisionID], v)
+		}
+	}
+	return out, nil
+}
+
+func readDecisionVersion(row sqlcgen.DecisionVersion) (domain.DecisionVersion, error) {
+	v, err := mapDecisionVersion(row)
+	if err != nil {
+		return domain.DecisionVersion{}, err
+	}
+	return v, v.ReadState(row.PayloadJson)
 }
 
 // latestDecisionVersion returns nil for a decision without versions. A state

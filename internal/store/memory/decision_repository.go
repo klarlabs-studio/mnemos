@@ -117,6 +117,23 @@ func (r DecisionRepository) ListVersions(_ context.Context, decisionID string) (
 	return out, nil
 }
 
+// ListStoredVersions returns the versions stored for each of the decisions.
+func (r DecisionRepository) ListStoredVersions(_ context.Context, decisionIDs []string) (map[string][]domain.DecisionVersion, error) {
+	r.state.mu.RLock()
+	defer r.state.mu.RUnlock()
+	out := make(map[string][]domain.DecisionVersion, len(decisionIDs))
+	for _, id := range decisionIDs {
+		versions := slices.Clone(r.state.decisionVersions[id])
+		for i := range versions {
+			versions[i].State = cloneDecision(versions[i].State)
+		}
+		if len(versions) > 0 {
+			out[id] = versions
+		}
+	}
+	return out, nil
+}
+
 // GetByID returns the decision plus its beliefs.
 func (r DecisionRepository) GetByID(_ context.Context, id string) (domain.Decision, error) {
 	r.state.mu.RLock()

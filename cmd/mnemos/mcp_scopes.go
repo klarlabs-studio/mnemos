@@ -62,6 +62,7 @@ var mcpToolScopes = map[string]string{
 	"get_belief":          "",
 	"classify":            "",
 	"get_decision":        "",
+	"decision_history":    "",
 	"recall":              "",
 	"get_blocks":          "",
 	"get_task_state":      "",
