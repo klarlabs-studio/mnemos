@@ -10,6 +10,10 @@ notable changes.
 
 ### Fixed
 
+- **Postgres and MySQL keep a decision's service, environment and team (#641).** A decision
+  recorded over gRPC with a context lost all three on these two databases, without an error,
+  so the decision audit found nothing for a service. Values lost before this version were
+  never stored and cannot be restored. The other stores were not affected.
 - **The documented first questions get an answer (#634).** "What happened with the deployment?"
   was refused on the quickstart's own text, because recall wanted a stored fact to contain the
   word "happened". The words of "what happened with", "tell me about" and "what do we know

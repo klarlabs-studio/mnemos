@@ -25,7 +25,7 @@ concurrency:
 
 jobs:
   ci:
-    uses: klarlabs-studio/.github/.github/workflows/go-ci.yml@9b468493967b46ee2dbd36a8bad2d4e23b5880d5 # main @ 2026-11-29 (klarlabs-studio/.github#96); this job holds security-events:write and inherited secrets, so the code it runs is pinned
+    uses: klarlabs-studio/.github/.github/workflows/go-ci.yml@ed76651885d634ded9549c525436dafff7fbd43b # main @ 2026-12-26 (klarlabs-studio/.github#109); this job holds security-events:write and inherited secrets, so the code it runs is pinned
     permissions:
       contents: read
       security-events: write
@@ -57,6 +57,11 @@ jobs:
       # module's own go directive.
       # TODO(org): bump the shared go-ci.yml golangci default for go1.26 repos.
       golangci-version: "v2.13.1"
+      # The version scripts/nox-gate.sh and .nox/baseline.json belong to, not the
+      # shared default: fingerprints differ between nox releases. Move all of
+      # them together.
+      nox-version: "1.63.0"
+      nox-sha256: "58c4f348675d2d965e6577bb5d040d387eea82e2d0a4baeb288721f1b0d1b453"
       # mnemos enforces coverctl check already; pure-Go core runs fine on ubuntu.
       coverage: true
       cross-platform: false
