@@ -39,8 +39,8 @@ func (r DecisionRepository) Append(ctx context.Context, decision domain.Decision
 
 // change replaces a decision's state with the one next returns for it (nil for
 // a decision that is not stored) and adds the versions that account for it, in
-// one transaction. Of two writers at once, the key of decision_versions stops
-// the second, whose change starts again from what the first one left.
+// one transaction. Of two writers at once, the second waits for the first, or
+// starts again from what the first one left.
 func (r DecisionRepository) change(ctx context.Context, id string, kind domain.DecisionChange, by domain.WrittenBy, next func(current *domain.Decision) (domain.Decision, error)) error {
 	const attempts = 5
 	var err error
@@ -53,6 +53,29 @@ func (r DecisionRepository) change(ctx context.Context, id string, kind domain.D
 	return err
 }
 
+// lock makes the writers of one decision wait for each other. Without it, a
+// writer that commits between this one's reads leaves it with a state and a last
+// version that do not belong together, which looks like the change of a mnemos
+// that keeps no versions. A decision that is not stored has nothing to lock; its
+// first two writers meet at the key of decision_versions.
+//
+// It is the first statement of the transaction, which holds nothing yet, so it
+// cannot deadlock. It waits as long as ctx or the database's own limit allows.
+func (r DecisionRepository) lock(ctx context.Context, q decisionQuerier, id string) error {
+	rows, err := q.QueryContext(ctx, `SELECT id FROM decisions WHERE id = ? FOR UPDATE`, id)
+	if err != nil {
+		return fmt.Errorf("lock decision: %w", err)
+	}
+	defer func() { _ = rows.Close() }()
+	for rows.Next() {
+		// Reading the row is what locks it.
+	}
+	if err := rows.Err(); err != nil {
+		return fmt.Errorf("lock decision: %w", err)
+	}
+	return nil
+}
+
 // tryChange reports whether another writer may have been faster, so that the
 // change has to start again.
 func (r DecisionRepository) tryChange(ctx context.Context, id string, kind domain.DecisionChange, by domain.WrittenBy, next func(current *domain.Decision) (domain.Decision, error)) (again bool, err error) {
@@ -62,6 +85,9 @@ func (r DecisionRepository) tryChange(ctx context.Context, id string, kind domai
 	}
 	defer func() { _ = tx.Rollback() }()
 
+	if err := r.lock(ctx, tx, id); err != nil {
+		return false, err // waited too long: waiting again would only add up
+	}
 	var current *domain.Decision
 	switch d, err := r.get(ctx, tx, id); {
 	case err == nil:
@@ -175,12 +201,22 @@ VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
 
 // ListVersions returns every state the decision has had, oldest first. The last
 // one is the current state, also when no stored version accounts for it.
+// Both are read at one moment, so that a change in between does not look like
+// one that no version accounts for.
 func (r DecisionRepository) ListVersions(ctx context.Context, decisionID string) ([]domain.DecisionVersion, error) {
-	current, err := r.GetByID(ctx, decisionID)
+	tx, err := r.db.BeginTx(ctx, &sql.TxOptions{Isolation: sql.LevelRepeatableRead, ReadOnly: true})
+	if err != nil {
+		return nil, fmt.Errorf("begin reading decision versions: %w", err)
+	}
+	defer func() { _ = tx.Rollback() }()
+	current, err := r.get(ctx, tx, decisionID)
+	if errors.Is(err, sql.ErrNoRows) {
+		return nil, fmt.Errorf("decision %s %w", decisionID, domain.ErrDecisionNotFound)
+	}
 	if err != nil {
 		return nil, err
 	}
-	rows, err := r.db.QueryContext(ctx, `
+	rows, err := tx.QueryContext(ctx, `
 SELECT decision_id, version, `+"`change`"+`, payload_json, by_kind, by_id, by_session, for_user, changed_at
 FROM decision_versions WHERE decision_id = ? ORDER BY version`, decisionID)
 	if err != nil {

@@ -196,12 +196,23 @@ func (r DecisionRepository) AttachOutcome(ctx context.Context, decisionID, outco
 
 // ListVersions returns every state the decision has had, oldest first. The last
 // one is the current state, also when no stored version accounts for it.
+// Both are read at one moment, so that a change in between does not look like
+// one that no version accounts for.
 func (r DecisionRepository) ListVersions(ctx context.Context, decisionID string) ([]domain.DecisionVersion, error) {
-	current, err := r.GetByID(ctx, decisionID)
+	tx, err := r.db.BeginTx(ctx, &sql.TxOptions{ReadOnly: true})
+	if err != nil {
+		return nil, fmt.Errorf("begin reading decision versions: %w", err)
+	}
+	defer func() { _ = tx.Rollback() }()
+	q := r.q.WithTx(tx)
+	current, err := getDecision(ctx, q, decisionID)
+	if errors.Is(err, sql.ErrNoRows) {
+		return nil, fmt.Errorf("decision %s %w", decisionID, domain.ErrDecisionNotFound)
+	}
 	if err != nil {
 		return nil, err
 	}
-	rows, err := r.q.ListDecisionVersions(ctx, decisionID)
+	rows, err := q.ListDecisionVersions(ctx, decisionID)
 	if err != nil {
 		return nil, fmt.Errorf("list decision versions: %w", err)
 	}

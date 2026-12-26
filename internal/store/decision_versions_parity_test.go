@@ -6,8 +6,10 @@ import (
 	"fmt"
 	"path/filepath"
 	"reflect"
+	"slices"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -199,38 +201,69 @@ func TestDecisionVersions_StatesFromAnOlderMnemos(t *testing.T) {
 // Writers at the same time each get a version of their own, and none is lost.
 func TestDecisionVersions_WritersAtTheSameTime(t *testing.T) {
 	ctx := context.Background()
-	const writers = 4
+	const writers, rounds = 6, 10
 	for _, b := range decisionBackends(t) {
 		t.Run(b.name, func(t *testing.T) {
+			// A libSQL file does not wait for another writer; it says so.
+			busy := func(err error) bool {
+				return b.name == "libsql" && strings.Contains(err.Error(), "SQLITE_BUSY")
+			}
 			if err := b.conn.Decisions.Append(ctx, domain.Decision{
 				ID: "dc-race", Statement: "writer first", RiskLevel: domain.RiskLevelLow, ChosenAt: time.Now(),
 			}, domain.WrittenBy{ID: "agent-first"}); err != nil {
 				t.Fatal(err)
 			}
+
+			// Somebody who reads meanwhile must not see a change without an author.
+			done := make(chan struct{})
+			var reader sync.WaitGroup
+			reader.Go(func() {
+				for {
+					select {
+					case <-done:
+						return
+					default:
+					}
+					versions, err := b.conn.Decisions.ListVersions(ctx, "dc-race")
+					if err != nil {
+						if !busy(err) {
+							t.Errorf("read: %v", err)
+							return
+						}
+						continue
+					}
+					if slices.Contains(changesOf(versions), domain.DecisionImported) {
+						t.Errorf("a reader saw a change without an author: %v", changesOf(versions))
+						return
+					}
+				}
+			})
+
+			var accepted atomic.Int64
 			var wg sync.WaitGroup
-			errs := make([]error, writers)
 			for i := range writers {
 				wg.Go(func() {
-					errs[i] = b.conn.Decisions.Append(ctx, domain.Decision{
-						ID: "dc-race", Statement: fmt.Sprintf("writer %d", i), RiskLevel: domain.RiskLevelLow, ChosenAt: time.Now(),
-					}, domain.WrittenBy{Kind: domain.WriterAgent, ID: fmt.Sprintf("agent-%d", i)})
+					for round := range rounds {
+						name := fmt.Sprintf("%d-%d", i, round)
+						err := b.conn.Decisions.Append(ctx, domain.Decision{
+							ID: "dc-race", Statement: "writer " + name, RiskLevel: domain.RiskLevelLow, ChosenAt: time.Now(),
+						}, domain.WrittenBy{Kind: domain.WriterAgent, ID: "agent-" + name})
+						switch {
+						case err == nil:
+							accepted.Add(1)
+						case !busy(err):
+							t.Errorf("writer %s: %v", name, err)
+						}
+					}
 				})
 			}
 			wg.Wait()
-			accepted := 0
-			for i, err := range errs {
-				switch {
-				case err == nil:
-					accepted++
-				case b.name == "libsql" && strings.Contains(err.Error(), "SQLITE_BUSY"):
-					// A libSQL file does not wait for another writer; it says so.
-				default:
-					t.Errorf("writer %d: %v", i, err)
-				}
-			}
+			close(done)
+			reader.Wait()
+
 			versions := versionsOf(t, b.conn, "dc-race")
-			if len(versions) != 1+accepted {
-				t.Fatalf("%d versions for 1 and %d accepted writes: %v", len(versions), accepted, changesOf(versions))
+			if want := 1 + int(accepted.Load()); len(versions) != want {
+				t.Fatalf("%d versions for %d accepted writes: %v", len(versions), want, changesOf(versions))
 			}
 			for _, v := range versions {
 				if want := "writer " + strings.TrimPrefix(v.By.ID, "agent-"); v.State.Statement != want {
@@ -258,6 +291,86 @@ func TestDecisionVersions_GoWithTheirDecision(t *testing.T) {
 			}
 			if versions := versionsOf(t, b.conn, "dc-gone"); len(versions) != 1 || versions[0].State.Statement != "again" {
 				t.Errorf("versions of the deleted decision are still there: %+v", versions)
+			}
+		})
+	}
+}
+
+// The first writers of a decision find nothing to wait for. One of them records
+// it, the others revise it, and none of them is lost.
+func TestDecisionVersions_FirstWritersAtTheSameTime(t *testing.T) {
+	ctx := context.Background()
+	const writers, rounds = 6, 5
+	for _, b := range decisionBackends(t) {
+		if b.name == "libsql" {
+			continue // refuses all but one writer, see the test above
+		}
+		t.Run(b.name, func(t *testing.T) {
+			for round := range rounds {
+				id := fmt.Sprintf("dc-first-%d", round)
+				var wg sync.WaitGroup
+				for i := range writers {
+					wg.Go(func() {
+						if err := b.conn.Decisions.Append(ctx, domain.Decision{
+							ID: id, Statement: fmt.Sprintf("writer %d", i), RiskLevel: domain.RiskLevelLow, ChosenAt: time.Now(),
+						}, domain.WrittenBy{ID: fmt.Sprintf("agent-%d", i)}); err != nil {
+							t.Errorf("writer %d: %v", i, err)
+						}
+					})
+				}
+				wg.Wait()
+				changes := changesOf(versionsOf(t, b.conn, id))
+				if len(changes) != writers || changes[0] != domain.DecisionRecorded || slices.Contains(changes, domain.DecisionImported) {
+					t.Errorf("round %d: %v", round, changes)
+				}
+			}
+		})
+	}
+}
+
+// A writer that waits longer than its caller allows gives up with an error and
+// changes nothing.
+func TestDecisionVersions_AWriterThatWaitsTooLongGivesUp(t *testing.T) {
+	ctx := context.Background()
+	for _, b := range decisionBackends(t) {
+		if b.name != "postgres" && b.name != "mysql" {
+			continue // the others lock the whole file or nothing
+		}
+		t.Run(b.name, func(t *testing.T) {
+			d := domain.Decision{ID: "dc-wait", Statement: "before", RiskLevel: domain.RiskLevelLow, ChosenAt: time.Now()}
+			if err := b.conn.Decisions.Append(ctx, d, domain.WrittenBy{}); err != nil {
+				t.Fatal(err)
+			}
+			tx, err := b.conn.Raw.(*sql.DB).BeginTx(ctx, nil)
+			if err != nil {
+				t.Fatal(err)
+			}
+			defer func() { _ = tx.Rollback() }()
+			if _, err := tx.ExecContext(ctx, "UPDATE decisions SET plan = plan WHERE id = 'dc-wait'"); err != nil {
+				t.Fatal(err)
+			}
+			var held string
+			if err := tx.QueryRowContext(ctx, "SELECT id FROM decisions WHERE id = 'dc-wait' FOR UPDATE").Scan(&held); err != nil {
+				t.Fatal(err)
+			}
+
+			d.Statement = "after"
+			short, cancel := context.WithTimeout(ctx, 500*time.Millisecond)
+			defer cancel()
+			started := time.Now()
+			err = b.conn.Decisions.Append(short, d, domain.WrittenBy{})
+			if took := time.Since(started); err == nil || took > 10*time.Second {
+				t.Errorf("a blocked writer returned %v after %v", err, took)
+			}
+			if err := tx.Rollback(); err != nil {
+				t.Fatal(err)
+			}
+			if versions := versionsOf(t, b.conn, "dc-wait"); len(versions) != 1 || versions[0].State.Statement != "before" {
+				t.Errorf("the writer that gave up left %+v", versions)
+			}
+			// And nothing stays locked behind it.
+			if err := b.conn.Decisions.Append(ctx, d, domain.WrittenBy{}); err != nil {
+				t.Errorf("the next writer: %v", err)
 			}
 		})
 	}
