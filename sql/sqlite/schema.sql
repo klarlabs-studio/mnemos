@@ -491,7 +491,9 @@ CREATE TABLE IF NOT EXISTS decisions (
   scope_env TEXT NOT NULL DEFAULT '',
   scope_team TEXT NOT NULL DEFAULT '',
   refuted_beliefs_json TEXT NOT NULL DEFAULT '[]',
-  failed_outcome_id TEXT NOT NULL DEFAULT ''
+  failed_outcome_id TEXT NOT NULL DEFAULT '',
+  decided_by_kind TEXT NOT NULL DEFAULT '',
+  decided_by TEXT NOT NULL DEFAULT ''
 );
 
 CREATE INDEX IF NOT EXISTS idx_decisions_chosen_at ON decisions(chosen_at);
@@ -507,6 +509,22 @@ CREATE TABLE IF NOT EXISTS decision_beliefs (
 );
 
 CREATE INDEX IF NOT EXISTS idx_decision_beliefs_claim_id ON decision_beliefs(claim_id);
+
+-- Every state a decision has had (ADR 0052). change is recorded, revised,
+-- outcome_attached or imported; changed_at is empty when nobody knows.
+CREATE TABLE IF NOT EXISTS decision_versions (
+  decision_id TEXT NOT NULL,
+  version INTEGER NOT NULL,
+  change TEXT NOT NULL,
+  payload_json TEXT NOT NULL,
+  by_kind TEXT NOT NULL,
+  by_id TEXT NOT NULL,
+  by_session TEXT NOT NULL,
+  for_user TEXT NOT NULL,
+  changed_at TEXT NOT NULL,
+  PRIMARY KEY (decision_id, version),
+  FOREIGN KEY (decision_id) REFERENCES decisions(id) ON DELETE CASCADE
+);
 
 CREATE TABLE IF NOT EXISTS playbooks (
   id TEXT PRIMARY KEY,

@@ -81,4 +81,4 @@ Production-shape compose files live under [`deploy/`](https://github.com/klarlab
 
 - **No managed service.** Mnemos is the binary. There's no hosted version, no SOC2 reseller, no per-call meter. If you want one of those, pick a hosted competitor.
 - **No bundled UI.** A small registry browser ships at `/app` (HTML at `web/index.html`; `/` is the marketing landing page); for a richer UI bring your own.
-- **No automatic backup.** Use whatever your storage backend provides (`pg_dump`, `sqlite3 .backup`, etc).
+- **No automatic backup.** Use whatever your storage backend provides (`pg_dump`, `sqlite3 .backup`, etc). `mnemos audit` is no full backup: decisions and their history are not in it.

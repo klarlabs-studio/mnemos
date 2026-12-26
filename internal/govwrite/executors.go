@@ -7,6 +7,7 @@ import (
 
 	axidomain "go.klarlabs.de/axi/domain"
 
+	"go.klarlabs.de/mnemos/internal/attribution"
 	"go.klarlabs.de/mnemos/internal/autoedge"
 	"go.klarlabs.de/mnemos/internal/clock"
 	"go.klarlabs.de/mnemos/internal/domain"
@@ -372,7 +373,10 @@ func (w *Writer) Lesson(ctx context.Context, lesson domain.Lesson) (string, erro
 
 // --- Decision ---
 
-type decisionInput struct{ Decision domain.Decision }
+type decisionInput struct {
+	Decision domain.Decision
+	By       domain.WrittenBy
+}
 
 type decisionExecutor struct{ conn *store.Conn }
 
@@ -382,7 +386,7 @@ func (e decisionExecutor) Execute(ctx context.Context, input any, _ axidomain.Ca
 	if !ok {
 		return axidomain.ExecutionResult{}, nil, fmt.Errorf("write_decision: unexpected input %T", input)
 	}
-	if err := e.conn.Decisions.Append(ctx, in.Decision); err != nil {
+	if err := e.conn.Decisions.Append(ctx, in.Decision, in.By); err != nil {
 		return axidomain.ExecutionResult{}, nil, fmt.Errorf("append decision: %w", err)
 	}
 	return axidomain.ExecutionResult{
@@ -395,7 +399,9 @@ func (e decisionExecutor) Execute(ctx context.Context, input any, _ axidomain.Ca
 
 // Decision upserts a decision record. Returns the decision id.
 func (w *Writer) Decision(ctx context.Context, decision domain.Decision) (string, error) {
-	return dispatch[string](ctx, w, actionWriteDecision, decisionInput{Decision: decision})
+	return dispatch[string](ctx, w, actionWriteDecision, decisionInput{
+		Decision: decision, By: attribution.From(ctx, decision.CreatedBy),
+	})
 }
 
 // --- Playbook ---
@@ -580,6 +586,7 @@ type attachOutcomeInput struct {
 	DecisionID string
 	OutcomeID  string
 	Actor      string
+	By         domain.WrittenBy
 }
 
 type attachOutcomeExecutor struct{ conn *store.Conn }
@@ -590,7 +597,7 @@ func (e attachOutcomeExecutor) Execute(ctx context.Context, input any, _ axidoma
 	if !ok {
 		return axidomain.ExecutionResult{}, nil, fmt.Errorf("attach_outcome: unexpected input %T", input)
 	}
-	if err := e.conn.Decisions.AttachOutcome(ctx, in.DecisionID, in.OutcomeID); err != nil {
+	if err := e.conn.Decisions.AttachOutcome(ctx, in.DecisionID, in.OutcomeID, in.By); err != nil {
 		return axidomain.ExecutionResult{}, nil, fmt.Errorf("attach outcome: %w", err)
 	}
 	if err := autoedge.OnDecisionOutcomeAttached(ctx, e.conn.Decisions, e.conn.Outcomes, e.conn.EntityRels, in.DecisionID, in.OutcomeID, in.Actor); err != nil {
@@ -608,7 +615,7 @@ func (e attachOutcomeExecutor) Execute(ctx context.Context, input any, _ axidoma
 // validates/refutes edges via autoedge.
 func (w *Writer) AttachOutcome(ctx context.Context, decisionID, outcomeID, actor string) error {
 	_, err := dispatch[string](ctx, w, actionAttachOutcome, attachOutcomeInput{
-		DecisionID: decisionID, OutcomeID: outcomeID, Actor: actor,
+		DecisionID: decisionID, OutcomeID: outcomeID, Actor: actor, By: attribution.From(ctx, actor),
 	})
 	return err
 }

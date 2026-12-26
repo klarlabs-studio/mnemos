@@ -581,6 +581,20 @@ CREATE TABLE IF NOT EXISTS decision_beliefs (
   CONSTRAINT fk_db_claim    FOREIGN KEY (claim_id)    REFERENCES claims(id)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
+CREATE TABLE IF NOT EXISTS decision_versions (
+  decision_id  VARCHAR(190) NOT NULL,
+  version      INT          NOT NULL,
+  `change`     VARCHAR(32)  NOT NULL,
+  payload_json LONGTEXT     NOT NULL,
+  by_kind      VARCHAR(32)  NOT NULL,
+  by_id        VARCHAR(190) NOT NULL,
+  by_session   VARCHAR(190) NOT NULL,
+  for_user     VARCHAR(190) NOT NULL,
+  changed_at   DATETIME(6)  NULL,
+  PRIMARY KEY (decision_id, version),
+  CONSTRAINT fk_dv_decision FOREIGN KEY (decision_id) REFERENCES decisions(id) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
 CREATE TABLE IF NOT EXISTS playbooks (
   id            VARCHAR(190) NOT NULL,
   `trigger`     VARCHAR(190) NOT NULL,
@@ -617,6 +631,8 @@ ALTER TABLE decisions ADD COLUMN IF NOT EXISTS scope_env              VARCHAR(64
 ALTER TABLE decisions ADD COLUMN IF NOT EXISTS scope_team             VARCHAR(190) NOT NULL DEFAULT '';
 ALTER TABLE decisions ADD COLUMN IF NOT EXISTS refuted_beliefs_json   TEXT         NOT NULL DEFAULT ('[]');
 ALTER TABLE decisions ADD COLUMN IF NOT EXISTS failed_outcome_id      VARCHAR(190) NOT NULL DEFAULT '';
+ALTER TABLE decisions ADD COLUMN IF NOT EXISTS decided_by_kind        VARCHAR(32) NOT NULL DEFAULT '';
+ALTER TABLE decisions ADD COLUMN IF NOT EXISTS decided_by             VARCHAR(255) NOT NULL DEFAULT '';
 
 CREATE TABLE IF NOT EXISTS lesson_versions (
   version_id   BIGINT       NOT NULL AUTO_INCREMENT,

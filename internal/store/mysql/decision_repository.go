@@ -17,26 +17,129 @@ type DecisionRepository struct {
 	db *sql.DB
 }
 
-// Append upserts a decision and seeds belief link rows.
-func (r DecisionRepository) Append(ctx context.Context, decision domain.Decision) error {
+// Append records the decision, or records it again under its id by the rules of
+// [domain.Decision.RecordedAgain], and keeps every state it has had.
+func (r DecisionRepository) Append(ctx context.Context, decision domain.Decision, by domain.WrittenBy) error {
 	if err := decision.Validate(); err != nil {
 		return fmt.Errorf("invalid decision: %w", err)
 	}
-	alts, err := json.Marshal(decision.Alternatives)
+	return r.change(ctx, decision.ID, domain.DecisionRevised, by, func(current *domain.Decision) (domain.Decision, error) {
+		if current != nil {
+			return current.RecordedAgain(decision), nil
+		}
+		first := decision
+		first.CreatedBy, first.ChosenAt = actorOr(decision.CreatedBy), decision.ChosenAt.UTC()
+		if first.CreatedAt.IsZero() {
+			first.CreatedAt = clock.Now()
+		}
+		first.CreatedAt = first.CreatedAt.UTC()
+		return first, nil
+	})
+}
+
+// change replaces a decision's state with the one next returns for it (nil for
+// a decision that is not stored) and adds the versions that account for it, in
+// one transaction. Of two writers at once, the second waits for the first, or
+// starts again from what the first one left.
+func (r DecisionRepository) change(ctx context.Context, id string, kind domain.DecisionChange, by domain.WrittenBy, next func(current *domain.Decision) (domain.Decision, error)) error {
+	const attempts = 5
+	var err error
+	for range attempts {
+		var again bool
+		if again, err = r.tryChange(ctx, id, kind, by, next); !again {
+			return err
+		}
+	}
+	return err
+}
+
+// lock makes the writers of one decision wait for each other. Without it, a
+// writer that commits between this one's reads leaves it with a state and a last
+// version that do not belong together, which looks like the change of a mnemos
+// that keeps no versions. A decision that is not stored has nothing to lock; its
+// first two writers meet at the key of decision_versions.
+//
+// It is the first statement of the transaction, which holds nothing yet, so it
+// cannot deadlock. It waits as long as ctx or the database's own limit allows.
+func (r DecisionRepository) lock(ctx context.Context, q decisionQuerier, id string) error {
+	rows, err := q.QueryContext(ctx, `SELECT id FROM decisions WHERE id = ? FOR UPDATE`, id)
+	if err != nil {
+		return fmt.Errorf("lock decision: %w", err)
+	}
+	defer func() { _ = rows.Close() }()
+	for rows.Next() {
+		// Reading the row is what locks it.
+	}
+	if err := rows.Err(); err != nil {
+		return fmt.Errorf("lock decision: %w", err)
+	}
+	return nil
+}
+
+// tryChange reports whether another writer may have been faster, so that the
+// change has to start again.
+func (r DecisionRepository) tryChange(ctx context.Context, id string, kind domain.DecisionChange, by domain.WrittenBy, next func(current *domain.Decision) (domain.Decision, error)) (again bool, err error) {
+	tx, err := r.db.BeginTx(ctx, nil)
+	if err != nil {
+		return false, fmt.Errorf("begin decision change: %w", err)
+	}
+	defer func() { _ = tx.Rollback() }()
+
+	if err := r.lock(ctx, tx, id); err != nil {
+		return false, err // waited too long: waiting again would only add up
+	}
+	var current *domain.Decision
+	switch d, err := r.get(ctx, tx, id); {
+	case err == nil:
+		current = &d
+	case !errors.Is(err, sql.ErrNoRows):
+		return false, err
+	}
+	after, err := next(current)
+	if err != nil {
+		return false, err
+	}
+	last, err := r.latestVersion(ctx, tx, id)
+	if err != nil {
+		return false, err
+	}
+	versions := domain.DecisionVersionsFor(current, last, after, kind, by, clock.Now())
+	if len(versions) == 0 {
+		return false, nil
+	}
+	if err := r.save(ctx, tx, after); err != nil {
+		return true, err
+	}
+	for _, v := range versions {
+		if err := r.appendVersion(ctx, tx, v); err != nil {
+			return true, err // the number is taken, or the last attempt reports why not
+		}
+	}
+	if err := tx.Commit(); err != nil {
+		return false, fmt.Errorf("commit decision change: %w", err)
+	}
+	return false, nil
+}
+
+// decisionQuerier is what a read or write needs, inside a transaction or not.
+type decisionQuerier interface {
+	ExecContext(ctx context.Context, query string, args ...any) (sql.Result, error)
+	QueryContext(ctx context.Context, query string, args ...any) (*sql.Rows, error)
+	QueryRowContext(ctx context.Context, query string, args ...any) *sql.Row
+}
+
+func (r DecisionRepository) save(ctx context.Context, q decisionQuerier, d domain.Decision) error {
+	alts, err := json.Marshal(d.Alternatives)
 	if err != nil {
 		return fmt.Errorf("marshal decision alternatives: %w", err)
 	}
-	refuted, err := json.Marshal(decision.RefutedBeliefs)
+	refuted, err := json.Marshal(d.RefutedBeliefs)
 	if err != nil {
 		return fmt.Errorf("marshal decision refuted_beliefs: %w", err)
 	}
-	createdAt := decision.CreatedAt
-	if createdAt.IsZero() {
-		createdAt = clock.Now().UTC()
-	}
-	_, err = r.db.ExecContext(ctx, `
-INSERT INTO decisions (id, statement, plan, reasoning, risk_level, alternatives_json, outcome_id, chosen_at, created_by, created_at, scope_service, scope_env, scope_team, refuted_beliefs_json, failed_outcome_id)
-VALUES (?, ?, ?, ?, ?, CAST(? AS JSON), ?, ?, ?, ?, ?, ?, ?, CAST(? AS JSON), ?)
+	if _, err := q.ExecContext(ctx, `
+INSERT INTO decisions (id, statement, plan, reasoning, risk_level, alternatives_json, outcome_id, chosen_at, created_by, created_at, scope_service, scope_env, scope_team, refuted_beliefs_json, failed_outcome_id, decided_by_kind, decided_by)
+VALUES (?, ?, ?, ?, ?, CAST(? AS JSON), ?, ?, ?, ?, ?, ?, ?, CAST(? AS JSON), ?, ?, ?)
 ON DUPLICATE KEY UPDATE
   statement = VALUES(statement),
   plan = VALUES(plan),
@@ -44,53 +147,135 @@ ON DUPLICATE KEY UPDATE
   risk_level = VALUES(risk_level),
   alternatives_json = VALUES(alternatives_json),
   outcome_id = VALUES(outcome_id),
+  scope_service = VALUES(scope_service),
+  scope_env = VALUES(scope_env),
+  scope_team = VALUES(scope_team),
   refuted_beliefs_json = VALUES(refuted_beliefs_json),
-  failed_outcome_id = VALUES(failed_outcome_id)`,
-		decision.ID, decision.Statement, decision.Plan, decision.Reasoning,
-		string(decision.RiskLevel), string(alts),
-		decision.OutcomeID,
-		decision.ChosenAt.UTC(),
-		actorOr(decision.CreatedBy),
-		createdAt.UTC(),
-		decision.Scope.Service, decision.Scope.Env, decision.Scope.Team,
-		string(refuted),
-		decision.FailedOutcomeID,
-	)
-	if err != nil {
-		return fmt.Errorf("insert decision: %w", err)
+  failed_outcome_id = VALUES(failed_outcome_id),
+  decided_by_kind = VALUES(decided_by_kind),
+  decided_by = VALUES(decided_by)`,
+		d.ID, d.Statement, d.Plan, d.Reasoning, string(d.RiskLevel), string(alts), d.OutcomeID,
+		d.ChosenAt.UTC(), d.CreatedBy, d.CreatedAt.UTC(),
+		d.Scope.Service, d.Scope.Env, d.Scope.Team, string(refuted), d.FailedOutcomeID,
+		string(d.DecidedBy.Kind), d.DecidedBy.Name,
+	); err != nil {
+		return fmt.Errorf("save decision: %w", err)
 	}
-	if len(decision.Beliefs) > 0 {
-		if err := r.AppendBeliefs(ctx, decision.ID, decision.Beliefs); err != nil {
-			return err
-		}
+	return r.linkBeliefs(ctx, q, d.ID, d.Beliefs)
+}
+
+// latestVersion returns nil for a decision without versions. A state written in
+// a later form comes back empty, so that it counts as one that does not account
+// for the current state: an older mnemos has to be able to write.
+func (r DecisionRepository) latestVersion(ctx context.Context, q decisionQuerier, id string) (*domain.DecisionVersion, error) {
+	v, payload, err := scanDecisionVersion(q.QueryRowContext(ctx, `
+SELECT decision_id, version, `+"`change`"+`, payload_json, by_kind, by_id, by_session, for_user, changed_at
+FROM decision_versions WHERE decision_id = ? ORDER BY version DESC LIMIT 1`, id))
+	if errors.Is(err, sql.ErrNoRows) {
+		return nil, nil
+	}
+	if err != nil {
+		return nil, fmt.Errorf("get latest decision version: %w", err)
+	}
+	if state, err := domain.DecodeDecisionState(payload); err == nil {
+		v.State = state
+	}
+	return &v, nil
+}
+
+func (r DecisionRepository) appendVersion(ctx context.Context, q decisionQuerier, v domain.DecisionVersion) error {
+	payload, err := domain.EncodeDecisionState(v.State)
+	if err != nil {
+		return err
+	}
+	if _, err := q.ExecContext(ctx, `
+INSERT INTO decision_versions (decision_id, version, `+"`change`"+`, payload_json, by_kind, by_id, by_session, for_user, changed_at)
+VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+		v.DecisionID, v.Version, string(v.Change), payload,
+		string(v.By.Kind), v.By.ID, v.By.Session, v.By.ForUser, sql.NullTime{Time: v.At.UTC(), Valid: !v.At.IsZero()},
+	); err != nil {
+		return fmt.Errorf("append decision version: %w", err)
 	}
 	return nil
 }
 
+// ListVersions returns every state the decision has had, oldest first. The last
+// one is the current state, also when no stored version accounts for it.
+// Both are read at one moment, so that a change in between does not look like
+// one that no version accounts for.
+func (r DecisionRepository) ListVersions(ctx context.Context, decisionID string) ([]domain.DecisionVersion, error) {
+	tx, err := r.db.BeginTx(ctx, &sql.TxOptions{Isolation: sql.LevelRepeatableRead, ReadOnly: true})
+	if err != nil {
+		return nil, fmt.Errorf("begin reading decision versions: %w", err)
+	}
+	defer func() { _ = tx.Rollback() }()
+	current, err := r.get(ctx, tx, decisionID)
+	if errors.Is(err, sql.ErrNoRows) {
+		return nil, fmt.Errorf("decision %s %w", decisionID, domain.ErrDecisionNotFound)
+	}
+	if err != nil {
+		return nil, err
+	}
+	rows, err := tx.QueryContext(ctx, `
+SELECT decision_id, version, `+"`change`"+`, payload_json, by_kind, by_id, by_session, for_user, changed_at
+FROM decision_versions WHERE decision_id = ? ORDER BY version`, decisionID)
+	if err != nil {
+		return nil, fmt.Errorf("list decision versions: %w", err)
+	}
+	defer func() { _ = rows.Close() }()
+	out := make([]domain.DecisionVersion, 0)
+	for rows.Next() {
+		v, payload, err := scanDecisionVersion(rows)
+		if err != nil {
+			return nil, fmt.Errorf("scan decision version: %w", err)
+		}
+		if v.State, err = domain.DecodeDecisionState(payload); err != nil {
+			return nil, err
+		}
+		out = append(out, v)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, fmt.Errorf("list decision versions: %w", err)
+	}
+	return domain.WithCurrentDecision(out, current), nil
+}
+
+func scanDecisionVersion(row interface{ Scan(dest ...any) error }) (v domain.DecisionVersion, payload string, err error) {
+	var at sql.NullTime
+	if err := row.Scan(&v.DecisionID, &v.Version, &v.Change, &payload, &v.By.Kind, &v.By.ID, &v.By.Session, &v.By.ForUser, &at); err != nil {
+		return domain.DecisionVersion{}, "", err
+	}
+	if at.Valid {
+		v.At = at.Time.UTC()
+	}
+	return v, payload, nil
+}
+
 // GetByID returns the decision plus its beliefs.
 func (r DecisionRepository) GetByID(ctx context.Context, id string) (domain.Decision, error) {
-	row := r.db.QueryRowContext(ctx, `
-SELECT id, statement, plan, reasoning, risk_level, alternatives_json, outcome_id, chosen_at, created_by, created_at, scope_service, scope_env, scope_team, refuted_beliefs_json, failed_outcome_id
-FROM decisions WHERE id = ?`, id)
-	d, err := scanDecisionRow(row)
+	d, err := r.get(ctx, r.db, id)
 	if errors.Is(err, sql.ErrNoRows) {
-		return domain.Decision{}, fmt.Errorf("decision %s not found", id)
+		return domain.Decision{}, fmt.Errorf("decision %s %w", id, domain.ErrDecisionNotFound)
 	}
+	return d, err
+}
+
+// get returns sql.ErrNoRows for an id that is not stored.
+func (r DecisionRepository) get(ctx context.Context, q decisionQuerier, id string) (domain.Decision, error) {
+	d, err := scanDecisionRow(q.QueryRowContext(ctx, `
+SELECT id, statement, plan, reasoning, risk_level, alternatives_json, outcome_id, chosen_at, created_by, created_at, scope_service, scope_env, scope_team, refuted_beliefs_json, failed_outcome_id, decided_by_kind, decided_by
+FROM decisions WHERE id = ?`, id))
 	if err != nil {
 		return domain.Decision{}, err
 	}
-	bs, err := r.ListBeliefs(ctx, id)
-	if err != nil {
-		return domain.Decision{}, err
-	}
-	d.Beliefs = bs
-	return d, nil
+	d.Beliefs, err = r.beliefs(ctx, q, id)
+	return d, err
 }
 
 // ListAll returns every decision newest-first.
 func (r DecisionRepository) ListAll(ctx context.Context) ([]domain.Decision, error) {
 	rows, err := r.db.QueryContext(ctx, `
-SELECT id, statement, plan, reasoning, risk_level, alternatives_json, outcome_id, chosen_at, created_by, created_at, scope_service, scope_env, scope_team, refuted_beliefs_json, failed_outcome_id
+SELECT id, statement, plan, reasoning, risk_level, alternatives_json, outcome_id, chosen_at, created_by, created_at, scope_service, scope_env, scope_team, refuted_beliefs_json, failed_outcome_id, decided_by_kind, decided_by
 FROM decisions ORDER BY chosen_at DESC`)
 	if err != nil {
 		return nil, fmt.Errorf("list all decisions: %w", err)
@@ -102,7 +287,7 @@ FROM decisions ORDER BY chosen_at DESC`)
 // ListByRiskLevel returns decisions filtered by risk level.
 func (r DecisionRepository) ListByRiskLevel(ctx context.Context, level string) ([]domain.Decision, error) {
 	rows, err := r.db.QueryContext(ctx, `
-SELECT id, statement, plan, reasoning, risk_level, alternatives_json, outcome_id, chosen_at, created_by, created_at, scope_service, scope_env, scope_team, refuted_beliefs_json, failed_outcome_id
+SELECT id, statement, plan, reasoning, risk_level, alternatives_json, outcome_id, chosen_at, created_by, created_at, scope_service, scope_env, scope_team, refuted_beliefs_json, failed_outcome_id, decided_by_kind, decided_by
 FROM decisions WHERE risk_level = ? ORDER BY chosen_at DESC`, level)
 	if err != nil {
 		return nil, fmt.Errorf("list decisions by risk_level: %w", err)
@@ -111,15 +296,17 @@ FROM decisions WHERE risk_level = ? ORDER BY chosen_at DESC`, level)
 	return r.collectDecisionRows(ctx, rows)
 }
 
-// AttachOutcome wires an outcome id onto an existing decision.
-func (r DecisionRepository) AttachOutcome(ctx context.Context, decisionID, outcomeID string) error {
-	if _, err := r.db.ExecContext(ctx,
-		`UPDATE decisions SET outcome_id = ? WHERE id = ?`,
-		outcomeID, decisionID,
-	); err != nil {
-		return fmt.Errorf("attach outcome: %w", err)
-	}
-	return nil
+// AttachOutcome sets the decision's outcome. The one it replaces stays in the
+// versions. A decision that is not stored is an error.
+func (r DecisionRepository) AttachOutcome(ctx context.Context, decisionID, outcomeID string, by domain.WrittenBy) error {
+	return r.change(ctx, decisionID, domain.DecisionOutcomeAttached, by, func(current *domain.Decision) (domain.Decision, error) {
+		if current == nil {
+			return domain.Decision{}, fmt.Errorf("decision %s %w", decisionID, domain.ErrDecisionNotFound)
+		}
+		after := *current
+		after.OutcomeID = outcomeID
+		return after, nil
+	})
 }
 
 // CountAll returns the total number of decisions stored.
@@ -144,8 +331,12 @@ func (r DecisionRepository) DeleteAll(ctx context.Context) error {
 
 // AppendBeliefs is idempotent on (decision_id, claim_id).
 func (r DecisionRepository) AppendBeliefs(ctx context.Context, decisionID string, claimIDs []string) error {
+	return r.linkBeliefs(ctx, r.db, decisionID, claimIDs)
+}
+
+func (r DecisionRepository) linkBeliefs(ctx context.Context, q decisionQuerier, decisionID string, claimIDs []string) error {
 	for _, cid := range claimIDs {
-		if _, err := r.db.ExecContext(ctx,
+		if _, err := q.ExecContext(ctx,
 			`INSERT IGNORE INTO decision_beliefs (decision_id, claim_id) VALUES (?, ?)`,
 			decisionID, cid,
 		); err != nil {
@@ -157,7 +348,11 @@ func (r DecisionRepository) AppendBeliefs(ctx context.Context, decisionID string
 
 // ListBeliefs returns the claim ids that backed the decision.
 func (r DecisionRepository) ListBeliefs(ctx context.Context, decisionID string) ([]string, error) {
-	rows, err := r.db.QueryContext(ctx,
+	return r.beliefs(ctx, r.db, decisionID)
+}
+
+func (r DecisionRepository) beliefs(ctx context.Context, q decisionQuerier, decisionID string) ([]string, error) {
+	rows, err := q.QueryContext(ctx,
 		`SELECT claim_id FROM decision_beliefs WHERE decision_id = ? ORDER BY claim_id`,
 		decisionID,
 	)
@@ -205,7 +400,7 @@ func scanDecisionRow(row *sql.Row) (domain.Decision, error) {
 		&d.ID, &d.Statement, &d.Plan, &d.Reasoning, &risk,
 		&altsRaw, &d.OutcomeID, &d.ChosenAt, &d.CreatedBy, &d.CreatedAt,
 		&d.Scope.Service, &d.Scope.Env, &d.Scope.Team,
-		&refutedRaw, &d.FailedOutcomeID,
+		&refutedRaw, &d.FailedOutcomeID, &d.DecidedBy.Kind, &d.DecidedBy.Name,
 	); err != nil {
 		return domain.Decision{}, err
 	}
@@ -226,7 +421,7 @@ func scanDecisionRows(rows *sql.Rows) (domain.Decision, error) {
 		&d.ID, &d.Statement, &d.Plan, &d.Reasoning, &risk,
 		&altsRaw, &d.OutcomeID, &d.ChosenAt, &d.CreatedBy, &d.CreatedAt,
 		&d.Scope.Service, &d.Scope.Env, &d.Scope.Team,
-		&refutedRaw, &d.FailedOutcomeID,
+		&refutedRaw, &d.FailedOutcomeID, &d.DecidedBy.Kind, &d.DecidedBy.Name,
 	); err != nil {
 		return domain.Decision{}, err
 	}

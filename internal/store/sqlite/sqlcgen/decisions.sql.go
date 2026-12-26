@@ -25,17 +25,35 @@ func (q *Queries) AppendDecisionBelief(ctx context.Context, arg AppendDecisionBe
 	return err
 }
 
-const attachDecisionOutcome = `-- name: AttachDecisionOutcome :exec
-UPDATE decisions SET outcome_id = ? WHERE id = ?
+const appendDecisionVersion = `-- name: AppendDecisionVersion :exec
+INSERT INTO decision_versions (decision_id, version, change, payload_json, by_kind, by_id, by_session, for_user, changed_at)
+VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
 `
 
-type AttachDecisionOutcomeParams struct {
-	OutcomeID string `json:"outcome_id"`
-	ID        string `json:"id"`
+type AppendDecisionVersionParams struct {
+	DecisionID  string `json:"decision_id"`
+	Version     int64  `json:"version"`
+	Change      string `json:"change"`
+	PayloadJson string `json:"payload_json"`
+	ByKind      string `json:"by_kind"`
+	ByID        string `json:"by_id"`
+	BySession   string `json:"by_session"`
+	ForUser     string `json:"for_user"`
+	ChangedAt   string `json:"changed_at"`
 }
 
-func (q *Queries) AttachDecisionOutcome(ctx context.Context, arg AttachDecisionOutcomeParams) error {
-	_, err := q.db.ExecContext(ctx, attachDecisionOutcome, arg.OutcomeID, arg.ID)
+func (q *Queries) AppendDecisionVersion(ctx context.Context, arg AppendDecisionVersionParams) error {
+	_, err := q.db.ExecContext(ctx, appendDecisionVersion,
+		arg.DecisionID,
+		arg.Version,
+		arg.Change,
+		arg.PayloadJson,
+		arg.ByKind,
+		arg.ByID,
+		arg.BySession,
+		arg.ForUser,
+		arg.ChangedAt,
+	)
 	return err
 }
 
@@ -50,74 +68,21 @@ func (q *Queries) CountDecisions(ctx context.Context) (int64, error) {
 	return count, err
 }
 
-const createDecision = `-- name: CreateDecision :exec
-INSERT INTO decisions (id, statement, plan, reasoning, risk_level, alternatives_json, outcome_id, chosen_at, created_by, created_at, scope_service, scope_env, scope_team, refuted_beliefs_json, failed_outcome_id)
-VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-ON CONFLICT(id) DO UPDATE SET
-  statement = excluded.statement,
-  plan = excluded.plan,
-  reasoning = excluded.reasoning,
-  risk_level = excluded.risk_level,
-  alternatives_json = excluded.alternatives_json,
-  outcome_id = excluded.outcome_id,
-  refuted_beliefs_json = excluded.refuted_beliefs_json,
-  failed_outcome_id = excluded.failed_outcome_id
-`
-
-type CreateDecisionParams struct {
-	ID                 string `json:"id"`
-	Statement          string `json:"statement"`
-	Plan               string `json:"plan"`
-	Reasoning          string `json:"reasoning"`
-	RiskLevel          string `json:"risk_level"`
-	AlternativesJson   string `json:"alternatives_json"`
-	OutcomeID          string `json:"outcome_id"`
-	ChosenAt           string `json:"chosen_at"`
-	CreatedBy          string `json:"created_by"`
-	CreatedAt          string `json:"created_at"`
-	ScopeService       string `json:"scope_service"`
-	ScopeEnv           string `json:"scope_env"`
-	ScopeTeam          string `json:"scope_team"`
-	RefutedBeliefsJson string `json:"refuted_beliefs_json"`
-	FailedOutcomeID    string `json:"failed_outcome_id"`
-}
-
-// WARNING (sqlc v1.30.0 bug): do NOT place a comment line between a `-- name:`
-// directive and its query. A doc comment AFTER `-- name:` shifts sqlc's byte
-// offsets and corrupts EVERY generated query in this file (scrambled/truncated
-// SQL strings). Put per-query docs BEFORE the `-- name:` line, as below.
-//
-// CreateDecision is idempotent on id. Re-recording the same decision id refreshes
-// statement, plan, reasoning, risk_level, alternatives, outcome_id, refuted_beliefs_json,
-// and failed_outcome_id but preserves chosen_at and created_at (the original decision
-// moment is the load-bearing fact).
-func (q *Queries) CreateDecision(ctx context.Context, arg CreateDecisionParams) error {
-	_, err := q.db.ExecContext(ctx, createDecision,
-		arg.ID,
-		arg.Statement,
-		arg.Plan,
-		arg.Reasoning,
-		arg.RiskLevel,
-		arg.AlternativesJson,
-		arg.OutcomeID,
-		arg.ChosenAt,
-		arg.CreatedBy,
-		arg.CreatedAt,
-		arg.ScopeService,
-		arg.ScopeEnv,
-		arg.ScopeTeam,
-		arg.RefutedBeliefsJson,
-		arg.FailedOutcomeID,
-	)
-	return err
-}
-
 const deleteAllDecisionBeliefs = `-- name: DeleteAllDecisionBeliefs :exec
 DELETE FROM decision_beliefs
 `
 
 func (q *Queries) DeleteAllDecisionBeliefs(ctx context.Context) error {
 	_, err := q.db.ExecContext(ctx, deleteAllDecisionBeliefs)
+	return err
+}
+
+const deleteAllDecisionVersions = `-- name: DeleteAllDecisionVersions :exec
+DELETE FROM decision_versions
+`
+
+func (q *Queries) DeleteAllDecisionVersions(ctx context.Context) error {
+	_, err := q.db.ExecContext(ctx, deleteAllDecisionVersions)
 	return err
 }
 
@@ -140,7 +105,7 @@ func (q *Queries) DeleteDecisionBeliefs(ctx context.Context, decisionID string) 
 }
 
 const getDecisionByID = `-- name: GetDecisionByID :one
-SELECT id, statement, plan, reasoning, risk_level, alternatives_json, outcome_id, chosen_at, created_by, created_at, scope_service, scope_env, scope_team, refuted_beliefs_json, failed_outcome_id
+SELECT id, statement, plan, reasoning, risk_level, alternatives_json, outcome_id, chosen_at, created_by, created_at, scope_service, scope_env, scope_team, refuted_beliefs_json, failed_outcome_id, decided_by_kind, decided_by
 FROM decisions
 WHERE id = ?
 `
@@ -164,12 +129,39 @@ func (q *Queries) GetDecisionByID(ctx context.Context, id string) (Decision, err
 		&i.ScopeTeam,
 		&i.RefutedBeliefsJson,
 		&i.FailedOutcomeID,
+		&i.DecidedByKind,
+		&i.DecidedBy,
+	)
+	return i, err
+}
+
+const getLatestDecisionVersion = `-- name: GetLatestDecisionVersion :one
+SELECT decision_id, version, change, payload_json, by_kind, by_id, by_session, for_user, changed_at
+FROM decision_versions
+WHERE decision_id = ?
+ORDER BY version DESC
+LIMIT 1
+`
+
+func (q *Queries) GetLatestDecisionVersion(ctx context.Context, decisionID string) (DecisionVersion, error) {
+	row := q.db.QueryRowContext(ctx, getLatestDecisionVersion, decisionID)
+	var i DecisionVersion
+	err := row.Scan(
+		&i.DecisionID,
+		&i.Version,
+		&i.Change,
+		&i.PayloadJson,
+		&i.ByKind,
+		&i.ByID,
+		&i.BySession,
+		&i.ForUser,
+		&i.ChangedAt,
 	)
 	return i, err
 }
 
 const listAllDecisions = `-- name: ListAllDecisions :many
-SELECT id, statement, plan, reasoning, risk_level, alternatives_json, outcome_id, chosen_at, created_by, created_at, scope_service, scope_env, scope_team, refuted_beliefs_json, failed_outcome_id
+SELECT id, statement, plan, reasoning, risk_level, alternatives_json, outcome_id, chosen_at, created_by, created_at, scope_service, scope_env, scope_team, refuted_beliefs_json, failed_outcome_id, decided_by_kind, decided_by
 FROM decisions
 ORDER BY chosen_at DESC
 `
@@ -199,6 +191,8 @@ func (q *Queries) ListAllDecisions(ctx context.Context) ([]Decision, error) {
 			&i.ScopeTeam,
 			&i.RefutedBeliefsJson,
 			&i.FailedOutcomeID,
+			&i.DecidedByKind,
+			&i.DecidedBy,
 		); err != nil {
 			return nil, err
 		}
@@ -242,8 +236,48 @@ func (q *Queries) ListDecisionBeliefs(ctx context.Context, decisionID string) ([
 	return items, nil
 }
 
+const listDecisionVersions = `-- name: ListDecisionVersions :many
+SELECT decision_id, version, change, payload_json, by_kind, by_id, by_session, for_user, changed_at
+FROM decision_versions
+WHERE decision_id = ?
+ORDER BY version
+`
+
+func (q *Queries) ListDecisionVersions(ctx context.Context, decisionID string) ([]DecisionVersion, error) {
+	rows, err := q.db.QueryContext(ctx, listDecisionVersions, decisionID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []DecisionVersion
+	for rows.Next() {
+		var i DecisionVersion
+		if err := rows.Scan(
+			&i.DecisionID,
+			&i.Version,
+			&i.Change,
+			&i.PayloadJson,
+			&i.ByKind,
+			&i.ByID,
+			&i.BySession,
+			&i.ForUser,
+			&i.ChangedAt,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listDecisionsByRiskLevel = `-- name: ListDecisionsByRiskLevel :many
-SELECT id, statement, plan, reasoning, risk_level, alternatives_json, outcome_id, chosen_at, created_by, created_at, scope_service, scope_env, scope_team, refuted_beliefs_json, failed_outcome_id
+SELECT id, statement, plan, reasoning, risk_level, alternatives_json, outcome_id, chosen_at, created_by, created_at, scope_service, scope_env, scope_team, refuted_beliefs_json, failed_outcome_id, decided_by_kind, decided_by
 FROM decisions
 WHERE risk_level = ?
 ORDER BY chosen_at DESC
@@ -274,6 +308,8 @@ func (q *Queries) ListDecisionsByRiskLevel(ctx context.Context, riskLevel string
 			&i.ScopeTeam,
 			&i.RefutedBeliefsJson,
 			&i.FailedOutcomeID,
+			&i.DecidedByKind,
+			&i.DecidedBy,
 		); err != nil {
 			return nil, err
 		}
@@ -286,4 +322,75 @@ func (q *Queries) ListDecisionsByRiskLevel(ctx context.Context, riskLevel string
 		return nil, err
 	}
 	return items, nil
+}
+
+const saveDecision = `-- name: SaveDecision :exec
+INSERT INTO decisions (id, statement, plan, reasoning, risk_level, alternatives_json, outcome_id, chosen_at, created_by, created_at, scope_service, scope_env, scope_team, refuted_beliefs_json, failed_outcome_id, decided_by_kind, decided_by)
+VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+ON CONFLICT(id) DO UPDATE SET
+  statement = excluded.statement,
+  plan = excluded.plan,
+  reasoning = excluded.reasoning,
+  risk_level = excluded.risk_level,
+  alternatives_json = excluded.alternatives_json,
+  outcome_id = excluded.outcome_id,
+  scope_service = excluded.scope_service,
+  scope_env = excluded.scope_env,
+  scope_team = excluded.scope_team,
+  refuted_beliefs_json = excluded.refuted_beliefs_json,
+  failed_outcome_id = excluded.failed_outcome_id,
+  decided_by_kind = excluded.decided_by_kind,
+  decided_by = excluded.decided_by
+`
+
+type SaveDecisionParams struct {
+	ID                 string `json:"id"`
+	Statement          string `json:"statement"`
+	Plan               string `json:"plan"`
+	Reasoning          string `json:"reasoning"`
+	RiskLevel          string `json:"risk_level"`
+	AlternativesJson   string `json:"alternatives_json"`
+	OutcomeID          string `json:"outcome_id"`
+	ChosenAt           string `json:"chosen_at"`
+	CreatedBy          string `json:"created_by"`
+	CreatedAt          string `json:"created_at"`
+	ScopeService       string `json:"scope_service"`
+	ScopeEnv           string `json:"scope_env"`
+	ScopeTeam          string `json:"scope_team"`
+	RefutedBeliefsJson string `json:"refuted_beliefs_json"`
+	FailedOutcomeID    string `json:"failed_outcome_id"`
+	DecidedByKind      string `json:"decided_by_kind"`
+	DecidedBy          string `json:"decided_by"`
+}
+
+// WARNING (sqlc v1.30.0 bug): do NOT place a comment line between a `-- name:`
+// directive and its query. A doc comment AFTER `-- name:` shifts sqlc's byte
+// offsets and corrupts EVERY generated query in this file (scrambled/truncated
+// SQL strings). Put per-query docs BEFORE the `-- name:` line, as below.
+//
+// SaveDecision stores a decision's current state. What recording again replaces
+// and keeps is decided before (domain.Decision.RecordedAgain); chosen_at,
+// created_by and created_at never change here (the original decision moment is
+// the load-bearing fact).
+func (q *Queries) SaveDecision(ctx context.Context, arg SaveDecisionParams) error {
+	_, err := q.db.ExecContext(ctx, saveDecision,
+		arg.ID,
+		arg.Statement,
+		arg.Plan,
+		arg.Reasoning,
+		arg.RiskLevel,
+		arg.AlternativesJson,
+		arg.OutcomeID,
+		arg.ChosenAt,
+		arg.CreatedBy,
+		arg.CreatedAt,
+		arg.ScopeService,
+		arg.ScopeEnv,
+		arg.ScopeTeam,
+		arg.RefutedBeliefsJson,
+		arg.FailedOutcomeID,
+		arg.DecidedByKind,
+		arg.DecidedBy,
+	)
+	return err
 }

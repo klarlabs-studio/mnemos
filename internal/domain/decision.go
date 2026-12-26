@@ -57,9 +57,12 @@ type Decision struct {
 	// known.
 	FailedOutcomeID string
 	Scope           Scope // optional operational context
-	ChosenAt        time.Time
-	CreatedBy       string
-	CreatedAt       time.Time
+	// DecidedBy is who made the decision, as its recorder states it. mnemos
+	// cannot check it, and never fills it from who recorded it (ADR 0052).
+	DecidedBy DecidedBy
+	ChosenAt  time.Time
+	CreatedBy string
+	CreatedAt time.Time
 }
 
 // Validate enforces minimum invariants for persistence. Beliefs and
@@ -83,6 +86,9 @@ func (d Decision) Validate() error {
 	}
 	if d.ChosenAt.IsZero() {
 		return errors.New("decision chosen_at is required")
+	}
+	if err := d.DecidedBy.Validate(); err != nil {
+		return err
 	}
 	for _, b := range d.Beliefs {
 		if strings.TrimSpace(b) == "" {

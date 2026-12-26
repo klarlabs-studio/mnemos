@@ -8,6 +8,7 @@ import (
 	"strings"
 
 	axidomain "go.klarlabs.de/axi/domain"
+	"go.klarlabs.de/mnemos/internal/attribution"
 	"go.klarlabs.de/mnemos/internal/clock"
 	"go.klarlabs.de/mnemos/internal/consolidate"
 	"go.klarlabs.de/mnemos/internal/domain"
@@ -543,7 +544,7 @@ func (e recordDecisionExecutor) Execute(ctx context.Context, input any, _ axidom
 	if err := dom.Validate(); err != nil {
 		return axidomain.ExecutionResult{}, nil, fmt.Errorf("record_decision: %w", err)
 	}
-	if err := m.conn.Decisions.Append(ctx, dom); err != nil {
+	if err := m.conn.Decisions.Append(ctx, dom, attribution.FromSettings(ctx, m.actorID)); err != nil {
 		return axidomain.ExecutionResult{}, nil, fmt.Errorf("append decision: %w", err)
 	}
 

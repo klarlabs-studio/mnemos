@@ -3,17 +3,19 @@ package main
 import (
 	"context"
 	"errors"
+	"os"
 	"strconv"
 	"strings"
 	"time"
 
+	"go.klarlabs.de/mnemos/internal/attribution"
 	"go.klarlabs.de/mnemos/internal/decisionread"
 	"go.klarlabs.de/mnemos/internal/domain"
 	"go.klarlabs.de/mnemos/internal/govwrite"
 )
 
 // handleDecision routes `mnemos decision <subcommand> ...`.
-func handleDecision(args []string, _ Flags) {
+func handleDecision(args []string, f Flags) {
 	if len(args) == 0 {
 		exitWithMnemosError(false, NewUserError("usage: mnemos decision <record|list|show|observe|attach-outcome>"))
 		return
@@ -22,7 +24,7 @@ func handleDecision(args []string, _ Flags) {
 	rest := args[1:]
 	switch sub {
 	case "record":
-		handleDecisionRecord(rest)
+		handleDecisionRecord(cliWriter(f), rest)
 	case "list":
 		handleDecisionList(rest)
 	case "show":
@@ -30,10 +32,19 @@ func handleDecision(args []string, _ Flags) {
 	case "observe":
 		handleDecisionObserve(rest)
 	case "attach-outcome":
-		handleDecisionAttachOutcome(rest)
+		handleDecisionAttachOutcome(cliWriter(f), rest)
 	default:
 		exitWithMnemosError(false, NewUserError("unknown decision subcommand %q (want record, list, show, observe, attach-outcome)", sub))
 	}
+}
+
+// cliWriter returns a context that says who runs this command (ADR 0052).
+func cliWriter(f Flags) context.Context {
+	user := strings.TrimSpace(f.Actor)
+	if user == "" {
+		user = os.Getenv("MNEMOS_USER_ID")
+	}
+	return attribution.With(context.Background(), attribution.FromCLI(user, os.Getenv))
 }
 
 type decisionRecordArgs struct {
@@ -153,7 +164,7 @@ func errorf(format string, args ...any) error {
 	return NewUserError(format, args...)
 }
 
-func handleDecisionRecord(args []string) {
+func handleDecisionRecord(ctx context.Context, args []string) {
 	ra, err := parseDecisionRecordArgs(args)
 	if err != nil {
 		exitWithMnemosError(false, err)
@@ -179,7 +190,6 @@ func handleDecisionRecord(args []string) {
 		OutcomeID:    ra.outcomeID,
 		ChosenAt:     ra.chosenAt,
 	}
-	ctx := context.Background()
 	w, err := openWriter(ctx)
 	if err != nil {
 		exitWithMnemosError(false, NewSystemError(err, "open store"))
@@ -315,12 +325,11 @@ func handleDecisionObserve(args []string) {
 	emitJSON(map[string]any{"decision_id": args[0], "observed": observed})
 }
 
-func handleDecisionAttachOutcome(args []string) {
+func handleDecisionAttachOutcome(ctx context.Context, args []string) {
 	if len(args) < 2 {
 		exitWithMnemosError(false, NewUserError("usage: decision attach-outcome <decision-id> <outcome-id>"))
 		return
 	}
-	ctx := context.Background()
 	w, err := openWriter(ctx)
 	if err != nil {
 		exitWithMnemosError(false, NewSystemError(err, "open store"))
@@ -330,6 +339,10 @@ func handleDecisionAttachOutcome(args []string) {
 	// The governed AttachOutcome both links the outcome and fires the
 	// validates/refutes edges, replacing the prior inline AttachOutcome +
 	// autoedge.OnDecisionOutcomeAttached pair.
+	if _, err := w.Conn().Decisions.GetByID(ctx, args[0]); errors.Is(err, domain.ErrDecisionNotFound) {
+		exitWithMnemosError(false, NewUserError("there is no decision %s", args[0]))
+		return
+	}
 	if err := w.AttachOutcome(ctx, args[0], args[1], ""); err != nil {
 		exitWithMnemosError(false, NewSystemError(err, "attach outcome"))
 		return

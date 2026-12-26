@@ -169,7 +169,7 @@ func TestDecisionRepository_AppendListAttachOutcome(t *testing.T) {
 		Beliefs: []string{"cl_a", "cl_b"}, Alternatives: []string{"hotfix", "wait-and-see"},
 		ChosenAt: chosen,
 	}
-	if err := conn.Decisions.Append(ctx, d); err != nil {
+	if err := conn.Decisions.Append(ctx, d, domain.WrittenBy{}); err != nil {
 		t.Fatalf("append decision: %v", err)
 	}
 
@@ -188,7 +188,7 @@ func TestDecisionRepository_AppendListAttachOutcome(t *testing.T) {
 	}
 
 	// Attach an outcome and confirm round-trip.
-	if err := conn.Decisions.AttachOutcome(ctx, "dc_1", "oc_xyz"); err != nil {
+	if err := conn.Decisions.AttachOutcome(ctx, "dc_1", "oc_xyz", domain.WrittenBy{}); err != nil {
 		t.Fatalf("attach outcome: %v", err)
 	}
 	got, _ = conn.Decisions.GetByID(ctx, "dc_1")

@@ -958,11 +958,19 @@ type LessonRepository interface {
 // retrying with stronger evidence rewrites the row without churning
 // the original chosen_at moment.
 type DecisionRepository interface {
-	Append(ctx context.Context, decision domain.Decision) error
+	// Append records a decision, or records it again under its id by the rules
+	// of [domain.Decision.RecordedAgain]. A change adds a version with by and
+	// the writing process's time; the same content again adds none.
+	Append(ctx context.Context, decision domain.Decision, by domain.WrittenBy) error
 	GetByID(ctx context.Context, id string) (domain.Decision, error)
 	ListAll(ctx context.Context) ([]domain.Decision, error)
 	ListByRiskLevel(ctx context.Context, level string) ([]domain.Decision, error)
-	AttachOutcome(ctx context.Context, decisionID, outcomeID string) error
+	// AttachOutcome sets the decision's outcome and adds a version. A decision
+	// that is not stored is an error.
+	AttachOutcome(ctx context.Context, decisionID, outcomeID string, by domain.WrittenBy) error
+	// ListVersions returns every state the decision has had, oldest first and
+	// the current one last. A decision that is not stored is an error.
+	ListVersions(ctx context.Context, decisionID string) ([]domain.DecisionVersion, error)
 	CountAll(ctx context.Context) (int64, error)
 	DeleteAll(ctx context.Context) error
 	AppendBeliefs(ctx context.Context, decisionID string, claimIDs []string) error

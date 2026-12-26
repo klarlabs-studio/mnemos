@@ -16,6 +16,7 @@ import (
 
 	"go.klarlabs.de/bolt"
 	mnemos "go.klarlabs.de/mnemos"
+	"go.klarlabs.de/mnemos/internal/attribution"
 	"go.klarlabs.de/mnemos/internal/auth"
 	"go.klarlabs.de/mnemos/internal/browse"
 	"go.klarlabs.de/mnemos/internal/domain"
@@ -322,6 +323,9 @@ func (s *Server) UnaryInterceptor() grpc.UnaryServerInterceptor {
 			}
 		}()
 
+		// Until a token says who calls, nobody is known to write (ADR 0052).
+		ctx = attribution.With(ctx, domain.WrittenBy{})
+
 		// Auth
 		ctx, authErr := s.authenticate(ctx, info.FullMethod)
 		if authErr != nil {
@@ -455,6 +459,7 @@ func (s *Server) validateToken(ctx context.Context, raw string) (context.Context
 	}
 
 	ctx = withActor(ctx, claims.UserID)
+	ctx = attribution.With(ctx, attribution.FromToken(*claims))
 	ctx = withScopes(ctx, claims.Scopes)
 	ctx = withAllowedRuns(ctx, claims.Runs)
 	if s.requireTenant {

@@ -89,7 +89,7 @@ func TestOnDecisionOutcomeAttached_ValidatesOnSuccess(t *testing.T) {
 	if err := conn.Decisions.Append(ctx, domain.Decision{
 		ID: "dc_1", Statement: "Roll back", RiskLevel: domain.RiskLevelHigh,
 		Beliefs: []string{"cl_a"}, ChosenAt: at,
-	}); err != nil {
+	}, domain.WrittenBy{}); err != nil {
 		t.Fatalf("seed decision: %v", err)
 	}
 
@@ -131,7 +131,7 @@ func TestOnDecisionOutcomeAttached_RefutesOnFailure(t *testing.T) {
 	if err := conn.Decisions.Append(ctx, domain.Decision{
 		ID: "dc_2", Statement: "Patch", RiskLevel: domain.RiskLevelMedium,
 		Beliefs: []string{"cl_b"}, ChosenAt: at,
-	}); err != nil {
+	}, domain.WrittenBy{}); err != nil {
 		t.Fatalf("seed decision: %v", err)
 	}
 	if err := OnDecisionOutcomeAttached(ctx, conn.Decisions, conn.Outcomes, conn.EntityRels, "dc_2", "oc_2", ""); err != nil {
@@ -169,7 +169,7 @@ func TestOnDecisionOutcomeAttached_NoEdgeForPartialOrUnknown(t *testing.T) {
 	if err := conn.Decisions.Append(ctx, domain.Decision{
 		ID: "dc_3", Statement: "Restart", RiskLevel: domain.RiskLevelLow,
 		Beliefs: []string{"cl_c"}, ChosenAt: at,
-	}); err != nil {
+	}, domain.WrittenBy{}); err != nil {
 		t.Fatalf("seed decision: %v", err)
 	}
 	if err := OnDecisionOutcomeAttached(ctx, conn.Decisions, conn.Outcomes, conn.EntityRels, "dc_3", "oc_3", ""); err != nil {

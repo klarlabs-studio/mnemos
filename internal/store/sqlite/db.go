@@ -639,6 +639,22 @@ CREATE TABLE IF NOT EXISTS decision_beliefs (
 );
 CREATE INDEX IF NOT EXISTS idx_decision_beliefs_claim_id ON decision_beliefs(claim_id);
 
+-- Every state a decision has had (ADR 0052). change is recorded, revised,
+-- outcome_attached or imported; changed_at is empty when nobody knows.
+CREATE TABLE IF NOT EXISTS decision_versions (
+	decision_id TEXT NOT NULL,
+	version INTEGER NOT NULL,
+	change TEXT NOT NULL,
+	payload_json TEXT NOT NULL,
+	by_kind TEXT NOT NULL,
+	by_id TEXT NOT NULL,
+	by_session TEXT NOT NULL,
+	for_user TEXT NOT NULL,
+	changed_at TEXT NOT NULL,
+	PRIMARY KEY (decision_id, version),
+	FOREIGN KEY (decision_id) REFERENCES decisions(id) ON DELETE CASCADE
+);
+
 -- Phase 6: playbooks + playbook_lessons
 CREATE TABLE IF NOT EXISTS playbooks (
 	id TEXT PRIMARY KEY,
@@ -889,7 +905,10 @@ CREATE TABLE IF NOT EXISTS relate_token_state (
 // v41 (#443) adds recall_exposures and its claim_id index (CREATE
 // TABLE/INDEX IF NOT EXISTS, run on every open): which beliefs recall showed
 // to which agent session.
-const currentSchemaVersion = 41
+// v42 (#638, ADR 0052) adds decision_versions (CREATE TABLE IF NOT EXISTS): who
+// changed a decision, when, and every state it has had. No backfill: a decision
+// from before gets its first version when it next changes.
+const currentSchemaVersion = 42
 
 // addMissingColumn declares one defensive column-add. Each entry is
 // idempotent: if the column already exists in the table we skip it,
@@ -977,6 +996,8 @@ var expectedColumns = []addMissingColumn{
 	// v12 — decision audit trail: refuted beliefs + failed outcome link.
 	{"decisions", "refuted_beliefs_json", "TEXT NOT NULL DEFAULT '[]'"},
 	{"decisions", "failed_outcome_id", "TEXT NOT NULL DEFAULT ''"},
+	{"decisions", "decided_by_kind", "TEXT NOT NULL DEFAULT ''"},
+	{"decisions", "decided_by", "TEXT NOT NULL DEFAULT ''"},
 	// v18 - schema subject class (ADR 0012): 'individual' | 'class' | ''
 	// (unknown). Only class-level schemas may promote to the global brain.
 	{"lessons", "subject_class", "TEXT NOT NULL DEFAULT ''"},

@@ -20,7 +20,7 @@ func seedDecision(t *testing.T, m *memory, id string, beliefs ...string) {
 		RiskLevel: domain.RiskLevelMedium,
 		Beliefs:   beliefs,
 		ChosenAt:  time.Now().UTC(),
-	}); err != nil {
+	}, domain.WrittenBy{}); err != nil {
 		t.Fatalf("seed decision %s: %v", id, err)
 	}
 }

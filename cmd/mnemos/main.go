@@ -1558,7 +1558,7 @@ func printUsage() {
 	fmt.Println("  predictive-error [--human]           Hierarchical prediction error — where the model is most wrong (ADR 0017)")
 	fmt.Println("  journal [--belief <id>] [--human]    Read the cognitive journal: what learning did over time (ADR 0018)")
 	fmt.Println("  health [--human] [--explain] [--journal] [--full]  Brain health: vitals + integrity checks, one verdict (--full: exact on any size)")
-	fmt.Println("  audit [--include-embeddings]         Export the full knowledge base as JSON")
+	fmt.Println("  audit [--include-embeddings]         Export episodes, beliefs, evidence and associations as JSON")
 	fmt.Println("")
 	fmt.Println("Decisions, Actions & Outcomes:")
 	fmt.Println("  decision record --statement <s> ...  Record an agent decision (plan/reasoning/risk/beliefs)")

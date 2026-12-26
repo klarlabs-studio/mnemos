@@ -553,6 +553,21 @@ CREATE TABLE IF NOT EXISTS decision_beliefs (
 
 CREATE INDEX IF NOT EXISTS idx_decision_beliefs_claim_id ON decision_beliefs(claim_id);
 
+-- Every state a decision has had (ADR 0052). change is recorded, revised,
+-- outcome_attached or imported; changed_at is null when nobody knows.
+CREATE TABLE IF NOT EXISTS decision_versions (
+  decision_id  text        NOT NULL REFERENCES decisions(id) ON DELETE CASCADE,
+  version      integer     NOT NULL,
+  change       text        NOT NULL,
+  payload_json text        NOT NULL,
+  by_kind      text        NOT NULL,
+  by_id        text        NOT NULL,
+  by_session   text        NOT NULL,
+  for_user     text        NOT NULL,
+  changed_at   timestamptz,
+  PRIMARY KEY (decision_id, version)
+);
+
 CREATE TABLE IF NOT EXISTS playbooks (
   id            text             PRIMARY KEY,
   trigger       text             NOT NULL,
@@ -585,6 +600,8 @@ CREATE INDEX IF NOT EXISTS idx_playbook_lessons_lesson_id ON playbook_lessons(le
  ALTER TABLE decisions ADD COLUMN IF NOT EXISTS scope_team             text NOT NULL DEFAULT '';
  ALTER TABLE decisions ADD COLUMN IF NOT EXISTS refuted_beliefs_json   text NOT NULL DEFAULT '[]';
  ALTER TABLE decisions ADD COLUMN IF NOT EXISTS failed_outcome_id      text NOT NULL DEFAULT '';
+ ALTER TABLE decisions ADD COLUMN IF NOT EXISTS decided_by_kind        text NOT NULL DEFAULT '';
+ ALTER TABLE decisions ADD COLUMN IF NOT EXISTS decided_by             text NOT NULL DEFAULT '';
 
 CREATE TABLE IF NOT EXISTS lesson_versions (
   version_id   bigserial   PRIMARY KEY,
@@ -710,7 +727,7 @@ DECLARE
   scoped text[] := ARRAY[
     'events','claims','entities','claim_entities','claim_evidence','relationships',
     'compilation_jobs','claim_status_history','claim_validity_history','claim_credit_history','claim_trust_input_history','closed_claim_evidence','closed_relationships','event_dependencies','event_dependency_history','pending_references','recall_exposures','embeddings','agents','actions',
-    'outcomes','lessons','lesson_evidence','decisions','decision_beliefs',
+    'outcomes','lessons','lesson_evidence','decisions','decision_beliefs','decision_versions',
     'playbooks','playbook_lessons','lesson_versions','playbook_versions',
     'entity_relationships','working_memory_blocks','claim_expectations',
     'cognitive_journal','incidents'
