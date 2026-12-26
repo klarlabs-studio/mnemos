@@ -1,7 +1,9 @@
 package main
 
 import (
+	"errors"
 	"net/http"
+	"strconv"
 	"strings"
 	"time"
 
@@ -148,6 +150,8 @@ type decisionDTO struct {
 	Alternatives []string `json:"alternatives,omitempty"`
 	OutcomeID    string   `json:"outcome_id,omitempty"`
 	ChosenAt     string   `json:"chosen_at,omitempty"`
+	// Expectation is the outcome the decision was expected to produce.
+	Expectation *decisionOutcomeDTO `json:"expectation,omitempty"`
 }
 
 func decisionToDTO(d mnemos.Decision) decisionDTO {
@@ -158,14 +162,16 @@ func decisionToDTO(d mnemos.Decision) decisionDTO {
 	if !d.ChosenAt.IsZero() {
 		dto.ChosenAt = d.ChosenAt.UTC().Format(time.RFC3339)
 	}
+	dto.Expectation = decisionOutcomeToDTO(d.Expectation)
 	return dto
 }
 
 // makeDecisionsHandler serves /v1/decisions:
 //
-//	GET  ?limit=  → the decision browse list
-//	POST          → record a decision (requires claims:write)
-func makeDecisionsHandler(mem mnemos.Memory) http.HandlerFunc {
+//	GET  ?limit=        → the decision browse list
+//	GET  ?overdue=true  → only decisions whose outcome is overdue
+//	POST                → record a decision (requires claims:write)
+func makeDecisionsHandler(mem mnemos.Memory, gw *govwrite.Writer) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		mem := scopedMem(r.Context(), mem)
 		if r.Method == http.MethodPost {
@@ -175,7 +181,19 @@ func makeDecisionsHandler(mem mnemos.Memory) http.HandlerFunc {
 		if !requireGET(w, r) || memUnavailable(w, mem) {
 			return
 		}
-		decisions, err := mem.ListDecisions(r.Context(), parseLimitQuery(r, 50))
+		overdue := false
+		if v := r.URL.Query().Get("overdue"); v != "" {
+			var err error
+			if overdue, err = strconv.ParseBool(v); err != nil {
+				writeError(w, http.StatusBadRequest, "overdue must be true or false")
+				return
+			}
+		}
+		decisions, err := listDecisionsFor(r.Context(), mem, connOf(scopedWriter(r.Context(), gw)), overdue, parseLimitQuery(r, 50))
+		if errors.Is(err, mnemos.ErrExpectationsUnsupported) {
+			writeError(w, http.StatusNotImplemented, "expectations not supported by this store")
+			return
+		}
 		if err != nil {
 			writeInternalError(w, "list decisions", err)
 			return
@@ -269,6 +287,12 @@ func makeDecisionSubresourceHandler(mem mnemos.Memory, gw *govwrite.Writer) http
 			writeInternalError(w, "get decision", err)
 			return
 		}
+		visible, err := hideOutcomesOutsideRuns(r.Context(), connOf(scopedWriter(r.Context(), gw)), []mnemos.Decision{d})
+		if err != nil {
+			writeInternalError(w, "get decision", err)
+			return
+		}
+		d = visible[0]
 		writeJSON(w, http.StatusOK, decisionToDTO(d))
 	}
 }

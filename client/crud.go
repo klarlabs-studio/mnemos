@@ -46,7 +46,16 @@ func (c *Client) Classify(ctx context.Context, text string) (*Assimilation, erro
 
 // ListDecisions returns recorded decisions (browse). GET /v1/decisions.
 func (c *Client) ListDecisions(ctx context.Context, limit int) ([]Decision, error) {
-	q := url.Values{}
+	return c.listDecisions(ctx, url.Values{}, limit)
+}
+
+// ListOverdueDecisions returns the decisions whose expected outcome should be
+// known by now and is not. GET /v1/decisions?overdue=true.
+func (c *Client) ListOverdueDecisions(ctx context.Context, limit int) ([]Decision, error) {
+	return c.listDecisions(ctx, url.Values{"overdue": {"true"}}, limit)
+}
+
+func (c *Client) listDecisions(ctx context.Context, q url.Values, limit int) ([]Decision, error) {
 	if limit > 0 {
 		q.Set("limit", strconv.Itoa(limit))
 	}

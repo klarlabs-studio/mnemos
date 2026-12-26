@@ -16,6 +16,7 @@ import (
 	"google.golang.org/protobuf/types/known/timestamppb"
 
 	"go.klarlabs.de/mnemos/internal/beliefops"
+	"go.klarlabs.de/mnemos/internal/decisionread"
 	"go.klarlabs.de/mnemos/internal/domain"
 	"go.klarlabs.de/mnemos/internal/skills"
 	mnemosv1 "go.klarlabs.de/mnemos/proto/gen/mnemos/v1"
@@ -236,11 +237,25 @@ func (s *Server) ListDecisions(ctx context.Context, req *mnemosv1.ListDecisionsR
 	if err != nil {
 		return nil, status.Errorf(codes.Internal, "list decisions: %v", err)
 	}
+	conn, now, runs := s.connFor(ctx), time.Now().UTC(), allowedRunsFromContext(ctx)
+	if req.GetOverdue() {
+		overdue, err := decisionread.Overdue(ctx, conn, decisions, now, runs)
+		if err != nil {
+			return nil, decisionExpectationError("list overdue decisions", err)
+		}
+		decisions = make([]domain.Decision, 0, len(overdue))
+		for _, d := range overdue {
+			decisions = append(decisions, d.Decision)
+		}
+	}
 	total := len(decisions)
-	page := paginate(decisions, limit, offset)
+	page, err := decisionread.WithExpectations(ctx, conn, paginate(decisions, limit, offset), now, runs)
+	if err != nil {
+		return nil, status.Errorf(codes.Internal, "list decisions: %v", err)
+	}
 	out := make([]*mnemosv1.Decision, 0, len(page))
 	for _, d := range page {
-		out = append(out, decisionToProto(d))
+		out = append(out, decisionReadToProto(d))
 	}
 	return &mnemosv1.ListDecisionsResponse{Decisions: out, Total: int32(total), Limit: int32(limit), Offset: int32(offset)}, nil
 }
@@ -456,6 +471,20 @@ func schemaToProto(l domain.Lesson) *mnemosv1.Schema {
 		Source:       l.Source,
 		CreatedBy:    l.CreatedBy,
 	}
+}
+
+// decisionReadToProto is decisionToProto with the decision's expected outcome.
+func decisionReadToProto(d decisionread.Decision) *mnemosv1.Decision {
+	out := decisionToProto(d.Decision)
+	if e := d.Expectation; e != nil {
+		out.Expectation = &mnemosv1.DecisionExpectation{
+			Predicted: e.Predicted, Tolerance: e.Tolerance, Observed: e.Observed, Overdue: e.Overdue,
+		}
+		if e.Horizon != nil {
+			out.Expectation.Horizon = timestamppb.New(*e.Horizon)
+		}
+	}
+	return out
 }
 
 func decisionToProto(d domain.Decision) *mnemosv1.Decision {

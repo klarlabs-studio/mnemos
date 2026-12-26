@@ -638,6 +638,9 @@ type ExpectationRepository interface {
 	Upsert(ctx context.Context, exp domain.Expectation) error
 	// Get returns the expectation for claimID, or ok=false when none exists.
 	Get(ctx context.Context, claimID string) (domain.Expectation, bool, error)
+	// ListByClaimIDs returns the expectations stored under claimIDs, which may
+	// be any number, ordered by claim id. An id without one is left out.
+	ListByClaimIDs(ctx context.Context, claimIDs []string) ([]domain.Expectation, error)
 	// ListOpen returns every unresolved expectation (awaiting reconciliation).
 	ListOpen(ctx context.Context) ([]domain.Expectation, error)
 }

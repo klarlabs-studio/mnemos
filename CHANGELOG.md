@@ -31,6 +31,16 @@ notable changes.
 
 ### Added
 
+- **Decisions whose result is overdue (#633).** `mnemos decision list --overdue` lists decisions
+  whose date has passed with neither an observed value nor an outcome. The same on MCP
+  (`query_decisions` with `overdue`), REST (`GET /v1/decisions?overdue=true`), gRPC and the Go
+  library and client. Libraries that implement `mnemos.Memory` themselves need the new method
+  `ListOverdueDecisions`. MySQL and libSQL brains hold no expected outcomes, and say so.
+- `mnemos decision record --expect <number>`, with `--tolerance` and `--horizon`, gives the
+  outcome you expect, and `mnemos decision observe` records what arrived. Until now this
+  needed MCP or an API.
+- Reading a decision returns its expected outcome and the value that arrived, on every surface.
+
 - `MNEMOS_LLM_PROVIDER=none` turns language models off, including the automatic use of a local
   Ollama, which the quickstart now mentions. `MNEMOS_EMBED_PROVIDER=none` does the same for
   embeddings only. A command that asks for either with `--llm` or `--embed` then stops with an

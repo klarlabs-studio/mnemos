@@ -297,8 +297,9 @@ Record real operational changes and their observed results so the synthesis laye
 
 | Command | Description |
 |---------|-------------|
-| `mnemos decision record --statement "..." --risk <low\|medium\|high\|critical> [--belief cl_id]... [--alternative "..."]...` | Record an agent decision with its belief evidence |
-| `mnemos decision list [--risk X]` / `mnemos decision show <id>` | Audit recorded decisions |
+| `mnemos decision record --statement "..." --risk <low\|medium\|high\|critical> [--belief cl_id]... [--alternative "..."]... [--expect <number> [--tolerance <number>] [--horizon <date>]]` | Record an agent decision with its belief evidence and, if you like, the outcome you expect by a date |
+| `mnemos decision list [--risk X] [--overdue]` / `mnemos decision show <id>` | Audit recorded decisions; `--overdue` lists those whose date has passed without a result |
+| `mnemos decision observe <decision-id> <number>` | Record the value that arrived for a decision's expected outcome |
 | `mnemos decision attach-outcome <decision-id> <outcome-id>` | Wire an outcome onto a previously recorded decision |
 
 ### Markdown round-trip + history (v0.13+)

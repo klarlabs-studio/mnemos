@@ -1074,15 +1074,15 @@ List decision records (read).
 
 | Transport | Binding |
 |---|---|
-| go | `ListDecisions` |
+| go | `ListDecisions`, `ListOverdueDecisions` |
 | rest | `GET /v1/decisions` |
 | grpc | `ListDecisions` |
 | mcp | `query_decisions` |
 | mcp-lite | _the lite adapters expose only the core Store port: remember, remember_claim/event, recall, get, scan, timeline_ |
 | http-lite | _the lite adapters expose only the core Store port: remember, remember_claim/event, recall, get, scan, timeline_ |
-| client | `ListDecisions` |
+| client | `ListDecisions`, `ListOverdueDecisions` |
 
-> MCP list_decisions is belief.decision_claims, not this.
+> Overdue decisions only: a method of its own in Go and the client, the overdue argument on REST, gRPC and MCP. MCP list_decisions is belief.decision_claims, not this.
 
 ### blocks.read
 

@@ -598,10 +598,10 @@ var Registry = []Capability{
 		ID: "decision.list", Effect: Read,
 		Summary: "List decision records",
 		On: map[Transport]Binding{
-			Go: Has("ListDecisions"), REST: Has("GET /v1/decisions"), GRPC: Has("ListDecisions"),
-			MCP: Has("query_decisions"), MCPLite: No(notLite), HTTPLite: No(notLite), Client: Has("ListDecisions"),
+			Go: Has("ListDecisions", "ListOverdueDecisions"), REST: Has("GET /v1/decisions"), GRPC: Has("ListDecisions"),
+			MCP: Has("query_decisions"), MCPLite: No(notLite), HTTPLite: No(notLite), Client: Has("ListDecisions", "ListOverdueDecisions"),
 		},
-		Notes: "MCP list_decisions is belief.decision_claims, not this.",
+		Notes: "Overdue decisions only: a method of its own in Go and the client, the overdue argument on REST, gRPC and MCP. MCP list_decisions is belief.decision_claims, not this.",
 	},
 
 	// --- Working memory --------------------------------------------------

@@ -70,13 +70,30 @@ FROM %s WHERE claim_id = $1`, qualify(r.ns, "claim_expectations")), claimID).
 	return exp, true, nil
 }
 
+// ListByClaimIDs returns the expectations stored under claimIDs.
+func (r ExpectationRepository) ListByClaimIDs(ctx context.Context, claimIDs []string) ([]domain.Expectation, error) {
+	out, err := r.list(ctx, `WHERE claim_id = ANY($1) ORDER BY claim_id ASC`, pgArray(claimIDs))
+	if err != nil {
+		return nil, fmt.Errorf("list expectations by id: %w", err)
+	}
+	return out, nil
+}
+
 // ListOpen returns every unresolved expectation, claim-id ordered.
 func (r ExpectationRepository) ListOpen(ctx context.Context) ([]domain.Expectation, error) {
-	rows, err := r.db.QueryContext(ctx, fmt.Sprintf(`
-SELECT claim_id, predicted, tolerance, horizon, observed, has_observation, resolved, created_at
-FROM %s WHERE resolved = false ORDER BY claim_id ASC`, qualify(r.ns, "claim_expectations")))
+	out, err := r.list(ctx, `WHERE resolved = false ORDER BY claim_id ASC`)
 	if err != nil {
 		return nil, fmt.Errorf("list open expectations: %w", err)
+	}
+	return out, nil
+}
+
+func (r ExpectationRepository) list(ctx context.Context, where string, args ...any) ([]domain.Expectation, error) {
+	rows, err := r.db.QueryContext(ctx, fmt.Sprintf(`
+SELECT claim_id, predicted, tolerance, horizon, observed, has_observation, resolved, created_at
+FROM %s %s`, qualify(r.ns, "claim_expectations"), where), args...)
+	if err != nil {
+		return nil, err
 	}
 	defer func() { _ = rows.Close() }()
 	out := make([]domain.Expectation, 0)

@@ -196,6 +196,21 @@ type Decision struct {
 	Alternatives []string `json:"alternatives,omitempty"`
 	OutcomeID    string   `json:"outcome_id,omitempty"`
 	ChosenAt     string   `json:"chosen_at,omitempty"`
+	// Expectation is the outcome the decision was expected to produce, nil
+	// when none was given.
+	Expectation *DecisionOutcome `json:"expectation,omitempty"`
+}
+
+// DecisionOutcome is a decision's expected outcome and what arrived since.
+type DecisionOutcome struct {
+	Predicted float64 `json:"predicted"`
+	Tolerance float64 `json:"tolerance"`
+	Horizon   string  `json:"horizon,omitempty"`
+	// Observed is the value that arrived, nil before that.
+	Observed *float64 `json:"observed,omitempty"`
+	// Overdue is true when the horizon has passed and the decision has neither
+	// an observed value nor an outcome.
+	Overdue bool `json:"overdue"`
 }
 
 // Expert is one worker's standing in the who-knows-what directory for a query:

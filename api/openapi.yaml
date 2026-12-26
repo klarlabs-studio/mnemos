@@ -1028,6 +1028,7 @@ paths:
       tags: [cognitive]
       parameters:
         - { name: limit, in: query, schema: { type: integer, minimum: 1 }, description: "Max decisions to return (default 50)." }
+        - { name: overdue, in: query, schema: { type: boolean }, description: "Only decisions whose expected outcome should be known by now and is not: the horizon has passed, with neither an observed value nor an outcome. 501 on a store without expectations." }
       responses:
         "200":
           description: Decisions
@@ -2314,6 +2315,19 @@ components:
           items: { type: string }
         outcome_id: { type: string }
         chosen_at: { type: string, format: date-time }
+        expectation:
+          type: object
+          description: |
+            The outcome the decision was expected to produce, absent when none
+            was given. A token limited to certain runs sees it only when every
+            belief under the decision lies in them.
+          properties:
+            predicted: { type: number, format: double }
+            tolerance: { type: number, format: double }
+            horizon: { type: string, format: date-time }
+            observed: { type: number, format: double, description: "The value that arrived, absent before that." }
+            overdue: { type: boolean }
+          required: [predicted, tolerance, overdue]
       required: [id, statement]
     RecallResult:
       type: object
