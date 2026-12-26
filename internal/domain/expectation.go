@@ -79,6 +79,12 @@ func (e Expectation) ExcessSurprise() (float64, bool) {
 	return math.Max(0, e.absError()-e.Tolerance) / e.errorScale(), true
 }
 
+// PastHorizon reports whether the time to judge the prediction has come and no
+// observation arrived. Without a horizon there is no such time.
+func (e Expectation) PastHorizon(now time.Time) bool {
+	return !e.HasObservation && !e.Resolved && !e.Horizon.IsZero() && e.Horizon.Before(now)
+}
+
 // decisionExpectationPrefix namespaces decision-tied expectations in the
 // expectation store. CheckExpectation refuses a claim id that starts with it,
 // so the two key spaces cannot collide.

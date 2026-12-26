@@ -5,6 +5,8 @@ import (
 	"database/sql"
 	"errors"
 	"fmt"
+	"slices"
+	"strings"
 	"time"
 
 	"go.klarlabs.de/mnemos/internal/domain"
@@ -73,13 +75,45 @@ FROM claim_expectations WHERE claim_id = ?`, claimID)
 	return exp, true, nil
 }
 
+const selectExpectations = `
+SELECT claim_id, predicted, tolerance, horizon, observed, has_observation, resolved, created_at
+FROM claim_expectations `
+
+// ListByClaimIDs returns the expectations stored under claimIDs.
+func (r ExpectationRepository) ListByClaimIDs(ctx context.Context, claimIDs []string) ([]domain.Expectation, error) {
+	ids := slices.Clone(claimIDs)
+	slices.Sort(ids)
+	ids = slices.Compact(ids)
+	out := make([]domain.Expectation, 0)
+	err := inChunks(ids, func(chunk []string) error {
+		args := make([]any, len(chunk))
+		for i, id := range chunk {
+			args[i] = id
+		}
+		placeholders := strings.TrimSuffix(strings.Repeat("?,", len(chunk)), ",")
+		found, err := r.list(ctx, selectExpectations+`WHERE claim_id IN (`+placeholders+`) ORDER BY claim_id ASC`, args...)
+		out = append(out, found...)
+		return err
+	})
+	if err != nil {
+		return nil, fmt.Errorf("list expectations by id: %w", err)
+	}
+	return out, nil
+}
+
 // ListOpen returns every unresolved expectation, claim-id ordered.
 func (r ExpectationRepository) ListOpen(ctx context.Context) ([]domain.Expectation, error) {
-	rows, err := r.db.QueryContext(ctx, `
-SELECT claim_id, predicted, tolerance, horizon, observed, has_observation, resolved, created_at
-FROM claim_expectations WHERE resolved = 0 ORDER BY claim_id ASC`)
+	out, err := r.list(ctx, selectExpectations+`WHERE resolved = 0 ORDER BY claim_id ASC`)
 	if err != nil {
 		return nil, fmt.Errorf("list open expectations: %w", err)
+	}
+	return out, nil
+}
+
+func (r ExpectationRepository) list(ctx context.Context, query string, args ...any) ([]domain.Expectation, error) {
+	rows, err := r.db.QueryContext(ctx, query, args...)
+	if err != nil {
+		return nil, err
 	}
 	defer func() { _ = rows.Close() }()
 	out := make([]domain.Expectation, 0)
@@ -93,9 +127,9 @@ FROM claim_expectations WHERE resolved = 0 ORDER BY claim_id ASC`)
 		if err := rows.Scan(&claimID, &predicted, &tolerance, &horizon, &observed, &hasObservation, &resolved, &createdAt); err != nil {
 			return nil, fmt.Errorf("scan expectation: %w", err)
 		}
-		exp, perr := buildExpectation(claimID, predicted, tolerance, horizon, observed, hasObservation, resolved, createdAt)
-		if perr != nil {
-			return nil, perr
+		exp, err := buildExpectation(claimID, predicted, tolerance, horizon, observed, hasObservation, resolved, createdAt)
+		if err != nil {
+			return nil, err
 		}
 		out = append(out, exp)
 	}

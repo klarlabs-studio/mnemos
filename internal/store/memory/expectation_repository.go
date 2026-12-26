@@ -29,6 +29,22 @@ func (r ExpectationRepository) Get(_ context.Context, claimID string) (domain.Ex
 	return e, ok, nil
 }
 
+// ListByClaimIDs returns the expectations stored under claimIDs.
+func (r ExpectationRepository) ListByClaimIDs(_ context.Context, claimIDs []string) ([]domain.Expectation, error) {
+	r.state.mu.RLock()
+	defer r.state.mu.RUnlock()
+	out := make([]domain.Expectation, 0)
+	seen := make(map[string]bool, len(claimIDs))
+	for _, id := range claimIDs {
+		if e, ok := r.state.expectations[id]; ok && !seen[id] {
+			seen[id] = true
+			out = append(out, e)
+		}
+	}
+	sort.Slice(out, func(i, j int) bool { return out[i].ClaimID < out[j].ClaimID })
+	return out, nil
+}
+
 // ListOpen returns every unresolved expectation, claim-id ordered.
 func (r ExpectationRepository) ListOpen(_ context.Context) ([]domain.Expectation, error) {
 	r.state.mu.RLock()
