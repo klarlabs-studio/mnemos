@@ -2,13 +2,27 @@ package sqlite
 
 import (
 	"database/sql"
+	"errors"
 	"fmt"
 	"log/slog"
 	"os"
 	"path/filepath"
+	"strings"
 
 	_ "modernc.org/sqlite"
 )
+
+// seedNewBrain, when set, runs before a database file is opened. It is nil in
+// the product; sqlitetest sets it so that tests start from a prepared file.
+var seedNewBrain func(path string) error
+
+// SeedNewBrainsForTest installs seed for this process and returns a function
+// that removes it again. Only package sqlitetest calls it.
+func SeedNewBrainsForTest(seed func(path string) error) (restore func()) {
+	previous := seedNewBrain
+	seedNewBrain = seed
+	return func() { seedNewBrain = previous }
+}
 
 // open creates or opens a SQLite database at the given path, ensuring the
 // parent directory and schema exist.
@@ -19,6 +33,12 @@ func open(path string) (*sql.DB, error) {
 
 	if err := os.MkdirAll(filepath.Dir(path), 0o750); err != nil {
 		return nil, fmt.Errorf("create database directory: %w", err)
+	}
+
+	if seedNewBrain != nil {
+		if err := seedNewBrain(path); err != nil {
+			return nil, fmt.Errorf("seed new brain: %w", err)
+		}
 	}
 
 	// Reliability PRAGMAs are passed via the DSN so they apply to
@@ -1047,21 +1067,15 @@ func migrate(db *sql.DB) error {
 	// running the binary against a copy of a real 88k-belief brain, not by CI.
 	//
 	// This restores what the function's own strategy note above already claims:
-	// the only state needed is "what columns does this DB have right now". The
-	// cost is one PRAGMA table_info per entry per open — microseconds, and only
-	// on the open path.
-	for _, c := range expectedColumns {
-		has, err := columnExists(db, c.table, c.column)
-		if err != nil {
-			return fmt.Errorf("inspect %s.%s: %w", c.table, c.column, err)
-		}
-		if has {
-			continue
-		}
-		stmt := fmt.Sprintf("ALTER TABLE %s ADD COLUMN %s %s", c.table, c.column, c.def)
-		if _, err := db.Exec(stmt); err != nil {
-			return fmt.Errorf("add %s.%s: %w", c.table, c.column, err)
-		}
+	// the only state needed is "what columns does this DB have right now". One
+	// query answers that for all of them: every command opens the brain, and one
+	// query per entry had grown to about half of the time an open takes (#639).
+	present, err := presentColumns(db)
+	if err != nil {
+		return fmt.Errorf("inspect columns: %w", err)
+	}
+	if err := addMissingColumns(db, present); err != nil {
+		return err
 	}
 
 	// Indexes on those columns, also ahead of the gate (see
@@ -1205,31 +1219,54 @@ func ensurePostMigrateIndexes(db *sql.DB) error {
 	return nil
 }
 
-// columnExists asks SQLite which columns a table currently has.
-// Cheap (PRAGMA table_info is O(columns)) and the only reliable way
-// to keep the migration idempotent across SQLite versions that don't
-// support ALTER TABLE ... ADD COLUMN IF NOT EXISTS.
-func columnExists(db *sql.DB, table, column string) (bool, error) {
-	rows, err := db.Query(fmt.Sprintf("PRAGMA table_info(%s)", table))
+// addMissingColumns adds every expected column that is not in present.
+func addMissingColumns(db *sql.DB, present map[string]map[string]bool) error {
+	for _, c := range expectedColumns {
+		if present[c.table][c.column] {
+			continue
+		}
+		stmt := fmt.Sprintf("ALTER TABLE %s ADD COLUMN %s %s", c.table, c.column, c.def)
+		if _, err := db.Exec(stmt); err != nil {
+			// Another process may have opened the same older brain and added
+			// the column since present was read.
+			now, lookErr := presentColumns(db)
+			if lookErr != nil || !now[c.table][c.column] {
+				return fmt.Errorf("add %s.%s: %w", c.table, c.column, errors.Join(err, lookErr))
+			}
+		}
+	}
+	return nil
+}
+
+// presentColumns returns the columns the tables in expectedColumns have right
+// now, by table name. It leaves other tables alone: asking about a virtual
+// table whose module this program lacks is an error.
+func presentColumns(db *sql.DB) (map[string]map[string]bool, error) {
+	var tables []any
+	asked := map[string]bool{}
+	for _, c := range expectedColumns {
+		if !asked[c.table] {
+			asked[c.table] = true
+			tables = append(tables, c.table)
+		}
+	}
+	placeholders := strings.TrimSuffix(strings.Repeat("?,", len(tables)), ",")
+	rows, err := db.Query(`SELECT m.name, c.name FROM sqlite_master m, pragma_table_info(m.name) c
+		WHERE m.type = 'table' AND m.name IN (`+placeholders+`)`, tables...) //nolint:gosec // only question marks are joined in
 	if err != nil {
-		return false, err
+		return nil, err
 	}
 	defer func() { _ = rows.Close() }()
+	present := map[string]map[string]bool{}
 	for rows.Next() {
-		var (
-			cid     int
-			name    string
-			ctype   string
-			notnull int
-			dflt    sql.NullString
-			pk      int
-		)
-		if err := rows.Scan(&cid, &name, &ctype, &notnull, &dflt, &pk); err != nil {
-			return false, err
+		var table, column string
+		if err := rows.Scan(&table, &column); err != nil {
+			return nil, err
 		}
-		if name == column {
-			return true, nil
+		if present[table] == nil {
+			present[table] = map[string]bool{}
 		}
+		present[table][column] = true
 	}
-	return false, rows.Err()
+	return present, rows.Err()
 }

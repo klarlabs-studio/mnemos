@@ -36,6 +36,14 @@ notable changes.
   embeddings only. A command that asks for either with `--llm` or `--embed` then stops with an
   error.
 
+### Changed
+
+- **Opening a SQLite brain takes about half the time (#639).** mnemos asks for the columns of
+  all tables in one query, where it used to send one query for each of 54 columns. Measured:
+  3.4 instead of 6.4 ms, on every command that opens a brain. A remote libSQL server gains
+  more, because each query was a request of its own: 23 instead of 120 ms with a server on the
+  same machine.
+
 ## [0.141.1] — 2026-12-24
 
 Release archives are now signed with a Sigstore bundle, so a user can verify a download with
