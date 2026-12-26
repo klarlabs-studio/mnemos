@@ -45,11 +45,11 @@ func TestOverdue(t *testing.T) {
 		}
 	}
 
-	read, err := decisionread.WithExpectations(ctx, conn, decisions, now)
+	read, err := decisionread.WithExpectations(ctx, conn, decisions, now, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
-	overdue, err := decisionread.Overdue(ctx, conn, decisions, now)
+	overdue, err := decisionread.Overdue(ctx, conn, decisions, now, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -81,11 +81,51 @@ func TestOverdue_AStoreWithoutExpectationsSaysSo(t *testing.T) {
 	conn := openStore(t)
 	conn.Expectations = nil
 	decisions := []domain.Decision{{ID: "dc_1"}}
-	if _, err := decisionread.Overdue(context.Background(), conn, decisions, now); !errors.Is(err, govwrite.ErrExpectationsUnsupported) {
+	if _, err := decisionread.Overdue(context.Background(), conn, decisions, now, nil); !errors.Is(err, govwrite.ErrExpectationsUnsupported) {
 		t.Errorf("Overdue: %v", err)
 	}
-	if read, err := decisionread.WithExpectations(context.Background(), conn, decisions, now); err != nil || len(read) != 1 {
+	if read, err := decisionread.WithExpectations(context.Background(), conn, decisions, now, nil); err != nil || len(read) != 1 {
 		t.Errorf("WithExpectations: %v, %v; reads must keep working", read, err)
+	}
+}
+
+// A restricted caller sees an expected outcome only when every belief under
+// the decision lies in its runs.
+func TestWithExpectations_StaysInTheCallersRuns(t *testing.T) {
+	ctx := context.Background()
+	conn := openStore(t)
+	for _, run := range []string{"mine", "other"} {
+		if err := conn.Events.Append(ctx, domain.Event{ID: "ev-" + run, RunID: run, SchemaVersion: "v1", Content: run,
+			SourceInputID: "in-" + run, Timestamp: now, IngestedAt: now}); err != nil {
+			t.Fatal(err)
+		}
+		if err := conn.Claims.Upsert(ctx, []domain.Claim{{ID: "cl-" + run, Text: run, Type: domain.ClaimTypeFact,
+			Confidence: 0.5, Status: domain.ClaimStatusActive, CreatedAt: now}}); err != nil {
+			t.Fatal(err)
+		}
+		if err := conn.Claims.UpsertEvidence(ctx, []domain.ClaimEvidence{{ClaimID: "cl-" + run, EventID: "ev-" + run}}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	decisions := []domain.Decision{
+		{ID: "dc-mine", Beliefs: []string{"cl-mine"}},
+		{ID: "dc-both", Beliefs: []string{"cl-mine", "cl-other"}},
+		{ID: "dc-none"},
+	}
+	for _, d := range decisions {
+		if err := conn.Expectations.Upsert(ctx, domain.Expectation{
+			ClaimID: domain.DecisionExpectationKey(d.ID), Horizon: now.Add(-time.Hour)}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for _, tt := range []struct {
+		runs []string
+		want int
+	}{{nil, 3}, {[]string{"mine"}, 1}, {[]string{"mine", "other"}, 2}, {[]string{"third"}, 0}} {
+		got, err := decisionread.Overdue(ctx, conn, decisions, now, tt.runs)
+		if err != nil || len(got) != tt.want {
+			t.Errorf("runs %v: %d overdue, %v; want %d", tt.runs, len(got), err, tt.want)
+		}
 	}
 }
 

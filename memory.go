@@ -200,7 +200,7 @@ type Decision struct {
 	OutcomeID string
 	// Expectation, when set on write, records the outcome the decision is
 	// expected to produce, resting on Beliefs (ADR 0049). It requires at least
-	// one belief. Write-only: reads leave it nil.
+	// one belief. Reads return it with what arrived since.
 	Expectation *ExpectedOutcome
 	// ChosenAt is when the decision was made; defaults to now when zero.
 	ChosenAt time.Time
@@ -640,6 +640,12 @@ type ExpectedOutcome struct {
 	Tolerance float64
 	// Horizon is when the outcome should be judged; zero means none.
 	Horizon time.Time
+	// Observed is the value that arrived, nil before that. Set on reads only;
+	// record it with [Memory.RecordDecisionObservation].
+	Observed *float64
+	// Overdue is true when Horizon has passed and the decision has neither an
+	// observed value nor an outcome. Set on reads only.
+	Overdue bool
 }
 
 // WorkingMemoryBlockLimit is the default character cap on a single working-memory
@@ -1454,6 +1460,13 @@ type Memory interface {
 	// ListDecisions returns recorded decisions (capped at limit; 0 = no cap) —
 	// the read side of the decision audit trail.
 	ListDecisions(ctx context.Context, limit int) ([]Decision, error)
+
+	// ListOverdueDecisions returns the decisions whose expected outcome should
+	// be known by now and is not: the horizon has passed, and there is neither
+	// an observed value nor an outcome (capped at limit; 0 = no cap). Returns
+	// [ErrExpectationsUnsupported] on a backend without expectations, because
+	// an empty list would say that nothing is overdue.
+	ListOverdueDecisions(ctx context.Context, limit int) ([]Decision, error)
 
 	// ListActions returns recorded actions, optionally by subject and/or run.
 	// Wraps [ErrSkillsUnsupported] on a backend without the action layer.

@@ -9,6 +9,7 @@ import (
 
 	"go.klarlabs.de/mnemos/internal/domain"
 	"go.klarlabs.de/mnemos/internal/govwrite"
+	"go.klarlabs.de/mnemos/internal/runscope"
 	"go.klarlabs.de/mnemos/internal/store"
 )
 
@@ -34,7 +35,12 @@ type Expectation struct {
 
 // WithExpectations adds to each decision the outcome it was expected to
 // produce. A store without expectations has none to add.
-func WithExpectations(ctx context.Context, conn *store.Conn, decisions []domain.Decision, now time.Time) ([]Decision, error) {
+//
+// runs is the caller's run allowlist, empty for a caller without one. An
+// expected outcome is attributed to every belief the decision rests on, so a
+// restricted caller sees it only when all of them lie in its runs, the rule
+// for setting and observing one.
+func WithExpectations(ctx context.Context, conn *store.Conn, decisions []domain.Decision, now time.Time, runs []string) ([]Decision, error) {
 	stored, err := expectations(ctx, conn, decisions)
 	if err != nil {
 		return nil, err
@@ -42,7 +48,13 @@ func WithExpectations(ctx context.Context, conn *store.Conn, decisions []domain.
 	out := make([]Decision, 0, len(decisions))
 	for _, d := range decisions {
 		read := Decision{Decision: d}
-		if e, ok := stored[d.ID]; ok {
+		e, ok := stored[d.ID]
+		if ok {
+			if ok, err = inRuns(ctx, conn, d.Beliefs, runs); err != nil {
+				return nil, err
+			}
+		}
+		if ok {
 			read.Expectation = &Expectation{
 				Predicted: e.Predicted, Tolerance: e.Tolerance,
 				Overdue: d.OutcomeID == "" && e.PastHorizon(now),
@@ -63,11 +75,11 @@ func WithExpectations(ctx context.Context, conn *store.Conn, decisions []domain.
 // not. On a store without expectations it fails with
 // [govwrite.ErrExpectationsUnsupported]: an empty list would say that nothing
 // is overdue.
-func Overdue(ctx context.Context, conn *store.Conn, decisions []domain.Decision, now time.Time) ([]Decision, error) {
+func Overdue(ctx context.Context, conn *store.Conn, decisions []domain.Decision, now time.Time, runs []string) ([]Decision, error) {
 	if conn.Expectations == nil {
 		return nil, govwrite.ErrExpectationsUnsupported
 	}
-	all, err := WithExpectations(ctx, conn, decisions, now)
+	all, err := WithExpectations(ctx, conn, decisions, now, runs)
 	if err != nil {
 		return nil, err
 	}
@@ -78,6 +90,24 @@ func Overdue(ctx context.Context, conn *store.Conn, decisions []domain.Decision,
 		}
 	}
 	return out, nil
+}
+
+// inRuns reports whether every belief lies in runs. No beliefs means there is
+// nothing to confine a restricted caller against, so the answer is no.
+func inRuns(ctx context.Context, conn *store.Conn, beliefs, runs []string) (bool, error) {
+	if len(runs) == 0 {
+		return true, nil
+	}
+	for _, b := range beliefs {
+		ok, err := runscope.ClaimAllowed(ctx, conn, b, runs)
+		if err != nil {
+			return false, fmt.Errorf("check run scope: %w", err)
+		}
+		if !ok {
+			return false, nil
+		}
+	}
+	return len(beliefs) > 0, nil
 }
 
 // expectations returns the stored expectations by decision id.

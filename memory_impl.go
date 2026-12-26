@@ -26,6 +26,7 @@ import (
 	"go.klarlabs.de/mnemos/internal/clock"
 	"go.klarlabs.de/mnemos/internal/consolidate"
 	"go.klarlabs.de/mnemos/internal/credit"
+	"go.klarlabs.de/mnemos/internal/decisionread"
 	"go.klarlabs.de/mnemos/internal/domain"
 	"go.klarlabs.de/mnemos/internal/embedding"
 	"go.klarlabs.de/mnemos/internal/kernel"
@@ -259,7 +260,11 @@ func (m *memory) GetDecision(ctx context.Context, id string) (Decision, error) {
 	if err != nil {
 		return Decision{}, fmt.Errorf("mnemos: GetDecision: %w", err)
 	}
-	return toPublicDecision(d), nil
+	read, err := decisionread.WithExpectations(ctx, m.conn, []domain.Decision{d}, clock.Now().UTC(), nil)
+	if err != nil {
+		return Decision{}, fmt.Errorf("mnemos: GetDecision: %w", err)
+	}
+	return toPublicDecisions(read)[0], nil
 }
 
 // ListDecisions returns recorded decisions (most-recent first), capped at
@@ -269,14 +274,47 @@ func (m *memory) ListDecisions(ctx context.Context, limit int) ([]Decision, erro
 	if err != nil {
 		return nil, fmt.Errorf("mnemos: ListDecisions: %w", err)
 	}
-	out := make([]Decision, 0, len(all))
-	for _, d := range all {
-		out = append(out, toPublicDecision(d))
+	read, err := decisionread.WithExpectations(ctx, m.conn, capped(all, limit), clock.Now().UTC(), nil)
+	if err != nil {
+		return nil, fmt.Errorf("mnemos: ListDecisions: %w", err)
 	}
-	if limit > 0 && len(out) > limit {
-		out = out[:limit]
+	return toPublicDecisions(read), nil
+}
+
+// ListOverdueDecisions implements [Memory.ListOverdueDecisions].
+func (m *memory) ListOverdueDecisions(ctx context.Context, limit int) ([]Decision, error) {
+	all, err := m.conn.Decisions.ListAll(ctx)
+	if err != nil {
+		return nil, fmt.Errorf("mnemos: ListOverdueDecisions: %w", err)
 	}
-	return out, nil
+	overdue, err := decisionread.Overdue(ctx, m.conn, all, clock.Now().UTC(), nil)
+	if err != nil {
+		return nil, fmt.Errorf("mnemos: ListOverdueDecisions: %w", err)
+	}
+	return toPublicDecisions(capped(overdue, limit)), nil
+}
+
+// capped returns the first limit items; 0 means all.
+func capped[T any](items []T, limit int) []T {
+	if limit > 0 && len(items) > limit {
+		return items[:limit]
+	}
+	return items
+}
+
+func toPublicDecisions(read []decisionread.Decision) []Decision {
+	out := make([]Decision, 0, len(read))
+	for _, r := range read {
+		d := toPublicDecision(r.Decision)
+		if e := r.Expectation; e != nil {
+			d.Expectation = &ExpectedOutcome{Predicted: e.Predicted, Tolerance: e.Tolerance, Observed: e.Observed, Overdue: e.Overdue}
+			if e.Horizon != nil {
+				d.Expectation.Horizon = *e.Horizon
+			}
+		}
+		out = append(out, d)
+	}
+	return out
 }
 
 // Recall implements [Memory.Recall].

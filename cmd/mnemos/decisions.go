@@ -2,16 +2,20 @@ package main
 
 import (
 	"context"
+	"errors"
+	"strconv"
 	"strings"
 	"time"
 
+	"go.klarlabs.de/mnemos/internal/decisionread"
 	"go.klarlabs.de/mnemos/internal/domain"
+	"go.klarlabs.de/mnemos/internal/govwrite"
 )
 
 // handleDecision routes `mnemos decision <subcommand> ...`.
 func handleDecision(args []string, _ Flags) {
 	if len(args) == 0 {
-		exitWithMnemosError(false, NewUserError("usage: mnemos decision <record|list|show|attach-outcome>"))
+		exitWithMnemosError(false, NewUserError("usage: mnemos decision <record|list|show|observe|attach-outcome>"))
 		return
 	}
 	sub := args[0]
@@ -23,10 +27,12 @@ func handleDecision(args []string, _ Flags) {
 		handleDecisionList(rest)
 	case "show":
 		handleDecisionShow(rest)
+	case "observe":
+		handleDecisionObserve(rest)
 	case "attach-outcome":
 		handleDecisionAttachOutcome(rest)
 	default:
-		exitWithMnemosError(false, NewUserError("unknown decision subcommand %q (want record, list, show, attach-outcome)", sub))
+		exitWithMnemosError(false, NewUserError("unknown decision subcommand %q (want record, list, show, observe, attach-outcome)", sub))
 	}
 }
 
@@ -40,10 +46,13 @@ type decisionRecordArgs struct {
 	alternatives []string
 	chosenAt     time.Time
 	outcomeID    string
+	expectation  *decisionExpectationInput
 }
 
 func parseDecisionRecordArgs(args []string) (decisionRecordArgs, error) {
 	out := decisionRecordArgs{chosenAt: time.Now().UTC(), risk: string(domain.RiskLevelMedium)}
+	var expect decisionExpectationInput
+	var expects, details bool // --expect given; --tolerance or --horizon given
 	for i := 0; i < len(args); i++ {
 		switch args[i] {
 		case "--id":
@@ -104,12 +113,38 @@ func parseDecisionRecordArgs(args []string) (decisionRecordArgs, error) {
 			}
 			out.outcomeID = args[i+1]
 			i++
+		case "--expect", "--tolerance":
+			if i+1 >= len(args) {
+				return out, errorf("%s requires a value", args[i])
+			}
+			value, err := strconv.ParseFloat(args[i+1], 64)
+			if err != nil {
+				return out, errorf("%s %q is not a number", args[i], args[i+1])
+			}
+			if args[i] == "--expect" {
+				expect.Predicted, expects = value, true
+			} else {
+				expect.Tolerance, details = value, true
+			}
+			i++
+		case "--horizon":
+			if i+1 >= len(args) {
+				return out, errorf("--horizon requires a value")
+			}
+			expect.Horizon, details = args[i+1], true
+			i++
 		default:
 			return out, errorf("unknown flag %q", args[i])
 		}
 	}
 	if strings.TrimSpace(out.statement) == "" {
 		return out, errorf("--statement is required")
+	}
+	if details && !expects {
+		return out, errorf("--tolerance and --horizon belong to an expected outcome; give its value with --expect")
+	}
+	if expects {
+		out.expectation = &expect
 	}
 	return out, nil
 }
@@ -151,15 +186,35 @@ func handleDecisionRecord(args []string) {
 		return
 	}
 	defer closeWriter(w)
+	// Checked before the decision is written, so that one with an unusable
+	// expected outcome is refused whole.
+	expected, err := checkDecisionExpectationInput(ctx, w, d, ra.expectation)
+	if err != nil {
+		if msg, ok := userInputMessage(err.Error()); ok {
+			exitWithMnemosError(false, NewUserError("%s", msg))
+			return
+		}
+		exitWithMnemosError(false, NewSystemError(err, "check expected outcome"))
+		return
+	}
 	if _, err := w.Decision(ctx, d); err != nil {
 		exitWithMnemosError(false, NewSystemError(err, "append decision"))
 		return
 	}
-	emitJSON(map[string]any{"id": d.ID, "statement": d.Statement, "risk_level": d.RiskLevel})
+	out := map[string]any{"id": d.ID, "statement": d.Statement, "risk_level": d.RiskLevel}
+	if expected != nil {
+		if _, err := w.SetDecisionExpectation(ctx, *expected); err != nil {
+			exitWithMnemosError(false, NewSystemError(err, "decision %s is recorded, its expected outcome is not", d.ID))
+			return
+		}
+		out["has_expectation"] = true
+	}
+	emitJSON(out)
 }
 
 func handleDecisionList(args []string) {
 	var risk string
+	var overdue bool
 	for i := 0; i < len(args); i++ {
 		switch args[i] {
 		case "--risk":
@@ -169,6 +224,8 @@ func handleDecisionList(args []string) {
 			}
 			risk = args[i+1]
 			i++
+		case "--overdue":
+			overdue = true
 		default:
 			exitWithMnemosError(false, NewUserError("unknown flag %q", args[i]))
 			return
@@ -191,7 +248,16 @@ func handleDecisionList(args []string) {
 		exitWithMnemosError(false, NewSystemError(err, "list decisions"))
 		return
 	}
-	emitJSON(ds)
+	read := decisionread.WithExpectations
+	if overdue {
+		read = decisionread.Overdue
+	}
+	out, err := read(ctx, conn, ds, time.Now().UTC(), nil)
+	if err != nil {
+		exitWithMnemosError(false, NewSystemError(err, "list decisions"))
+		return
+	}
+	emitJSON(out)
 }
 
 func handleDecisionShow(args []string) {
@@ -211,7 +277,42 @@ func handleDecisionShow(args []string) {
 		exitWithMnemosError(false, NewSystemError(err, "get decision"))
 		return
 	}
-	emitJSON(d)
+	out, err := decisionread.WithExpectations(ctx, conn, []domain.Decision{d}, time.Now().UTC(), nil)
+	if err != nil {
+		exitWithMnemosError(false, NewSystemError(err, "get decision"))
+		return
+	}
+	emitJSON(out[0])
+}
+
+// handleDecisionObserve records the value that arrived for a decision's
+// expected outcome.
+func handleDecisionObserve(args []string) {
+	if len(args) != 2 {
+		exitWithMnemosError(false, NewUserError("usage: decision observe <decision-id> <value>"))
+		return
+	}
+	observed, err := strconv.ParseFloat(args[1], 64)
+	if err != nil {
+		exitWithMnemosError(false, NewUserError("%q is not a number", args[1]))
+		return
+	}
+	ctx := context.Background()
+	w, err := openWriter(ctx)
+	if err != nil {
+		exitWithMnemosError(false, NewSystemError(err, "open store"))
+		return
+	}
+	defer closeWriter(w)
+	if _, err := observeDecision(ctx, w, args[0], observed); err != nil {
+		if errors.Is(err, govwrite.ErrExpectationNotFound) {
+			exitWithMnemosError(false, NewUserError("decision %s has no expected outcome", args[0]))
+			return
+		}
+		exitWithMnemosError(false, NewSystemError(err, "record observed value"))
+		return
+	}
+	emitJSON(map[string]any{"decision_id": args[0], "observed": observed})
 }
 
 func handleDecisionAttachOutcome(args []string) {
