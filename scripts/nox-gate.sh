@@ -30,8 +30,11 @@ cache="${XDG_CACHE_HOME:-$HOME/.cache}/mnemos/nox/${NOX_VERSION}"
 archive="${cache}/nox_${NOX_VERSION}_${plat}.tar.gz"
 mkdir -p "$cache"
 if [ ! -f "$archive" ] || [ "$(sha256 "$archive")" != "$want" ]; then
-  curl -fsSL -o "${archive}.part" \
-    "https://github.com/nox-hq/nox/releases/download/v${NOX_VERSION}/nox_${NOX_VERSION}_${plat}.tar.gz"
+  url="https://github.com/nox-hq/nox/releases/download/v${NOX_VERSION}/nox_${NOX_VERSION}_${plat}.tar.gz"
+  if ! curl -fsSL --retry 5 --retry-all-errors -o "${archive}.part" "$url"; then
+    echo "nox-gate: could not download ${url}, after 5 retries; nothing was scanned" >&2
+    exit 1
+  fi
   mv "${archive}.part" "$archive"
 fi
 got="$(sha256 "$archive")"

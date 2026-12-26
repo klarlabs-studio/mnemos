@@ -85,7 +85,8 @@ jobs:
           url="https://github.com/nox-hq/nox/releases/download/v${NOX_VERSION}/nox_${NOX_VERSION}_linux_${goarch}.tar.gz"
           mkdir -p "$HOME/.local/bin"
           tmp="$(mktemp -d)"
-          curl -fsSL "$url" -o "$tmp/nox.tgz"
+          curl -fsSL --retry 5 --retry-all-errors "$url" -o "$tmp/nox.tgz" \
+            || { echo "::error::could not download $url, after 5 retries"; exit 1; }
           echo "${want}  $tmp/nox.tgz" | sha256sum -c -
           tar -xzf "$tmp/nox.tgz" -C "$tmp"
           install -m 0755 "$tmp/nox" "$HOME/.local/bin/nox"
