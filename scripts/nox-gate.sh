@@ -5,8 +5,8 @@
 # the path to main.
 #
 # The nox version is pinned, and the archive is checked against a committed
-# sha256 before it runs, every time. It must match the version the shared
-# go-ci workflow pins (klarlabs-studio/.github, nox-version input), because
+# sha256 before it runs, every time. It must match the nox-version that
+# .github/workflows/ci.yml passes to the shared go-ci workflow, because
 # fingerprints differ between nox releases: a baseline written by one version
 # looks entirely net-new to another.
 #
@@ -14,8 +14,8 @@
 set -euo pipefail
 
 NOX_VERSION=1.63.0
-# From nox's checksums.txt for v1.63.0 (linux_amd64 matches the sha256 the
-# shared go-ci pins in its nox-sha256 input).
+# From nox's checksums.txt for v1.63.0 (linux_amd64 matches the
+# nox-sha256 in .github/workflows/ci.yml).
 case "$(uname -s)/$(uname -m)" in
   Darwin/arm64)        plat=darwin_arm64; want=0a173a421ab8c108a3bd19da51e2bd6d70770a670bd6abaa24bbe178a4223bdd ;;
   Darwin/x86_64)       plat=darwin_amd64; want=1905894e5df6173671357f23df44c59b64d61dd055d384a6f40dd4919a55738c ;;
