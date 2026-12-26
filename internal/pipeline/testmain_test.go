@@ -4,6 +4,8 @@ import (
 	"fmt"
 	"os"
 	"testing"
+
+	"go.klarlabs.de/mnemos/internal/store/sqlite/sqlitetest"
 )
 
 // TestMain points XDG_DATA_HOME at a throwaway directory. ExtractionCacheDir
@@ -16,7 +18,7 @@ func TestMain(m *testing.M) {
 		os.Exit(1)
 	}
 	_ = os.Setenv("XDG_DATA_HOME", dataHome)
-	code := m.Run()
+	code := sqlitetest.Main(m)
 	_ = os.RemoveAll(dataHome)
 	os.Exit(code)
 }

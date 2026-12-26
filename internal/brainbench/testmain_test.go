@@ -5,6 +5,8 @@ import (
 	"os"
 	"path/filepath"
 	"testing"
+
+	"go.klarlabs.de/mnemos/internal/store/sqlite/sqlitetest"
 )
 
 // TestMain pins this test binary at a throwaway brain.
@@ -30,7 +32,8 @@ func TestMain(m *testing.M) {
 		fmt.Fprintf(os.Stderr, "brainbench testmain: set MNEMOS_DB_URL: %v\n", err)
 		os.Exit(1)
 	}
-	code := m.Run()
+	// New brains start as copies of one prepared brain.
+	code := sqlitetest.Main(m)
 	_ = os.RemoveAll(dir)
 	os.Exit(code)
 }

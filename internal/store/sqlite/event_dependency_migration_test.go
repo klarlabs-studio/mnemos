@@ -12,7 +12,7 @@ import (
 // tombstone columns. Opening it with this binary adds them, keeps every
 // existing row live, and the new operations work on it.
 func TestMigrate_AddsDependencyTombstoneColumnsToAV37Brain(t *testing.T) {
-	db := openTestDB(t)
+	db := openFreshDB(t)
 	defer closeDB(db)
 	ctx := context.Background()
 
@@ -55,7 +55,7 @@ func TestMigrate_AddsDependencyTombstoneColumnsToAV37Brain(t *testing.T) {
 // already one closed interval (no backfill), reads an empty reason, and moves
 // into the history, unchanged, on its first revival.
 func TestMigrate_AV38TombstoneBecomesAClosedInterval(t *testing.T) {
-	db := openTestDB(t)
+	db := openFreshDB(t)
 	defer closeDB(db)
 	ctx := context.Background()
 

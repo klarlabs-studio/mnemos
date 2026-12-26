@@ -5,6 +5,8 @@ import (
 	"os"
 	"path/filepath"
 	"testing"
+
+	"go.klarlabs.de/mnemos/internal/store/sqlite/sqlitetest"
 )
 
 // TestMain points the library test binary at a throwaway brain.
@@ -42,7 +44,7 @@ func TestMain(m *testing.M) {
 	// extractions there until this was isolated as well.
 	_ = os.Setenv("XDG_DATA_HOME", dataHome)
 
-	code := m.Run()
+	code := sqlitetest.Main(m)
 
 	// os.Exit skips defers, so clean up explicitly.
 	_ = os.RemoveAll(dataHome)

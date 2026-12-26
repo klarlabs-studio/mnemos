@@ -7,7 +7,6 @@ import (
 	"os/exec"
 	"path/filepath"
 	"regexp"
-	"runtime"
 	"strings"
 	"testing"
 	"time"
@@ -17,6 +16,9 @@ var (
 	quickstartProcess = regexp.MustCompile(`(?m)^mnemos process --text "([^"]+)"$`)
 	quickstartQuery   = regexp.MustCompile(`(?m)^mnemos query "([^"]+)"$`)
 )
+
+// runCommandEnv makes the test program run as the mnemos command.
+const runCommandEnv = "MNEMOS_TEST_RUN_COMMAND"
 
 // quickstartNotes stands in for the user's own meeting-notes.md.
 const quickstartNotes = `# Billing sync
@@ -30,15 +32,10 @@ The migration starts on Monday.
 // question has to get an answer (#634): the first one used to say "not enough
 // evidence" about the text the step before it had just stored.
 func TestDocumentedQuickstartGetsAnswers(t *testing.T) {
-	if testing.Short() {
-		t.Skip("builds and runs the command")
-	}
-	bin := filepath.Join(t.TempDir(), "mnemos")
-	if runtime.GOOS == "windows" {
-		bin += ".exe"
-	}
-	if out, err := exec.Command("go", "build", "-o", bin, ".").CombinedOutput(); err != nil {
-		t.Fatalf("build: %v\n%s", err, out)
+	// The test program holds the whole command; TestMain hands over to it.
+	bin, err := os.Executable()
+	if err != nil {
+		t.Fatal(err)
 	}
 	for _, doc := range []string{"README.md", "docs-site/docs/quickstart.md"} {
 		t.Run(doc, func(t *testing.T) {
@@ -66,6 +63,7 @@ func TestDocumentedQuickstartGetsAnswers(t *testing.T) {
 				cmd.Env = []string{
 					"PATH=" + os.Getenv("PATH"), "HOME=" + home, "USERPROFILE=" + home,
 					"MNEMOS_DB_URL=sqlite://" + filepath.Join(home, "brain.db"), "MNEMOS_LLM_PROVIDER=none",
+					runCommandEnv + "=1",
 				}
 				var stderr strings.Builder
 				cmd.Stderr = &stderr
