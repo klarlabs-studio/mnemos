@@ -593,15 +593,43 @@ var Registry = []Capability{
 			Go: Has("GetDecision"), REST: Has("GET /v1/decisions/{id}"), GRPC: Has("GetDecision"),
 			MCP: Has("get_decision"), MCPLite: No(notLite), HTTPLite: No(notLite), Client: Has("GetDecision"),
 		},
+		Notes: "Every binding, and decision.list, also returns who made the decision as stated, who recorded it and when, who attached its outcome and when, and the number of versions (ADR 0052, internal/decisionread).",
+	},
+	{
+		ID: "decision.history", Effect: Read,
+		Summary: "Every state a decision has had, with who made each change and when",
+		On: map[Transport]Binding{
+			Go: Has("DecisionHistory", "DecisionReferenceHistory"), REST: Has("GET /v1/decisions/{id}/history"), GRPC: Has("GetDecisionHistory"),
+			MCP: Has("decision_history"), MCPLite: No(notLite), HTTPLite: No(notLite), Client: Has("GetDecisionHistory", "GetDecisionReferenceHistory"),
+		},
+		Notes: "Reads the versions as the store keeps them (ADR 0052). A state written by a later mnemos in a form this one cannot read is listed with its author and time, without its content. Deleting a decision is a command only (mnemos decision delete, which asks first), on no transport: an agent must not remove its own traces with a tool made for people (ADR 0052, section 8).",
+	},
+	{
+		ID: "decision.link", Effect: Write,
+		Summary: "Link a decision to the task, pull request, commit or ADR it belongs to",
+		On: map[Transport]Binding{
+			Go: Has("LinkDecision"), REST: Has("POST /v1/decisions/{id}/references"), GRPC: Has("LinkDecision"),
+			MCP: Has("link_decision"), MCPLite: No(notLite), HTTPLite: No(notLite), Client: Has("LinkDecision"),
+		},
+		Notes: "decision.record takes references too. Only exact forms are accepted, at most 32 per decision, and all or none are linked. A reference is data: nothing opens it, and it changes no trust (ADR 0051).",
+	},
+	{
+		ID: "decision.unlink", Effect: Write,
+		Summary: "Take a link away from a decision",
+		On: map[Transport]Binding{
+			Go: Has("UnlinkDecision"), REST: Has("DELETE /v1/decisions/{id}/references"), GRPC: Has("UnlinkDecision"),
+			MCP: Has("unlink_decision"), MCPLite: No(notLite), HTTPLite: No(notLite), Client: Has("UnlinkDecision"),
+		},
+		Notes: "decision.history still shows the link, who removed it and when.",
 	},
 	{
 		ID: "decision.list", Effect: Read,
 		Summary: "List decision records",
 		On: map[Transport]Binding{
-			Go: Has("ListDecisions", "ListOverdueDecisions"), REST: Has("GET /v1/decisions"), GRPC: Has("ListDecisions"),
-			MCP: Has("query_decisions"), MCPLite: No(notLite), HTTPLite: No(notLite), Client: Has("ListDecisions", "ListOverdueDecisions"),
+			Go: Has("ListDecisions", "ListOverdueDecisions", "ListDecisionsByReference"), REST: Has("GET /v1/decisions"), GRPC: Has("ListDecisions"),
+			MCP: Has("query_decisions"), MCPLite: No(notLite), HTTPLite: No(notLite), Client: Has("ListDecisions", "ListOverdueDecisions", "ListDecisionsByReference"),
 		},
-		Notes: "Overdue decisions only: a method of its own in Go and the client, the overdue argument on REST, gRPC and MCP. MCP list_decisions is belief.decision_claims, not this.",
+		Notes: "Overdue decisions only: a method of its own in Go and the client, the overdue argument on REST, gRPC and MCP. The same holds for the decisions linked to a task, pull request, commit or ADR (ref on REST, reference on gRPC and MCP); links nobody confirmed count only on request (ADR 0051). MCP list_decisions is belief.decision_claims, not this.",
 	},
 
 	// --- Working memory --------------------------------------------------

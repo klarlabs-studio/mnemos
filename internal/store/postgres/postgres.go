@@ -331,6 +331,7 @@ func newStoreConn(db pgQuerier, ns string, vectorEnabled bool, raw any, closer f
 		Outcomes:      OutcomeRepository{db: db, ns: ns},
 		Lessons:       LessonRepository{db: db, ns: ns},
 		Decisions:     DecisionRepository{db: db, ns: ns},
+		DecisionRefs:  newDecisionReferenceRepository(db, ns),
 		Playbooks:     PlaybookRepository{db: db, ns: ns},
 		EntityRels:    EntityRelationshipRepository{db: db, ns: ns},
 		Blocks:        BlockRepository{db: db, ns: ns},

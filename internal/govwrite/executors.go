@@ -404,6 +404,35 @@ func (w *Writer) Decision(ctx context.Context, decision domain.Decision) (string
 	})
 }
 
+type deleteDecisionInput struct {
+	DecisionID string
+	By         domain.WrittenBy
+}
+
+type deleteDecisionExecutor struct{ conn *store.Conn }
+
+// Execute deletes the decision. Its evidence does not say which one, so that no
+// evidence log brings the id back (ADR 0052, section 9).
+func (e deleteDecisionExecutor) Execute(ctx context.Context, input any, _ axidomain.CapabilityInvoker) (axidomain.ExecutionResult, []axidomain.EvidenceRecord, error) {
+	in, ok := payload[deleteDecisionInput](input)
+	if !ok {
+		return axidomain.ExecutionResult{}, nil, fmt.Errorf("delete_decision: unexpected input %T", input)
+	}
+	text, err := e.conn.Decisions.Delete(ctx, in.DecisionID, in.By)
+	if err != nil {
+		return axidomain.ExecutionResult{}, nil, err
+	}
+	return axidomain.ExecutionResult{Data: text, Summary: "deleted a decision"},
+		ev("mnemos.delete.decision", map[string]any{"by_kind": string(in.By.OrUnknown().Kind)}), nil
+}
+
+// DeleteDecision deletes one decision with all its versions and everything that
+// names it, and leaves a line that says by whom and when. It returns where the
+// database can still hold the text.
+func (w *Writer) DeleteDecision(ctx context.Context, id string) (domain.DeletedText, error) {
+	return dispatch[domain.DeletedText](ctx, w, actionDeleteDecision, deleteDecisionInput{DecisionID: id, By: attribution.From(ctx, "")})
+}
+
 // --- Playbook ---
 
 type playbookInput struct{ Playbook domain.Playbook }

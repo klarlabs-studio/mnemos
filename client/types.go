@@ -199,6 +199,83 @@ type Decision struct {
 	// Expectation is the outcome the decision was expected to produce, nil
 	// when none was given.
 	Expectation *DecisionOutcome `json:"expectation,omitempty"`
+	// DecidedBy is who made the decision, as its recorder states it:
+	// "person:<name>", "agent:<name>" or "unknown".
+	DecidedBy string `json:"decided_by,omitempty"`
+	// StatedBy is who stated DecidedBy, nil when nobody is named.
+	StatedBy   *DecisionWriter `json:"decided_by_stated_by,omitempty"`
+	RecordedBy *DecisionWriter `json:"recorded_by,omitempty"`
+	// RecordedAt and OutcomeAt are empty when nobody knows.
+	RecordedAt string          `json:"recorded_at,omitempty"`
+	OutcomeBy  *DecisionWriter `json:"outcome_by,omitempty"`
+	OutcomeAt  string          `json:"outcome_at,omitempty"`
+	// Versions counts the states the decision has had, this one included.
+	Versions int    `json:"versions,omitempty"`
+	Service  string `json:"service,omitempty"`
+	Env      string `json:"env,omitempty"`
+	Team     string `json:"team,omitempty"`
+	// References are the task, pull request, commit or ADR it belongs to.
+	References []DecisionReference `json:"references,omitempty"`
+}
+
+// DecisionReference is one piece of work a decision belongs to. Kind is "task",
+// "pull_request", "commit" or "adr"; Origin is "given", or "suggested" when the
+// server found it in the text and nobody has confirmed it.
+type DecisionReference struct {
+	Kind   string         `json:"kind"`
+	Ref    string         `json:"ref"`
+	Origin string         `json:"origin"`
+	By     DecisionWriter `json:"by"`
+	At     string         `json:"at,omitempty"`
+}
+
+// DecisionReferenceChange is one change to a decision's references: "given",
+// "suggested", "accepted" or "removed".
+type DecisionReferenceChange struct {
+	Change string         `json:"change"`
+	Kind   string         `json:"kind"`
+	Ref    string         `json:"ref"`
+	By     DecisionWriter `json:"by"`
+	At     string         `json:"at,omitempty"`
+}
+
+// DecisionWriter is who made a change, as far as the server could see. Kind is
+// "person", "agent", "configured_user" (a user id from the settings, which does
+// not show who was typing) or "unknown".
+type DecisionWriter struct {
+	Kind    string `json:"kind"`
+	ID      string `json:"id,omitempty"`
+	Session string `json:"session,omitempty"`
+	// ForUser is the user whose token or setting an agent used.
+	ForUser string `json:"for_user,omitempty"`
+}
+
+// DecisionVersion is a decision as it was after one change: "recorded",
+// "revised", "outcome_attached" or "imported", a state left by a mnemos that
+// keeps no versions.
+type DecisionVersion struct {
+	Version int            `json:"version"`
+	Change  string         `json:"change"`
+	By      DecisionWriter `json:"by"`
+	// At is empty when nobody knows.
+	At string `json:"at,omitempty"`
+	// State is nil when the server cannot read what a later mnemos wrote.
+	State *DecisionState `json:"state,omitempty"`
+}
+
+// DecisionState is what a decision said at one version.
+type DecisionState struct {
+	Statement    string   `json:"statement"`
+	Plan         string   `json:"plan,omitempty"`
+	Reasoning    string   `json:"reasoning,omitempty"`
+	RiskLevel    string   `json:"risk_level"`
+	Beliefs      []string `json:"beliefs,omitempty"`
+	Alternatives []string `json:"alternatives,omitempty"`
+	OutcomeID    string   `json:"outcome_id,omitempty"`
+	Service      string   `json:"service,omitempty"`
+	Env          string   `json:"env,omitempty"`
+	Team         string   `json:"team,omitempty"`
+	DecidedBy    string   `json:"decided_by"`
 }
 
 // DecisionOutcome is a decision's expected outcome and what arrived since.

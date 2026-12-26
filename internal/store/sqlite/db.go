@@ -656,6 +656,52 @@ CREATE TABLE IF NOT EXISTS decision_versions (
 );
 
 -- Phase 6: playbooks + playbook_lessons
+-- One line for each deleted decision: that it happened, by whom and when. It
+-- names neither the decision nor its text (ADR 0052, section 9).
+CREATE TABLE IF NOT EXISTS decision_deletions (
+	id INTEGER PRIMARY KEY AUTOINCREMENT,
+	by_kind TEXT NOT NULL,
+	by_id TEXT NOT NULL,
+	by_session TEXT NOT NULL,
+	for_user TEXT NOT NULL,
+	deleted_at TEXT NOT NULL
+);
+
+-- Which task, pull request, commit or ADR a decision belongs to (ADR 0051), and
+-- every change to that. origin is given or suggested; change is given, suggested,
+-- accepted or removed.
+CREATE TABLE IF NOT EXISTS decision_refs (
+	decision_id TEXT NOT NULL,
+	kind TEXT NOT NULL,
+	ref TEXT NOT NULL,
+	origin TEXT NOT NULL,
+	by_kind TEXT NOT NULL,
+	by_id TEXT NOT NULL,
+	by_session TEXT NOT NULL,
+	for_user TEXT NOT NULL,
+	created_at TEXT NOT NULL,
+	PRIMARY KEY (decision_id, kind, ref),
+	FOREIGN KEY (decision_id) REFERENCES decisions(id) ON DELETE CASCADE
+);
+
+CREATE INDEX IF NOT EXISTS idx_decision_refs_ref ON decision_refs(ref);
+
+CREATE TABLE IF NOT EXISTS decision_ref_history (
+	id INTEGER PRIMARY KEY AUTOINCREMENT,
+	decision_id TEXT NOT NULL,
+	kind TEXT NOT NULL,
+	ref TEXT NOT NULL,
+	change TEXT NOT NULL,
+	by_kind TEXT NOT NULL,
+	by_id TEXT NOT NULL,
+	by_session TEXT NOT NULL,
+	for_user TEXT NOT NULL,
+	changed_at TEXT NOT NULL,
+	FOREIGN KEY (decision_id) REFERENCES decisions(id) ON DELETE CASCADE
+);
+
+CREATE INDEX IF NOT EXISTS idx_decision_ref_history_decision ON decision_ref_history(decision_id);
+
 CREATE TABLE IF NOT EXISTS playbooks (
 	id TEXT PRIMARY KEY,
 	trigger TEXT NOT NULL,
@@ -907,8 +953,11 @@ CREATE TABLE IF NOT EXISTS relate_token_state (
 // to which agent session.
 // v42 (#638, ADR 0052) adds decision_versions (CREATE TABLE IF NOT EXISTS): who
 // changed a decision, when, and every state it has had. No backfill: a decision
-// from before gets its first version when it next changes.
-const currentSchemaVersion = 42
+// from before gets its first version when it next changes. decision_deletions
+// came later in the same unreleased generation; as a new table it needs no bump.
+// v43 (#633, ADR 0051) adds decision_refs and decision_ref_history with their
+// indexes (CREATE TABLE/INDEX IF NOT EXISTS): the work a decision belongs to.
+const currentSchemaVersion = 43
 
 // addMissingColumn declares one defensive column-add. Each entry is
 // idempotent: if the column already exists in the table we skip it,

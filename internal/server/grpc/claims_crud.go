@@ -2,7 +2,9 @@ package grpc
 
 import (
 	"context"
+	"errors"
 	"strings"
+	"time"
 
 	mnemos "go.klarlabs.de/mnemos"
 	"go.klarlabs.de/mnemos/internal/decisionread"
@@ -98,34 +100,45 @@ func (s *Server) Classify(ctx context.Context, req *mnemosv1.ClassifyRequest) (*
 
 // GetDecision returns a single recorded decision by id.
 func (s *Server) GetDecision(ctx context.Context, req *mnemosv1.GetDecisionRequest) (*mnemosv1.Decision, error) {
-	if s.memFor(ctx) == nil {
-		return nil, s.brainUnavailable()
+	conn := s.connFor(ctx)
+	d, err := conn.Decisions.GetByID(ctx, req.GetId())
+	if errors.Is(err, domain.ErrDecisionNotFound) {
+		return nil, status.Error(codes.NotFound, "decision not found")
 	}
-	d, err := s.memFor(ctx).GetDecision(ctx, req.GetId())
 	if err != nil {
-		if isNotFound(err) {
-			return nil, status.Error(codes.NotFound, "decision not found")
-		}
-		return nil, status.Error(codes.Internal, err.Error())
+		return nil, status.Errorf(codes.Internal, "get decision: %v", err)
 	}
-	out := &mnemosv1.Decision{
-		Id: d.ID, Statement: d.Statement, Plan: d.Plan, Reasoning: d.Reasoning,
-		RiskLevel: d.RiskLevel, Beliefs: d.Beliefs, Alternatives: d.Alternatives, OutcomeId: d.OutcomeID,
+	read, err := decisionread.Read(ctx, conn, []domain.Decision{d}, time.Now().UTC(), allowedRunsFromContext(ctx))
+	if err != nil {
+		return nil, status.Errorf(codes.Internal, "get decision: %v", err)
 	}
-	if !d.ChosenAt.IsZero() {
-		out.ChosenAt = timestamppb.New(d.ChosenAt)
+	return decisionReadToProto(read[0]), nil
+}
+
+// GetDecisionHistory returns every state a decision has had.
+func (s *Server) GetDecisionHistory(ctx context.Context, req *mnemosv1.GetDecisionHistoryRequest) (*mnemosv1.GetDecisionHistoryResponse, error) {
+	versions, err := s.connFor(ctx).Decisions.ListVersions(ctx, req.GetId())
+	if errors.Is(err, domain.ErrDecisionNotFound) {
+		return nil, status.Error(codes.NotFound, "decision not found")
 	}
-	if e := d.Expectation; e != nil {
-		visible, err := decisionread.InRuns(ctx, s.connFor(ctx), d.Beliefs, allowedRunsFromContext(ctx))
-		if err != nil {
-			return nil, status.Errorf(codes.Internal, "get decision: %v", err)
+	if err != nil {
+		return nil, status.Errorf(codes.Internal, "decision history: %v", err)
+	}
+	out := &mnemosv1.GetDecisionHistoryResponse{Versions: make([]*mnemosv1.DecisionVersion, 0, len(versions))}
+	for _, v := range versions {
+		by := decisionread.WriterOf(v.By)
+		version := &mnemosv1.DecisionVersion{Version: int32(v.Version), Change: string(v.Change), By: writerToProto(&by), At: timestampOrNil(v.At)}
+		if !v.Unreadable {
+			version.State = decisionToProto(v.State)
 		}
-		if visible {
-			out.Expectation = &mnemosv1.DecisionExpectation{
-				Predicted: e.Predicted, Tolerance: e.Tolerance, Horizon: timestampOrNil(e.Horizon),
-				Observed: e.Observed, Overdue: e.Overdue,
-			}
-		}
+		out.Versions = append(out.Versions, version)
+	}
+	changes, err := decisionread.ReferenceHistory(ctx, s.connFor(ctx), req.GetId())
+	if err != nil {
+		return nil, status.Errorf(codes.Internal, "decision history: %v", err)
+	}
+	for _, c := range changes {
+		out.References = append(out.References, &mnemosv1.DecisionReferenceChange{Change: c.Change, Kind: c.Kind, Ref: c.Ref, By: writerToProto(&c.By), At: timestampOrNil(c.At)})
 	}
 	return out, nil
 }

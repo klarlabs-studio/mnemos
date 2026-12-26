@@ -7,6 +7,7 @@ package sqlcgen
 
 import (
 	"context"
+	"strings"
 )
 
 const appendDecisionBelief = `-- name: AppendDecisionBelief :exec
@@ -74,6 +75,24 @@ DELETE FROM decision_beliefs
 
 func (q *Queries) DeleteAllDecisionBeliefs(ctx context.Context) error {
 	_, err := q.db.ExecContext(ctx, deleteAllDecisionBeliefs)
+	return err
+}
+
+const deleteAllDecisionRefHistory = `-- name: DeleteAllDecisionRefHistory :exec
+DELETE FROM decision_ref_history
+`
+
+func (q *Queries) DeleteAllDecisionRefHistory(ctx context.Context) error {
+	_, err := q.db.ExecContext(ctx, deleteAllDecisionRefHistory)
+	return err
+}
+
+const deleteAllDecisionRefs = `-- name: DeleteAllDecisionRefs :exec
+DELETE FROM decision_refs
+`
+
+func (q *Queries) DeleteAllDecisionRefs(ctx context.Context) error {
+	_, err := q.db.ExecContext(ctx, deleteAllDecisionRefs)
 	return err
 }
 
@@ -310,6 +329,56 @@ func (q *Queries) ListDecisionsByRiskLevel(ctx context.Context, riskLevel string
 			&i.FailedOutcomeID,
 			&i.DecidedByKind,
 			&i.DecidedBy,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listVersionsOfDecisions = `-- name: ListVersionsOfDecisions :many
+SELECT decision_id, version, change, payload_json, by_kind, by_id, by_session, for_user, changed_at
+FROM decision_versions
+WHERE decision_id IN (/*SLICE:decision_ids*/?)
+ORDER BY decision_id, version
+`
+
+func (q *Queries) ListVersionsOfDecisions(ctx context.Context, decisionIds []string) ([]DecisionVersion, error) {
+	query := listVersionsOfDecisions
+	var queryParams []interface{}
+	if len(decisionIds) > 0 {
+		for _, v := range decisionIds {
+			queryParams = append(queryParams, v)
+		}
+		query = strings.Replace(query, "/*SLICE:decision_ids*/?", strings.Repeat(",?", len(decisionIds))[1:], 1)
+	} else {
+		query = strings.Replace(query, "/*SLICE:decision_ids*/?", "NULL", 1)
+	}
+	rows, err := q.db.QueryContext(ctx, query, queryParams...)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []DecisionVersion
+	for rows.Next() {
+		var i DecisionVersion
+		if err := rows.Scan(
+			&i.DecisionID,
+			&i.Version,
+			&i.Change,
+			&i.PayloadJson,
+			&i.ByKind,
+			&i.ByID,
+			&i.BySession,
+			&i.ForUser,
+			&i.ChangedAt,
 		); err != nil {
 			return nil, err
 		}

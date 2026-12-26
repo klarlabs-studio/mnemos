@@ -193,6 +193,40 @@ type DecisionBelief struct {
 	ClaimID    string `json:"claim_id"`
 }
 
+type DecisionDeletion struct {
+	ID        int64  `json:"id"`
+	ByKind    string `json:"by_kind"`
+	ByID      string `json:"by_id"`
+	BySession string `json:"by_session"`
+	ForUser   string `json:"for_user"`
+	DeletedAt string `json:"deleted_at"`
+}
+
+type DecisionRef struct {
+	DecisionID string `json:"decision_id"`
+	Kind       string `json:"kind"`
+	Ref        string `json:"ref"`
+	Origin     string `json:"origin"`
+	ByKind     string `json:"by_kind"`
+	ByID       string `json:"by_id"`
+	BySession  string `json:"by_session"`
+	ForUser    string `json:"for_user"`
+	CreatedAt  string `json:"created_at"`
+}
+
+type DecisionRefHistory struct {
+	ID         int64  `json:"id"`
+	DecisionID string `json:"decision_id"`
+	Kind       string `json:"kind"`
+	Ref        string `json:"ref"`
+	Change     string `json:"change"`
+	ByKind     string `json:"by_kind"`
+	ByID       string `json:"by_id"`
+	BySession  string `json:"by_session"`
+	ForUser    string `json:"for_user"`
+	ChangedAt  string `json:"changed_at"`
+}
+
 type DecisionVersion struct {
 	DecisionID  string `json:"decision_id"`
 	Version     int64  `json:"version"`

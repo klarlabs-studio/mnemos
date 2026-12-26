@@ -80,3 +80,67 @@ func (c *Client) GetDecision(ctx context.Context, id string) (*Decision, error) 
 	}
 	return &out, nil
 }
+
+// GetDecisionHistory returns every state a decision has had, oldest first, or
+// nil on 404. GET /v1/decisions/{id}/history.
+func (c *Client) GetDecisionHistory(ctx context.Context, id string) ([]DecisionVersion, error) {
+	var out struct {
+		Versions []DecisionVersion `json:"versions"`
+	}
+	if err := c.do(ctx, http.MethodGet, "/v1/decisions/"+url.PathEscape(id)+"/history", nil, &out); err != nil {
+		var apiErr *APIError
+		if errors.As(err, &apiErr) && apiErr.Status == http.StatusNotFound {
+			return nil, nil
+		}
+		return nil, err
+	}
+	return out.Versions, nil
+}
+
+// ListDecisionsByReference returns the decisions linked to ref: "kind=ref", or
+// "owner/repo#number" for a task or a pull request. A link nobody has confirmed
+// counts only when suggested is true. GET /v1/decisions?ref=.
+func (c *Client) ListDecisionsByReference(ctx context.Context, ref string, suggested bool, limit int) ([]Decision, error) {
+	q := url.Values{"ref": {ref}}
+	if suggested {
+		q.Set("suggested", "true")
+	}
+	return c.listDecisions(ctx, q, limit)
+}
+
+// LinkDecision links a decision to references, each as "kind=ref", and returns
+// it. POST /v1/decisions/{id}/references (claims:write).
+func (c *Client) LinkDecision(ctx context.Context, id string, refs ...string) (*Decision, error) {
+	var out Decision
+	body := map[string][]string{"references": refs}
+	if err := c.do(ctx, http.MethodPost, "/v1/decisions/"+url.PathEscape(id)+"/references", body, &out); err != nil {
+		return nil, err
+	}
+	return &out, nil
+}
+
+// UnlinkDecision takes a reference away and returns the decision. The history
+// keeps that it was there. DELETE /v1/decisions/{id}/references (claims:write).
+func (c *Client) UnlinkDecision(ctx context.Context, id, ref string) (*Decision, error) {
+	var out Decision
+	if err := c.do(ctx, http.MethodDelete, withQuery("/v1/decisions/"+url.PathEscape(id)+"/references", url.Values{"ref": {ref}}), nil, &out); err != nil {
+		return nil, err
+	}
+	return &out, nil
+}
+
+// GetDecisionReferenceHistory returns every change to a decision's references,
+// oldest first, or nil on 404. GET /v1/decisions/{id}/history.
+func (c *Client) GetDecisionReferenceHistory(ctx context.Context, id string) ([]DecisionReferenceChange, error) {
+	var out struct {
+		References []DecisionReferenceChange `json:"references"`
+	}
+	if err := c.do(ctx, http.MethodGet, "/v1/decisions/"+url.PathEscape(id)+"/history", nil, &out); err != nil {
+		var apiErr *APIError
+		if errors.As(err, &apiErr) && apiErr.Status == http.StatusNotFound {
+			return nil, nil
+		}
+		return nil, err
+	}
+	return out.References, nil
+}

@@ -96,6 +96,15 @@ type RecordDecisionRequest struct {
 	Alternatives []string `json:"alternatives,omitempty"`
 	OutcomeID    string   `json:"outcome_id,omitempty"`
 	ChosenAt     string   `json:"chosen_at,omitempty"`
+	// DecidedBy is who made the decision, "person:<name>" or "agent:<name>".
+	// Leave it empty when you do not know.
+	DecidedBy string `json:"decided_by,omitempty"`
+	Service   string `json:"service,omitempty"`
+	Env       string `json:"env,omitempty"`
+	Team      string `json:"team,omitempty"`
+	// References are what the decision belongs to, each as "kind=ref", such as
+	// "pull_request=owner/repo#12".
+	References []string `json:"references,omitempty"`
 	// Expectation is the outcome the decision is expected to produce,
 	// resting on Beliefs (ADR 0049). Optional.
 	Expectation *ExpectedOutcome `json:"expectation,omitempty"`

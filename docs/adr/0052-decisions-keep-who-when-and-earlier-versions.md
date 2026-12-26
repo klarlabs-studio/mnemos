@@ -174,16 +174,33 @@ It removes, in one transaction:
 - its links to beliefs, its expected outcome (stored in `claim_expectations`
   under the decision's key) and associations that name it;
 - its id from incidents;
-- its references and their history (ADR 0051).
+- its references and their history (ADR 0051);
+- its search vector, which is made from its text (clarified on 2026-12-26).
 
 It does not remove the beliefs, actions and outcomes it was linked to, nor the
-episodes a text came from. The command says so and names what stays.
+episodes a text came from. The command says so and names what stays. The history
+of a belief can still name the decision's id, never its text, and what beliefs
+gained or lost through the decision goes with the next consolidation (clarified
+on 2026-12-26).
 
 **What deletion does not reach:** backups, exports, copies and replicas of the
 database, server and agent logs, and anything already sent to a model or another
-program. A database can also keep deleted content in its files until it reuses
-or compacts the space. The command and the documentation say this. A password
-that was recorded must be changed, not only deleted.
+program. The command and the documentation say this. A password that was recorded
+must be changed, not only deleted.
+
+**The database's own files, clarified on 2026-12-26.** SQLite only marks deleted
+text as free space. Overwriting it in the deletion alone is not enough: recording
+a decision again, and rows that move between pages, leave copies no deletion can
+find. In a test with SQLite, the text stayed in up to 12 of 12 files that way,
+and in none when every write overwrote. So every transaction that writes a
+decision on SQLite or a local libSQL file runs with `secure_delete`, and a
+deletion empties the write-ahead log. While another program is reading, that is
+not possible, and the command says so.
+
+Not reached are copies that an older mnemos left in free space. They go when the
+file is rewritten with `VACUUM`. mnemos does not do that by itself, because a
+large brain needs up to twice its size for it and blocks other writers meanwhile.
+PostgreSQL frees deleted rows with its next vacuum, MySQL with its next purge.
 
 ### 9. One bare line remains
 

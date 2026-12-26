@@ -152,6 +152,7 @@ type decisionDTO struct {
 	ChosenAt     string   `json:"chosen_at,omitempty"`
 	// Expectation is the outcome the decision was expected to produce.
 	Expectation *decisionOutcomeDTO `json:"expectation,omitempty"`
+	decisionOriginDTO
 }
 
 func decisionToDTO(d mnemos.Decision) decisionDTO {
@@ -163,6 +164,7 @@ func decisionToDTO(d mnemos.Decision) decisionDTO {
 		dto.ChosenAt = d.ChosenAt.UTC().Format(time.RFC3339)
 	}
 	dto.Expectation = decisionOutcomeToDTO(d.Expectation)
+	dto.decisionOriginDTO = decisionOriginToDTO(d)
 	return dto
 }
 
@@ -170,6 +172,8 @@ func decisionToDTO(d mnemos.Decision) decisionDTO {
 //
 //	GET  ?limit=        → the decision browse list
 //	GET  ?overdue=true  → only decisions whose outcome is overdue
+//	GET  ?ref=          → only decisions linked to that work; suggested=true
+//	                      also counts links nobody has confirmed
 //	POST                → record a decision (requires claims:write)
 func makeDecisionsHandler(mem mnemos.Memory, gw *govwrite.Writer) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
@@ -188,6 +192,10 @@ func makeDecisionsHandler(mem mnemos.Memory, gw *govwrite.Writer) http.HandlerFu
 				writeError(w, http.StatusBadRequest, "overdue must be true or false")
 				return
 			}
+		}
+		if ref := r.URL.Query().Get("ref"); ref != "" {
+			listDecisionsByReference(w, r, mem, connOf(scopedWriter(r.Context(), gw)), ref, overdue)
+			return
 		}
 		decisions, err := listDecisionsFor(r.Context(), mem, connOf(scopedWriter(r.Context(), gw)), overdue, parseLimitQuery(r, 50))
 		if errors.Is(err, mnemos.ErrExpectationsUnsupported) {
@@ -217,6 +225,11 @@ type recordDecisionRequest struct {
 	Alternatives []string `json:"alternatives,omitempty"`
 	OutcomeID    string   `json:"outcome_id,omitempty"`
 	ChosenAt     string   `json:"chosen_at,omitempty"`
+	DecidedBy    string   `json:"decided_by,omitempty"`
+	Service      string   `json:"service,omitempty"`
+	Env          string   `json:"env,omitempty"`
+	Team         string   `json:"team,omitempty"`
+	References   []string `json:"references,omitempty"`
 	// Expectation is the decision's expected outcome (ADR 0049).
 	Expectation *decisionExpectationInput `json:"expectation,omitempty"`
 }
@@ -257,16 +270,23 @@ func recordDecisionHandler(mem mnemos.Memory, w http.ResponseWriter, r *http.Req
 	writeJSON(w, http.StatusCreated, decisionToDTO(stored))
 }
 
-// makeDecisionSubresourceHandler serves GET /v1/decisions/{id} and
+// makeDecisionSubresourceHandler serves GET /v1/decisions/{id},
+// GET /v1/decisions/{id}/history (ADR 0052),
+// POST and DELETE /v1/decisions/{id}/references (ADR 0051) and
 // POST /v1/decisions/{id}/observation (ADR 0049).
 func makeDecisionSubresourceHandler(mem mnemos.Memory, gw *govwrite.Writer) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		if parts := strings.Split(strings.TrimPrefix(r.URL.Path, "/v1/decisions/"), "/"); len(parts) == 2 {
-			if parts[0] == "" || parts[1] != "observation" {
+			switch {
+			case parts[0] != "" && parts[1] == "observation":
+				makeDecisionObservationHandler(gw, parts[0])(w, r)
+			case parts[0] != "" && parts[1] == "references":
+				decisionReferencesHandler(scopedMem(r.Context(), mem), parts[0], w, r)
+			case parts[0] != "" && parts[1] == "history":
+				makeDecisionHistoryHandler(gw, parts[0])(w, r)
+			default:
 				writeError(w, http.StatusNotFound, "not found")
-				return
 			}
-			makeDecisionObservationHandler(gw, parts[0])(w, r)
 			return
 		}
 		mem := scopedMem(r.Context(), mem)

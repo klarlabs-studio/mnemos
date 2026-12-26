@@ -119,3 +119,93 @@ func TestDecision_DecidedByIsNeverFilledIn(t *testing.T) {
 		t.Errorf("got %+v", versions)
 	}
 }
+
+func TestOriginOf(t *testing.T) {
+	at := func(hour int) time.Time { return time.Date(2026, 12, 26, hour, 0, 0, 0, time.UTC) }
+	agent, person := WrittenBy{Kind: WriterAgent, ID: "claude-code"}, WrittenBy{Kind: WriterPerson, ID: "usr_1"}
+	unknown := DecisionMark{By: WrittenBy{Kind: WriterUnknown}}
+	felix := DecidedBy{Kind: WriterPerson, Name: "Felix"}
+	version := func(change DecisionChange, by WrittenBy, hour int, state Decision) DecisionVersion {
+		return DecisionVersion{Change: change, By: by, At: at(hour), State: state}
+	}
+	plain, named := Decision{Statement: "a"}, Decision{Statement: "a", DecidedBy: felix}
+	done, redone := named, named
+	done.OutcomeID, redone.OutcomeID = "oc_1", "oc_2"
+	unreadable := DecisionVersion{Change: DecisionRevised, By: person, At: at(4), Unreadable: true}
+	tests := []struct {
+		name     string
+		versions []DecisionVersion
+		current  Decision
+		want     DecisionOrigin
+	}{
+		{name: "nothing known", want: DecisionOrigin{Recorded: unknown}},
+		{
+			name:     "one record with everything",
+			versions: []DecisionVersion{version(DecisionRecorded, agent, 1, done)}, current: done,
+			want: DecisionOrigin{Recorded: DecisionMark{agent, at(1)}, Stated: &DecisionMark{agent, at(1)}, Outcome: &DecisionMark{agent, at(1)}, Versions: 1},
+		},
+		{
+			name: "each by somebody else, and later text changes neither",
+			versions: []DecisionVersion{
+				version(DecisionRecorded, agent, 1, plain), version(DecisionRevised, person, 2, named),
+				version(DecisionOutcomeAttached, agent, 3, done), version(DecisionRevised, person, 4, Decision{Statement: "b", DecidedBy: felix, OutcomeID: "oc_1"}),
+			},
+			want: DecisionOrigin{Recorded: DecisionMark{agent, at(1)}, Stated: &DecisionMark{person, at(2)}, Outcome: &DecisionMark{agent, at(3)}, Versions: 4},
+		},
+		{
+			name: "an outcome replaced",
+			versions: []DecisionVersion{
+				version(DecisionRecorded, agent, 1, done), version(DecisionOutcomeAttached, person, 2, redone),
+			},
+			want: DecisionOrigin{Recorded: DecisionMark{agent, at(1)}, Stated: &DecisionMark{agent, at(1)}, Outcome: &DecisionMark{person, at(2)}, Versions: 2},
+		},
+		{
+			name: "from before versions were kept: the recorder did not necessarily attach the outcome",
+			versions: []DecisionVersion{
+				version(DecisionImported, WrittenBy{Kind: WriterUnknown, ID: "usr_1"}, 1, done),
+			},
+			want: DecisionOrigin{Recorded: DecisionMark{WrittenBy{Kind: WriterUnknown, ID: "usr_1"}, at(1)}, Stated: &unknown, Outcome: &unknown, Versions: 1},
+		},
+		{
+			name: "an outcome changed by a mnemos that keeps no versions",
+			versions: []DecisionVersion{
+				version(DecisionRecorded, agent, 1, done), {Change: DecisionImported, State: redone},
+			},
+			want: DecisionOrigin{Recorded: DecisionMark{agent, at(1)}, Stated: &DecisionMark{agent, at(1)}, Outcome: &unknown, Versions: 2},
+		},
+		{
+			name:     "the last version is from a later mnemos",
+			versions: []DecisionVersion{version(DecisionRecorded, agent, 1, named), unreadable}, current: done,
+			want: DecisionOrigin{Recorded: DecisionMark{agent, at(1)}, Stated: &DecisionMark{agent, at(1)}, Outcome: &unknown, Versions: 2},
+		},
+		{
+			name: "a version in between is from a later mnemos",
+			versions: []DecisionVersion{
+				version(DecisionRecorded, agent, 1, named), unreadable, version(DecisionRevised, person, 5, done),
+			},
+			want: DecisionOrigin{Recorded: DecisionMark{agent, at(1)}, Stated: &DecisionMark{agent, at(1)}, Outcome: &unknown, Versions: 3},
+		},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			if got := OriginOf(tt.current, tt.versions); !reflect.DeepEqual(got, tt.want) {
+				t.Errorf("got %+v (stated %+v, outcome %+v)\nwant %+v (stated %+v, outcome %+v)", got, got.Stated, got.Outcome, tt.want, tt.want.Stated, tt.want.Outcome)
+			}
+		})
+	}
+}
+
+// A later mnemos may keep more than this one can read. That must not stop this
+// one from showing the rest, nor make it claim a change nobody made.
+func TestReadState_AFormFromALaterMnemos(t *testing.T) {
+	v := DecisionVersion{DecisionID: "dc", Version: 1, Change: DecisionRecorded}
+	if err := v.ReadState(`{"format":99,"id":"dc","statement":"x"}`); err != nil || !v.Unreadable || v.State.ID != "" {
+		t.Fatalf("%+v, %v", v, err)
+	}
+	if got := WithCurrentDecision([]DecisionVersion{v}, Decision{ID: "dc", Statement: "y"}); len(got) != 1 {
+		t.Errorf("%d versions, want the stored one only", len(got))
+	}
+	if err := (&DecisionVersion{}).ReadState("not json"); err == nil {
+		t.Error("a damaged state passed as one from a later mnemos")
+	}
+}

@@ -49,6 +49,8 @@ var storageReadMethods = map[string]bool{
 	// Counts.
 	"CountAll": true, "CountByType": true, "Count": true,
 	"CountClaimsBelowTrust": true,
+	// Decision versions and the lines deletions leave (SELECTs).
+	"ListStoredVersions": true, "ListDeletions": true,
 	// Read-only searches / scorers (no row mutation).
 	"SearchByText": true, "SearchClaimsByVector": true, "AverageTrust": true,
 }
@@ -291,7 +293,7 @@ func repoOfSelector(sel *ast.SelectorExpr, aliases map[string]string) (string, b
 var memoryRepos = map[string]bool{
 	"Events": true, "Claims": true, "Relationships": true, "Embeddings": true,
 	"Entities": true, "Actions": true, "Outcomes": true, "Lessons": true,
-	"Decisions": true, "Playbooks": true, "EntityRels": true, "Incidents": true,
+	"Decisions": true, "DecisionRefs": true, "Playbooks": true, "EntityRels": true, "Incidents": true,
 	"Feedback": true, "ClaimVersions": true,
 }
 
@@ -315,7 +317,7 @@ var storageRepos = map[string]bool{
 	"Events": true, "Claims": true, "Relationships": true, "Embeddings": true,
 	"Users": true, "RevokedTokens": true, "Agents": true, "Entities": true,
 	"Jobs": true, "Actions": true, "Outcomes": true, "Lessons": true,
-	"Decisions": true, "Playbooks": true, "EntityRels": true, "Incidents": true,
+	"Decisions": true, "DecisionRefs": true, "Playbooks": true, "EntityRels": true, "Incidents": true,
 	"Feedback": true, "ClaimVersions": true,
 }
 

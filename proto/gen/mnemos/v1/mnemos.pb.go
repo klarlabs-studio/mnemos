@@ -2446,7 +2446,25 @@ type Decision struct {
 	// expectation is the outcome the decision is expected to produce, resting
 	// on beliefs (ADR 0049). Reads return it with what arrived since; a token
 	// limited to certain runs sees it only when all those beliefs lie in them.
-	Expectation   *DecisionExpectation `protobuf:"bytes,13,opt,name=expectation,proto3" json:"expectation,omitempty"`
+	Expectation *DecisionExpectation `protobuf:"bytes,13,opt,name=expectation,proto3" json:"expectation,omitempty"`
+	// decided_by is who made the decision, as its recorder states it (ADR 0052):
+	// "person:<name>" or "agent:<name>". Reads return "unknown" without it. It
+	// is never filled from the recorder.
+	DecidedBy string `protobuf:"bytes,14,opt,name=decided_by,json=decidedBy,proto3" json:"decided_by,omitempty"`
+	// The rest is what mnemos knows about how the decision came about. Set on
+	// reads only; a value in a write is ignored.
+	DecidedByStatedBy *DecisionWriter `protobuf:"bytes,15,opt,name=decided_by_stated_by,json=decidedByStatedBy,proto3" json:"decided_by_stated_by,omitempty"`
+	RecordedBy        *DecisionWriter `protobuf:"bytes,16,opt,name=recorded_by,json=recordedBy,proto3" json:"recorded_by,omitempty"`
+	// recorded_at and outcome_at are unset when nobody knows.
+	RecordedAt *timestamppb.Timestamp `protobuf:"bytes,17,opt,name=recorded_at,json=recordedAt,proto3" json:"recorded_at,omitempty"`
+	OutcomeBy  *DecisionWriter        `protobuf:"bytes,18,opt,name=outcome_by,json=outcomeBy,proto3" json:"outcome_by,omitempty"`
+	OutcomeAt  *timestamppb.Timestamp `protobuf:"bytes,19,opt,name=outcome_at,json=outcomeAt,proto3" json:"outcome_at,omitempty"`
+	// versions counts the states the decision has had, this one included.
+	Versions int32 `protobuf:"varint,20,opt,name=versions,proto3" json:"versions,omitempty"`
+	// references are the task, pull request, commit or ADR the decision belongs
+	// to (ADR 0051), at most 32. In a write, kind and ref are read and added to
+	// those already there; UnlinkDecision takes one away.
+	References    []*DecisionReference `protobuf:"bytes,21,rep,name=references,proto3" json:"references,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -2572,6 +2590,666 @@ func (x *Decision) GetExpectation() *DecisionExpectation {
 	return nil
 }
 
+func (x *Decision) GetDecidedBy() string {
+	if x != nil {
+		return x.DecidedBy
+	}
+	return ""
+}
+
+func (x *Decision) GetDecidedByStatedBy() *DecisionWriter {
+	if x != nil {
+		return x.DecidedByStatedBy
+	}
+	return nil
+}
+
+func (x *Decision) GetRecordedBy() *DecisionWriter {
+	if x != nil {
+		return x.RecordedBy
+	}
+	return nil
+}
+
+func (x *Decision) GetRecordedAt() *timestamppb.Timestamp {
+	if x != nil {
+		return x.RecordedAt
+	}
+	return nil
+}
+
+func (x *Decision) GetOutcomeBy() *DecisionWriter {
+	if x != nil {
+		return x.OutcomeBy
+	}
+	return nil
+}
+
+func (x *Decision) GetOutcomeAt() *timestamppb.Timestamp {
+	if x != nil {
+		return x.OutcomeAt
+	}
+	return nil
+}
+
+func (x *Decision) GetVersions() int32 {
+	if x != nil {
+		return x.Versions
+	}
+	return 0
+}
+
+func (x *Decision) GetReferences() []*DecisionReference {
+	if x != nil {
+		return x.References
+	}
+	return nil
+}
+
+// DecisionReference is one piece of work a decision belongs to.
+type DecisionReference struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// kind is task, pull_request, commit or adr.
+	Kind string `protobuf:"bytes,1,opt,name=kind,proto3" json:"kind,omitempty"`
+	// ref is owner/repo#number for a task or pull request, owner/repo@<full SHA>
+	// for a commit, owner/repo:path for an ADR.
+	Ref string `protobuf:"bytes,2,opt,name=ref,proto3" json:"ref,omitempty"`
+	// origin is given, or suggested when mnemos found it in the text and nobody
+	// has confirmed it. Set on reads only, like by and at.
+	Origin        string                 `protobuf:"bytes,3,opt,name=origin,proto3" json:"origin,omitempty"`
+	By            *DecisionWriter        `protobuf:"bytes,4,opt,name=by,proto3" json:"by,omitempty"`
+	At            *timestamppb.Timestamp `protobuf:"bytes,5,opt,name=at,proto3" json:"at,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *DecisionReference) Reset() {
+	*x = DecisionReference{}
+	mi := &file_mnemos_v1_mnemos_proto_msgTypes[37]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *DecisionReference) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*DecisionReference) ProtoMessage() {}
+
+func (x *DecisionReference) ProtoReflect() protoreflect.Message {
+	mi := &file_mnemos_v1_mnemos_proto_msgTypes[37]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use DecisionReference.ProtoReflect.Descriptor instead.
+func (*DecisionReference) Descriptor() ([]byte, []int) {
+	return file_mnemos_v1_mnemos_proto_rawDescGZIP(), []int{37}
+}
+
+func (x *DecisionReference) GetKind() string {
+	if x != nil {
+		return x.Kind
+	}
+	return ""
+}
+
+func (x *DecisionReference) GetRef() string {
+	if x != nil {
+		return x.Ref
+	}
+	return ""
+}
+
+func (x *DecisionReference) GetOrigin() string {
+	if x != nil {
+		return x.Origin
+	}
+	return ""
+}
+
+func (x *DecisionReference) GetBy() *DecisionWriter {
+	if x != nil {
+		return x.By
+	}
+	return nil
+}
+
+func (x *DecisionReference) GetAt() *timestamppb.Timestamp {
+	if x != nil {
+		return x.At
+	}
+	return nil
+}
+
+// DecisionReferenceChange is one change to a decision's references.
+type DecisionReferenceChange struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// change is given, suggested, accepted or removed.
+	Change        string                 `protobuf:"bytes,1,opt,name=change,proto3" json:"change,omitempty"`
+	Kind          string                 `protobuf:"bytes,2,opt,name=kind,proto3" json:"kind,omitempty"`
+	Ref           string                 `protobuf:"bytes,3,opt,name=ref,proto3" json:"ref,omitempty"`
+	By            *DecisionWriter        `protobuf:"bytes,4,opt,name=by,proto3" json:"by,omitempty"`
+	At            *timestamppb.Timestamp `protobuf:"bytes,5,opt,name=at,proto3" json:"at,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *DecisionReferenceChange) Reset() {
+	*x = DecisionReferenceChange{}
+	mi := &file_mnemos_v1_mnemos_proto_msgTypes[38]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *DecisionReferenceChange) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*DecisionReferenceChange) ProtoMessage() {}
+
+func (x *DecisionReferenceChange) ProtoReflect() protoreflect.Message {
+	mi := &file_mnemos_v1_mnemos_proto_msgTypes[38]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use DecisionReferenceChange.ProtoReflect.Descriptor instead.
+func (*DecisionReferenceChange) Descriptor() ([]byte, []int) {
+	return file_mnemos_v1_mnemos_proto_rawDescGZIP(), []int{38}
+}
+
+func (x *DecisionReferenceChange) GetChange() string {
+	if x != nil {
+		return x.Change
+	}
+	return ""
+}
+
+func (x *DecisionReferenceChange) GetKind() string {
+	if x != nil {
+		return x.Kind
+	}
+	return ""
+}
+
+func (x *DecisionReferenceChange) GetRef() string {
+	if x != nil {
+		return x.Ref
+	}
+	return ""
+}
+
+func (x *DecisionReferenceChange) GetBy() *DecisionWriter {
+	if x != nil {
+		return x.By
+	}
+	return nil
+}
+
+func (x *DecisionReferenceChange) GetAt() *timestamppb.Timestamp {
+	if x != nil {
+		return x.At
+	}
+	return nil
+}
+
+// LinkDecisionRequest names references as "kind=ref". Nothing is linked when one
+// of them is refused.
+type LinkDecisionRequest struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Id            string                 `protobuf:"bytes,1,opt,name=id,proto3" json:"id,omitempty"`
+	References    []string               `protobuf:"bytes,2,rep,name=references,proto3" json:"references,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *LinkDecisionRequest) Reset() {
+	*x = LinkDecisionRequest{}
+	mi := &file_mnemos_v1_mnemos_proto_msgTypes[39]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *LinkDecisionRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*LinkDecisionRequest) ProtoMessage() {}
+
+func (x *LinkDecisionRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_mnemos_v1_mnemos_proto_msgTypes[39]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use LinkDecisionRequest.ProtoReflect.Descriptor instead.
+func (*LinkDecisionRequest) Descriptor() ([]byte, []int) {
+	return file_mnemos_v1_mnemos_proto_rawDescGZIP(), []int{39}
+}
+
+func (x *LinkDecisionRequest) GetId() string {
+	if x != nil {
+		return x.Id
+	}
+	return ""
+}
+
+func (x *LinkDecisionRequest) GetReferences() []string {
+	if x != nil {
+		return x.References
+	}
+	return nil
+}
+
+type LinkDecisionResponse struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Decision      *Decision              `protobuf:"bytes,1,opt,name=decision,proto3" json:"decision,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *LinkDecisionResponse) Reset() {
+	*x = LinkDecisionResponse{}
+	mi := &file_mnemos_v1_mnemos_proto_msgTypes[40]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *LinkDecisionResponse) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*LinkDecisionResponse) ProtoMessage() {}
+
+func (x *LinkDecisionResponse) ProtoReflect() protoreflect.Message {
+	mi := &file_mnemos_v1_mnemos_proto_msgTypes[40]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use LinkDecisionResponse.ProtoReflect.Descriptor instead.
+func (*LinkDecisionResponse) Descriptor() ([]byte, []int) {
+	return file_mnemos_v1_mnemos_proto_rawDescGZIP(), []int{40}
+}
+
+func (x *LinkDecisionResponse) GetDecision() *Decision {
+	if x != nil {
+		return x.Decision
+	}
+	return nil
+}
+
+type UnlinkDecisionRequest struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Id            string                 `protobuf:"bytes,1,opt,name=id,proto3" json:"id,omitempty"`
+	Reference     string                 `protobuf:"bytes,2,opt,name=reference,proto3" json:"reference,omitempty"` // "kind=ref"
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *UnlinkDecisionRequest) Reset() {
+	*x = UnlinkDecisionRequest{}
+	mi := &file_mnemos_v1_mnemos_proto_msgTypes[41]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *UnlinkDecisionRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*UnlinkDecisionRequest) ProtoMessage() {}
+
+func (x *UnlinkDecisionRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_mnemos_v1_mnemos_proto_msgTypes[41]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use UnlinkDecisionRequest.ProtoReflect.Descriptor instead.
+func (*UnlinkDecisionRequest) Descriptor() ([]byte, []int) {
+	return file_mnemos_v1_mnemos_proto_rawDescGZIP(), []int{41}
+}
+
+func (x *UnlinkDecisionRequest) GetId() string {
+	if x != nil {
+		return x.Id
+	}
+	return ""
+}
+
+func (x *UnlinkDecisionRequest) GetReference() string {
+	if x != nil {
+		return x.Reference
+	}
+	return ""
+}
+
+type UnlinkDecisionResponse struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Decision      *Decision              `protobuf:"bytes,1,opt,name=decision,proto3" json:"decision,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *UnlinkDecisionResponse) Reset() {
+	*x = UnlinkDecisionResponse{}
+	mi := &file_mnemos_v1_mnemos_proto_msgTypes[42]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *UnlinkDecisionResponse) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*UnlinkDecisionResponse) ProtoMessage() {}
+
+func (x *UnlinkDecisionResponse) ProtoReflect() protoreflect.Message {
+	mi := &file_mnemos_v1_mnemos_proto_msgTypes[42]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use UnlinkDecisionResponse.ProtoReflect.Descriptor instead.
+func (*UnlinkDecisionResponse) Descriptor() ([]byte, []int) {
+	return file_mnemos_v1_mnemos_proto_rawDescGZIP(), []int{42}
+}
+
+func (x *UnlinkDecisionResponse) GetDecision() *Decision {
+	if x != nil {
+		return x.Decision
+	}
+	return nil
+}
+
+// DecisionWriter is who made a change, as far as mnemos could see.
+type DecisionWriter struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// kind is person, agent, configured_user or unknown. configured_user is a
+	// user id from the settings; it does not show who was typing.
+	Kind    string `protobuf:"bytes,1,opt,name=kind,proto3" json:"kind,omitempty"`
+	Id      string `protobuf:"bytes,2,opt,name=id,proto3" json:"id,omitempty"`
+	Session string `protobuf:"bytes,3,opt,name=session,proto3" json:"session,omitempty"`
+	// for_user is the user whose token or setting an agent used.
+	ForUser       string `protobuf:"bytes,4,opt,name=for_user,json=forUser,proto3" json:"for_user,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *DecisionWriter) Reset() {
+	*x = DecisionWriter{}
+	mi := &file_mnemos_v1_mnemos_proto_msgTypes[43]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *DecisionWriter) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*DecisionWriter) ProtoMessage() {}
+
+func (x *DecisionWriter) ProtoReflect() protoreflect.Message {
+	mi := &file_mnemos_v1_mnemos_proto_msgTypes[43]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use DecisionWriter.ProtoReflect.Descriptor instead.
+func (*DecisionWriter) Descriptor() ([]byte, []int) {
+	return file_mnemos_v1_mnemos_proto_rawDescGZIP(), []int{43}
+}
+
+func (x *DecisionWriter) GetKind() string {
+	if x != nil {
+		return x.Kind
+	}
+	return ""
+}
+
+func (x *DecisionWriter) GetId() string {
+	if x != nil {
+		return x.Id
+	}
+	return ""
+}
+
+func (x *DecisionWriter) GetSession() string {
+	if x != nil {
+		return x.Session
+	}
+	return ""
+}
+
+func (x *DecisionWriter) GetForUser() string {
+	if x != nil {
+		return x.ForUser
+	}
+	return ""
+}
+
+// DecisionVersion is a decision as it was after one change.
+type DecisionVersion struct {
+	state   protoimpl.MessageState `protogen:"open.v1"`
+	Version int32                  `protobuf:"varint,1,opt,name=version,proto3" json:"version,omitempty"`
+	// change is recorded, revised, outcome_attached or imported: a state left by
+	// a mnemos that keeps no versions.
+	Change string                 `protobuf:"bytes,2,opt,name=change,proto3" json:"change,omitempty"`
+	By     *DecisionWriter        `protobuf:"bytes,3,opt,name=by,proto3" json:"by,omitempty"`
+	At     *timestamppb.Timestamp `protobuf:"bytes,4,opt,name=at,proto3" json:"at,omitempty"`
+	// state is the decision after the change. It is unset when a later mnemos
+	// wrote it in a form this one cannot read.
+	State         *Decision `protobuf:"bytes,5,opt,name=state,proto3" json:"state,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *DecisionVersion) Reset() {
+	*x = DecisionVersion{}
+	mi := &file_mnemos_v1_mnemos_proto_msgTypes[44]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *DecisionVersion) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*DecisionVersion) ProtoMessage() {}
+
+func (x *DecisionVersion) ProtoReflect() protoreflect.Message {
+	mi := &file_mnemos_v1_mnemos_proto_msgTypes[44]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use DecisionVersion.ProtoReflect.Descriptor instead.
+func (*DecisionVersion) Descriptor() ([]byte, []int) {
+	return file_mnemos_v1_mnemos_proto_rawDescGZIP(), []int{44}
+}
+
+func (x *DecisionVersion) GetVersion() int32 {
+	if x != nil {
+		return x.Version
+	}
+	return 0
+}
+
+func (x *DecisionVersion) GetChange() string {
+	if x != nil {
+		return x.Change
+	}
+	return ""
+}
+
+func (x *DecisionVersion) GetBy() *DecisionWriter {
+	if x != nil {
+		return x.By
+	}
+	return nil
+}
+
+func (x *DecisionVersion) GetAt() *timestamppb.Timestamp {
+	if x != nil {
+		return x.At
+	}
+	return nil
+}
+
+func (x *DecisionVersion) GetState() *Decision {
+	if x != nil {
+		return x.State
+	}
+	return nil
+}
+
+type GetDecisionHistoryRequest struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Id            string                 `protobuf:"bytes,1,opt,name=id,proto3" json:"id,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *GetDecisionHistoryRequest) Reset() {
+	*x = GetDecisionHistoryRequest{}
+	mi := &file_mnemos_v1_mnemos_proto_msgTypes[45]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *GetDecisionHistoryRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*GetDecisionHistoryRequest) ProtoMessage() {}
+
+func (x *GetDecisionHistoryRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_mnemos_v1_mnemos_proto_msgTypes[45]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use GetDecisionHistoryRequest.ProtoReflect.Descriptor instead.
+func (*GetDecisionHistoryRequest) Descriptor() ([]byte, []int) {
+	return file_mnemos_v1_mnemos_proto_rawDescGZIP(), []int{45}
+}
+
+func (x *GetDecisionHistoryRequest) GetId() string {
+	if x != nil {
+		return x.Id
+	}
+	return ""
+}
+
+type GetDecisionHistoryResponse struct {
+	state    protoimpl.MessageState `protogen:"open.v1"`
+	Versions []*DecisionVersion     `protobuf:"bytes,1,rep,name=versions,proto3" json:"versions,omitempty"`
+	// references is every change to the decision's references, oldest first.
+	References    []*DecisionReferenceChange `protobuf:"bytes,2,rep,name=references,proto3" json:"references,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *GetDecisionHistoryResponse) Reset() {
+	*x = GetDecisionHistoryResponse{}
+	mi := &file_mnemos_v1_mnemos_proto_msgTypes[46]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *GetDecisionHistoryResponse) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*GetDecisionHistoryResponse) ProtoMessage() {}
+
+func (x *GetDecisionHistoryResponse) ProtoReflect() protoreflect.Message {
+	mi := &file_mnemos_v1_mnemos_proto_msgTypes[46]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use GetDecisionHistoryResponse.ProtoReflect.Descriptor instead.
+func (*GetDecisionHistoryResponse) Descriptor() ([]byte, []int) {
+	return file_mnemos_v1_mnemos_proto_rawDescGZIP(), []int{46}
+}
+
+func (x *GetDecisionHistoryResponse) GetVersions() []*DecisionVersion {
+	if x != nil {
+		return x.Versions
+	}
+	return nil
+}
+
+func (x *GetDecisionHistoryResponse) GetReferences() []*DecisionReferenceChange {
+	if x != nil {
+		return x.References
+	}
+	return nil
+}
+
 // DecisionExpectation is a decision's expected outcome (ADR 0049).
 type DecisionExpectation struct {
 	state     protoimpl.MessageState `protogen:"open.v1"`
@@ -2590,7 +3268,7 @@ type DecisionExpectation struct {
 
 func (x *DecisionExpectation) Reset() {
 	*x = DecisionExpectation{}
-	mi := &file_mnemos_v1_mnemos_proto_msgTypes[37]
+	mi := &file_mnemos_v1_mnemos_proto_msgTypes[47]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2602,7 +3280,7 @@ func (x *DecisionExpectation) String() string {
 func (*DecisionExpectation) ProtoMessage() {}
 
 func (x *DecisionExpectation) ProtoReflect() protoreflect.Message {
-	mi := &file_mnemos_v1_mnemos_proto_msgTypes[37]
+	mi := &file_mnemos_v1_mnemos_proto_msgTypes[47]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2615,7 +3293,7 @@ func (x *DecisionExpectation) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use DecisionExpectation.ProtoReflect.Descriptor instead.
 func (*DecisionExpectation) Descriptor() ([]byte, []int) {
-	return file_mnemos_v1_mnemos_proto_rawDescGZIP(), []int{37}
+	return file_mnemos_v1_mnemos_proto_rawDescGZIP(), []int{47}
 }
 
 func (x *DecisionExpectation) GetPredicted() float64 {
@@ -2659,14 +3337,19 @@ type ListDecisionsRequest struct {
 	RiskLevel  string                 `protobuf:"bytes,2,opt,name=risk_level,json=riskLevel,proto3" json:"risk_level,omitempty"` // optional filter
 	// overdue limits the list to decisions whose expected outcome is overdue.
 	// Unimplemented on a store without expectations.
-	Overdue       bool `protobuf:"varint,3,opt,name=overdue,proto3" json:"overdue,omitempty"`
+	Overdue bool `protobuf:"varint,3,opt,name=overdue,proto3" json:"overdue,omitempty"`
+	// reference limits the list to decisions linked to it: "kind=ref", or
+	// "owner/repo#number" for a task or a pull request.
+	Reference string `protobuf:"bytes,4,opt,name=reference,proto3" json:"reference,omitempty"`
+	// suggested also counts references nobody has confirmed.
+	Suggested     bool `protobuf:"varint,5,opt,name=suggested,proto3" json:"suggested,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
 
 func (x *ListDecisionsRequest) Reset() {
 	*x = ListDecisionsRequest{}
-	mi := &file_mnemos_v1_mnemos_proto_msgTypes[38]
+	mi := &file_mnemos_v1_mnemos_proto_msgTypes[48]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2678,7 +3361,7 @@ func (x *ListDecisionsRequest) String() string {
 func (*ListDecisionsRequest) ProtoMessage() {}
 
 func (x *ListDecisionsRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_mnemos_v1_mnemos_proto_msgTypes[38]
+	mi := &file_mnemos_v1_mnemos_proto_msgTypes[48]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2691,7 +3374,7 @@ func (x *ListDecisionsRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListDecisionsRequest.ProtoReflect.Descriptor instead.
 func (*ListDecisionsRequest) Descriptor() ([]byte, []int) {
-	return file_mnemos_v1_mnemos_proto_rawDescGZIP(), []int{38}
+	return file_mnemos_v1_mnemos_proto_rawDescGZIP(), []int{48}
 }
 
 func (x *ListDecisionsRequest) GetPagination() *Pagination {
@@ -2715,6 +3398,20 @@ func (x *ListDecisionsRequest) GetOverdue() bool {
 	return false
 }
 
+func (x *ListDecisionsRequest) GetReference() string {
+	if x != nil {
+		return x.Reference
+	}
+	return ""
+}
+
+func (x *ListDecisionsRequest) GetSuggested() bool {
+	if x != nil {
+		return x.Suggested
+	}
+	return false
+}
+
 type ListDecisionsResponse struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	Decisions     []*Decision            `protobuf:"bytes,1,rep,name=decisions,proto3" json:"decisions,omitempty"`
@@ -2727,7 +3424,7 @@ type ListDecisionsResponse struct {
 
 func (x *ListDecisionsResponse) Reset() {
 	*x = ListDecisionsResponse{}
-	mi := &file_mnemos_v1_mnemos_proto_msgTypes[39]
+	mi := &file_mnemos_v1_mnemos_proto_msgTypes[49]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2739,7 +3436,7 @@ func (x *ListDecisionsResponse) String() string {
 func (*ListDecisionsResponse) ProtoMessage() {}
 
 func (x *ListDecisionsResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_mnemos_v1_mnemos_proto_msgTypes[39]
+	mi := &file_mnemos_v1_mnemos_proto_msgTypes[49]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2752,7 +3449,7 @@ func (x *ListDecisionsResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListDecisionsResponse.ProtoReflect.Descriptor instead.
 func (*ListDecisionsResponse) Descriptor() ([]byte, []int) {
-	return file_mnemos_v1_mnemos_proto_rawDescGZIP(), []int{39}
+	return file_mnemos_v1_mnemos_proto_rawDescGZIP(), []int{49}
 }
 
 func (x *ListDecisionsResponse) GetDecisions() []*Decision {
@@ -2792,7 +3489,7 @@ type AppendDecisionsRequest struct {
 
 func (x *AppendDecisionsRequest) Reset() {
 	*x = AppendDecisionsRequest{}
-	mi := &file_mnemos_v1_mnemos_proto_msgTypes[40]
+	mi := &file_mnemos_v1_mnemos_proto_msgTypes[50]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2804,7 +3501,7 @@ func (x *AppendDecisionsRequest) String() string {
 func (*AppendDecisionsRequest) ProtoMessage() {}
 
 func (x *AppendDecisionsRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_mnemos_v1_mnemos_proto_msgTypes[40]
+	mi := &file_mnemos_v1_mnemos_proto_msgTypes[50]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2817,7 +3514,7 @@ func (x *AppendDecisionsRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use AppendDecisionsRequest.ProtoReflect.Descriptor instead.
 func (*AppendDecisionsRequest) Descriptor() ([]byte, []int) {
-	return file_mnemos_v1_mnemos_proto_rawDescGZIP(), []int{40}
+	return file_mnemos_v1_mnemos_proto_rawDescGZIP(), []int{50}
 }
 
 func (x *AppendDecisionsRequest) GetDecisions() []*Decision {
@@ -2839,7 +3536,7 @@ type ReflexStep struct {
 
 func (x *ReflexStep) Reset() {
 	*x = ReflexStep{}
-	mi := &file_mnemos_v1_mnemos_proto_msgTypes[41]
+	mi := &file_mnemos_v1_mnemos_proto_msgTypes[51]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2851,7 +3548,7 @@ func (x *ReflexStep) String() string {
 func (*ReflexStep) ProtoMessage() {}
 
 func (x *ReflexStep) ProtoReflect() protoreflect.Message {
-	mi := &file_mnemos_v1_mnemos_proto_msgTypes[41]
+	mi := &file_mnemos_v1_mnemos_proto_msgTypes[51]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2864,7 +3561,7 @@ func (x *ReflexStep) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ReflexStep.ProtoReflect.Descriptor instead.
 func (*ReflexStep) Descriptor() ([]byte, []int) {
-	return file_mnemos_v1_mnemos_proto_rawDescGZIP(), []int{41}
+	return file_mnemos_v1_mnemos_proto_rawDescGZIP(), []int{51}
 }
 
 func (x *ReflexStep) GetOrder() int32 {
@@ -2914,7 +3611,7 @@ type Reflex struct {
 
 func (x *Reflex) Reset() {
 	*x = Reflex{}
-	mi := &file_mnemos_v1_mnemos_proto_msgTypes[42]
+	mi := &file_mnemos_v1_mnemos_proto_msgTypes[52]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2926,7 +3623,7 @@ func (x *Reflex) String() string {
 func (*Reflex) ProtoMessage() {}
 
 func (x *Reflex) ProtoReflect() protoreflect.Message {
-	mi := &file_mnemos_v1_mnemos_proto_msgTypes[42]
+	mi := &file_mnemos_v1_mnemos_proto_msgTypes[52]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2939,7 +3636,7 @@ func (x *Reflex) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use Reflex.ProtoReflect.Descriptor instead.
 func (*Reflex) Descriptor() ([]byte, []int) {
-	return file_mnemos_v1_mnemos_proto_rawDescGZIP(), []int{42}
+	return file_mnemos_v1_mnemos_proto_rawDescGZIP(), []int{52}
 }
 
 func (x *Reflex) GetId() string {
@@ -3030,7 +3727,7 @@ type ListReflexesRequest struct {
 
 func (x *ListReflexesRequest) Reset() {
 	*x = ListReflexesRequest{}
-	mi := &file_mnemos_v1_mnemos_proto_msgTypes[43]
+	mi := &file_mnemos_v1_mnemos_proto_msgTypes[53]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3042,7 +3739,7 @@ func (x *ListReflexesRequest) String() string {
 func (*ListReflexesRequest) ProtoMessage() {}
 
 func (x *ListReflexesRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_mnemos_v1_mnemos_proto_msgTypes[43]
+	mi := &file_mnemos_v1_mnemos_proto_msgTypes[53]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3055,7 +3752,7 @@ func (x *ListReflexesRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListReflexesRequest.ProtoReflect.Descriptor instead.
 func (*ListReflexesRequest) Descriptor() ([]byte, []int) {
-	return file_mnemos_v1_mnemos_proto_rawDescGZIP(), []int{43}
+	return file_mnemos_v1_mnemos_proto_rawDescGZIP(), []int{53}
 }
 
 func (x *ListReflexesRequest) GetPagination() *Pagination {
@@ -3091,7 +3788,7 @@ type ListReflexesResponse struct {
 
 func (x *ListReflexesResponse) Reset() {
 	*x = ListReflexesResponse{}
-	mi := &file_mnemos_v1_mnemos_proto_msgTypes[44]
+	mi := &file_mnemos_v1_mnemos_proto_msgTypes[54]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3103,7 +3800,7 @@ func (x *ListReflexesResponse) String() string {
 func (*ListReflexesResponse) ProtoMessage() {}
 
 func (x *ListReflexesResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_mnemos_v1_mnemos_proto_msgTypes[44]
+	mi := &file_mnemos_v1_mnemos_proto_msgTypes[54]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3116,7 +3813,7 @@ func (x *ListReflexesResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListReflexesResponse.ProtoReflect.Descriptor instead.
 func (*ListReflexesResponse) Descriptor() ([]byte, []int) {
-	return file_mnemos_v1_mnemos_proto_rawDescGZIP(), []int{44}
+	return file_mnemos_v1_mnemos_proto_rawDescGZIP(), []int{54}
 }
 
 func (x *ListReflexesResponse) GetReflexes() []*Reflex {
@@ -3156,7 +3853,7 @@ type AppendReflexesRequest struct {
 
 func (x *AppendReflexesRequest) Reset() {
 	*x = AppendReflexesRequest{}
-	mi := &file_mnemos_v1_mnemos_proto_msgTypes[45]
+	mi := &file_mnemos_v1_mnemos_proto_msgTypes[55]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3168,7 +3865,7 @@ func (x *AppendReflexesRequest) String() string {
 func (*AppendReflexesRequest) ProtoMessage() {}
 
 func (x *AppendReflexesRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_mnemos_v1_mnemos_proto_msgTypes[45]
+	mi := &file_mnemos_v1_mnemos_proto_msgTypes[55]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3181,7 +3878,7 @@ func (x *AppendReflexesRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use AppendReflexesRequest.ProtoReflect.Descriptor instead.
 func (*AppendReflexesRequest) Descriptor() ([]byte, []int) {
-	return file_mnemos_v1_mnemos_proto_rawDescGZIP(), []int{45}
+	return file_mnemos_v1_mnemos_proto_rawDescGZIP(), []int{55}
 }
 
 func (x *AppendReflexesRequest) GetReflexes() []*Reflex {
@@ -3213,7 +3910,7 @@ type GlobalSchema struct {
 
 func (x *GlobalSchema) Reset() {
 	*x = GlobalSchema{}
-	mi := &file_mnemos_v1_mnemos_proto_msgTypes[46]
+	mi := &file_mnemos_v1_mnemos_proto_msgTypes[56]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3225,7 +3922,7 @@ func (x *GlobalSchema) String() string {
 func (*GlobalSchema) ProtoMessage() {}
 
 func (x *GlobalSchema) ProtoReflect() protoreflect.Message {
-	mi := &file_mnemos_v1_mnemos_proto_msgTypes[46]
+	mi := &file_mnemos_v1_mnemos_proto_msgTypes[56]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3238,7 +3935,7 @@ func (x *GlobalSchema) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GlobalSchema.ProtoReflect.Descriptor instead.
 func (*GlobalSchema) Descriptor() ([]byte, []int) {
-	return file_mnemos_v1_mnemos_proto_rawDescGZIP(), []int{46}
+	return file_mnemos_v1_mnemos_proto_rawDescGZIP(), []int{56}
 }
 
 func (x *GlobalSchema) GetId() string {
@@ -3335,7 +4032,7 @@ type ListGlobalSchemasRequest struct {
 
 func (x *ListGlobalSchemasRequest) Reset() {
 	*x = ListGlobalSchemasRequest{}
-	mi := &file_mnemos_v1_mnemos_proto_msgTypes[47]
+	mi := &file_mnemos_v1_mnemos_proto_msgTypes[57]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3347,7 +4044,7 @@ func (x *ListGlobalSchemasRequest) String() string {
 func (*ListGlobalSchemasRequest) ProtoMessage() {}
 
 func (x *ListGlobalSchemasRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_mnemos_v1_mnemos_proto_msgTypes[47]
+	mi := &file_mnemos_v1_mnemos_proto_msgTypes[57]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3360,7 +4057,7 @@ func (x *ListGlobalSchemasRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListGlobalSchemasRequest.ProtoReflect.Descriptor instead.
 func (*ListGlobalSchemasRequest) Descriptor() ([]byte, []int) {
-	return file_mnemos_v1_mnemos_proto_rawDescGZIP(), []int{47}
+	return file_mnemos_v1_mnemos_proto_rawDescGZIP(), []int{57}
 }
 
 func (x *ListGlobalSchemasRequest) GetPagination() *Pagination {
@@ -3389,7 +4086,7 @@ type ListGlobalSchemasResponse struct {
 
 func (x *ListGlobalSchemasResponse) Reset() {
 	*x = ListGlobalSchemasResponse{}
-	mi := &file_mnemos_v1_mnemos_proto_msgTypes[48]
+	mi := &file_mnemos_v1_mnemos_proto_msgTypes[58]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3401,7 +4098,7 @@ func (x *ListGlobalSchemasResponse) String() string {
 func (*ListGlobalSchemasResponse) ProtoMessage() {}
 
 func (x *ListGlobalSchemasResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_mnemos_v1_mnemos_proto_msgTypes[48]
+	mi := &file_mnemos_v1_mnemos_proto_msgTypes[58]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3414,7 +4111,7 @@ func (x *ListGlobalSchemasResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListGlobalSchemasResponse.ProtoReflect.Descriptor instead.
 func (*ListGlobalSchemasResponse) Descriptor() ([]byte, []int) {
-	return file_mnemos_v1_mnemos_proto_rawDescGZIP(), []int{48}
+	return file_mnemos_v1_mnemos_proto_rawDescGZIP(), []int{58}
 }
 
 func (x *ListGlobalSchemasResponse) GetGlobalSchemas() []*GlobalSchema {
@@ -3466,7 +4163,7 @@ type Incident struct {
 
 func (x *Incident) Reset() {
 	*x = Incident{}
-	mi := &file_mnemos_v1_mnemos_proto_msgTypes[49]
+	mi := &file_mnemos_v1_mnemos_proto_msgTypes[59]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3478,7 +4175,7 @@ func (x *Incident) String() string {
 func (*Incident) ProtoMessage() {}
 
 func (x *Incident) ProtoReflect() protoreflect.Message {
-	mi := &file_mnemos_v1_mnemos_proto_msgTypes[49]
+	mi := &file_mnemos_v1_mnemos_proto_msgTypes[59]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3491,7 +4188,7 @@ func (x *Incident) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use Incident.ProtoReflect.Descriptor instead.
 func (*Incident) Descriptor() ([]byte, []int) {
-	return file_mnemos_v1_mnemos_proto_rawDescGZIP(), []int{49}
+	return file_mnemos_v1_mnemos_proto_rawDescGZIP(), []int{59}
 }
 
 func (x *Incident) GetId() string {
@@ -3601,7 +4298,7 @@ type OpenIncidentRequest struct {
 
 func (x *OpenIncidentRequest) Reset() {
 	*x = OpenIncidentRequest{}
-	mi := &file_mnemos_v1_mnemos_proto_msgTypes[50]
+	mi := &file_mnemos_v1_mnemos_proto_msgTypes[60]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3613,7 +4310,7 @@ func (x *OpenIncidentRequest) String() string {
 func (*OpenIncidentRequest) ProtoMessage() {}
 
 func (x *OpenIncidentRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_mnemos_v1_mnemos_proto_msgTypes[50]
+	mi := &file_mnemos_v1_mnemos_proto_msgTypes[60]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3626,7 +4323,7 @@ func (x *OpenIncidentRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use OpenIncidentRequest.ProtoReflect.Descriptor instead.
 func (*OpenIncidentRequest) Descriptor() ([]byte, []int) {
-	return file_mnemos_v1_mnemos_proto_rawDescGZIP(), []int{50}
+	return file_mnemos_v1_mnemos_proto_rawDescGZIP(), []int{60}
 }
 
 func (x *OpenIncidentRequest) GetId() string {
@@ -3696,7 +4393,7 @@ type ListIncidentsRequest struct {
 
 func (x *ListIncidentsRequest) Reset() {
 	*x = ListIncidentsRequest{}
-	mi := &file_mnemos_v1_mnemos_proto_msgTypes[51]
+	mi := &file_mnemos_v1_mnemos_proto_msgTypes[61]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3708,7 +4405,7 @@ func (x *ListIncidentsRequest) String() string {
 func (*ListIncidentsRequest) ProtoMessage() {}
 
 func (x *ListIncidentsRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_mnemos_v1_mnemos_proto_msgTypes[51]
+	mi := &file_mnemos_v1_mnemos_proto_msgTypes[61]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3721,7 +4418,7 @@ func (x *ListIncidentsRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListIncidentsRequest.ProtoReflect.Descriptor instead.
 func (*ListIncidentsRequest) Descriptor() ([]byte, []int) {
-	return file_mnemos_v1_mnemos_proto_rawDescGZIP(), []int{51}
+	return file_mnemos_v1_mnemos_proto_rawDescGZIP(), []int{61}
 }
 
 func (x *ListIncidentsRequest) GetPagination() *Pagination {
@@ -3757,7 +4454,7 @@ type ListIncidentsResponse struct {
 
 func (x *ListIncidentsResponse) Reset() {
 	*x = ListIncidentsResponse{}
-	mi := &file_mnemos_v1_mnemos_proto_msgTypes[52]
+	mi := &file_mnemos_v1_mnemos_proto_msgTypes[62]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3769,7 +4466,7 @@ func (x *ListIncidentsResponse) String() string {
 func (*ListIncidentsResponse) ProtoMessage() {}
 
 func (x *ListIncidentsResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_mnemos_v1_mnemos_proto_msgTypes[52]
+	mi := &file_mnemos_v1_mnemos_proto_msgTypes[62]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3782,7 +4479,7 @@ func (x *ListIncidentsResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListIncidentsResponse.ProtoReflect.Descriptor instead.
 func (*ListIncidentsResponse) Descriptor() ([]byte, []int) {
-	return file_mnemos_v1_mnemos_proto_rawDescGZIP(), []int{52}
+	return file_mnemos_v1_mnemos_proto_rawDescGZIP(), []int{62}
 }
 
 func (x *ListIncidentsResponse) GetIncidents() []*Incident {
@@ -3822,7 +4519,7 @@ type GetIncidentRequest struct {
 
 func (x *GetIncidentRequest) Reset() {
 	*x = GetIncidentRequest{}
-	mi := &file_mnemos_v1_mnemos_proto_msgTypes[53]
+	mi := &file_mnemos_v1_mnemos_proto_msgTypes[63]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3834,7 +4531,7 @@ func (x *GetIncidentRequest) String() string {
 func (*GetIncidentRequest) ProtoMessage() {}
 
 func (x *GetIncidentRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_mnemos_v1_mnemos_proto_msgTypes[53]
+	mi := &file_mnemos_v1_mnemos_proto_msgTypes[63]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3847,7 +4544,7 @@ func (x *GetIncidentRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GetIncidentRequest.ProtoReflect.Descriptor instead.
 func (*GetIncidentRequest) Descriptor() ([]byte, []int) {
-	return file_mnemos_v1_mnemos_proto_rawDescGZIP(), []int{53}
+	return file_mnemos_v1_mnemos_proto_rawDescGZIP(), []int{63}
 }
 
 func (x *GetIncidentRequest) GetId() string {
@@ -3866,7 +4563,7 @@ type ResolveIncidentRequest struct {
 
 func (x *ResolveIncidentRequest) Reset() {
 	*x = ResolveIncidentRequest{}
-	mi := &file_mnemos_v1_mnemos_proto_msgTypes[54]
+	mi := &file_mnemos_v1_mnemos_proto_msgTypes[64]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3878,7 +4575,7 @@ func (x *ResolveIncidentRequest) String() string {
 func (*ResolveIncidentRequest) ProtoMessage() {}
 
 func (x *ResolveIncidentRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_mnemos_v1_mnemos_proto_msgTypes[54]
+	mi := &file_mnemos_v1_mnemos_proto_msgTypes[64]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3891,7 +4588,7 @@ func (x *ResolveIncidentRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ResolveIncidentRequest.ProtoReflect.Descriptor instead.
 func (*ResolveIncidentRequest) Descriptor() ([]byte, []int) {
-	return file_mnemos_v1_mnemos_proto_rawDescGZIP(), []int{54}
+	return file_mnemos_v1_mnemos_proto_rawDescGZIP(), []int{64}
 }
 
 func (x *ResolveIncidentRequest) GetId() string {
@@ -3910,7 +4607,7 @@ type WhyWereWeWrongRequest struct {
 
 func (x *WhyWereWeWrongRequest) Reset() {
 	*x = WhyWereWeWrongRequest{}
-	mi := &file_mnemos_v1_mnemos_proto_msgTypes[55]
+	mi := &file_mnemos_v1_mnemos_proto_msgTypes[65]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3922,7 +4619,7 @@ func (x *WhyWereWeWrongRequest) String() string {
 func (*WhyWereWeWrongRequest) ProtoMessage() {}
 
 func (x *WhyWereWeWrongRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_mnemos_v1_mnemos_proto_msgTypes[55]
+	mi := &file_mnemos_v1_mnemos_proto_msgTypes[65]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3935,7 +4632,7 @@ func (x *WhyWereWeWrongRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use WhyWereWeWrongRequest.ProtoReflect.Descriptor instead.
 func (*WhyWereWeWrongRequest) Descriptor() ([]byte, []int) {
-	return file_mnemos_v1_mnemos_proto_rawDescGZIP(), []int{55}
+	return file_mnemos_v1_mnemos_proto_rawDescGZIP(), []int{65}
 }
 
 func (x *WhyWereWeWrongRequest) GetIncidentId() string {
@@ -3958,7 +4655,7 @@ type ProvenanceSignal struct {
 
 func (x *ProvenanceSignal) Reset() {
 	*x = ProvenanceSignal{}
-	mi := &file_mnemos_v1_mnemos_proto_msgTypes[56]
+	mi := &file_mnemos_v1_mnemos_proto_msgTypes[66]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3970,7 +4667,7 @@ func (x *ProvenanceSignal) String() string {
 func (*ProvenanceSignal) ProtoMessage() {}
 
 func (x *ProvenanceSignal) ProtoReflect() protoreflect.Message {
-	mi := &file_mnemos_v1_mnemos_proto_msgTypes[56]
+	mi := &file_mnemos_v1_mnemos_proto_msgTypes[66]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3983,7 +4680,7 @@ func (x *ProvenanceSignal) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ProvenanceSignal.ProtoReflect.Descriptor instead.
 func (*ProvenanceSignal) Descriptor() ([]byte, []int) {
-	return file_mnemos_v1_mnemos_proto_rawDescGZIP(), []int{56}
+	return file_mnemos_v1_mnemos_proto_rawDescGZIP(), []int{66}
 }
 
 func (x *ProvenanceSignal) GetName() string {
@@ -4038,7 +4735,7 @@ type BeliefProvenance struct {
 
 func (x *BeliefProvenance) Reset() {
 	*x = BeliefProvenance{}
-	mi := &file_mnemos_v1_mnemos_proto_msgTypes[57]
+	mi := &file_mnemos_v1_mnemos_proto_msgTypes[67]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -4050,7 +4747,7 @@ func (x *BeliefProvenance) String() string {
 func (*BeliefProvenance) ProtoMessage() {}
 
 func (x *BeliefProvenance) ProtoReflect() protoreflect.Message {
-	mi := &file_mnemos_v1_mnemos_proto_msgTypes[57]
+	mi := &file_mnemos_v1_mnemos_proto_msgTypes[67]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -4063,7 +4760,7 @@ func (x *BeliefProvenance) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use BeliefProvenance.ProtoReflect.Descriptor instead.
 func (*BeliefProvenance) Descriptor() ([]byte, []int) {
-	return file_mnemos_v1_mnemos_proto_rawDescGZIP(), []int{57}
+	return file_mnemos_v1_mnemos_proto_rawDescGZIP(), []int{67}
 }
 
 func (x *BeliefProvenance) GetBeliefId() string {
@@ -4134,7 +4831,7 @@ type WhyWereWeWrongResponse struct {
 
 func (x *WhyWereWeWrongResponse) Reset() {
 	*x = WhyWereWeWrongResponse{}
-	mi := &file_mnemos_v1_mnemos_proto_msgTypes[58]
+	mi := &file_mnemos_v1_mnemos_proto_msgTypes[68]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -4146,7 +4843,7 @@ func (x *WhyWereWeWrongResponse) String() string {
 func (*WhyWereWeWrongResponse) ProtoMessage() {}
 
 func (x *WhyWereWeWrongResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_mnemos_v1_mnemos_proto_msgTypes[58]
+	mi := &file_mnemos_v1_mnemos_proto_msgTypes[68]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -4159,7 +4856,7 @@ func (x *WhyWereWeWrongResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use WhyWereWeWrongResponse.ProtoReflect.Descriptor instead.
 func (*WhyWereWeWrongResponse) Descriptor() ([]byte, []int) {
-	return file_mnemos_v1_mnemos_proto_rawDescGZIP(), []int{58}
+	return file_mnemos_v1_mnemos_proto_rawDescGZIP(), []int{68}
 }
 
 func (x *WhyWereWeWrongResponse) GetIncident() *Incident {
@@ -4206,7 +4903,7 @@ type EntityAssociation struct {
 
 func (x *EntityAssociation) Reset() {
 	*x = EntityAssociation{}
-	mi := &file_mnemos_v1_mnemos_proto_msgTypes[59]
+	mi := &file_mnemos_v1_mnemos_proto_msgTypes[69]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -4218,7 +4915,7 @@ func (x *EntityAssociation) String() string {
 func (*EntityAssociation) ProtoMessage() {}
 
 func (x *EntityAssociation) ProtoReflect() protoreflect.Message {
-	mi := &file_mnemos_v1_mnemos_proto_msgTypes[59]
+	mi := &file_mnemos_v1_mnemos_proto_msgTypes[69]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -4231,7 +4928,7 @@ func (x *EntityAssociation) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use EntityAssociation.ProtoReflect.Descriptor instead.
 func (*EntityAssociation) Descriptor() ([]byte, []int) {
-	return file_mnemos_v1_mnemos_proto_rawDescGZIP(), []int{59}
+	return file_mnemos_v1_mnemos_proto_rawDescGZIP(), []int{69}
 }
 
 func (x *EntityAssociation) GetId() string {
@@ -4302,7 +4999,7 @@ type ListEntityAssociationsRequest struct {
 
 func (x *ListEntityAssociationsRequest) Reset() {
 	*x = ListEntityAssociationsRequest{}
-	mi := &file_mnemos_v1_mnemos_proto_msgTypes[60]
+	mi := &file_mnemos_v1_mnemos_proto_msgTypes[70]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -4314,7 +5011,7 @@ func (x *ListEntityAssociationsRequest) String() string {
 func (*ListEntityAssociationsRequest) ProtoMessage() {}
 
 func (x *ListEntityAssociationsRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_mnemos_v1_mnemos_proto_msgTypes[60]
+	mi := &file_mnemos_v1_mnemos_proto_msgTypes[70]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -4327,7 +5024,7 @@ func (x *ListEntityAssociationsRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListEntityAssociationsRequest.ProtoReflect.Descriptor instead.
 func (*ListEntityAssociationsRequest) Descriptor() ([]byte, []int) {
-	return file_mnemos_v1_mnemos_proto_rawDescGZIP(), []int{60}
+	return file_mnemos_v1_mnemos_proto_rawDescGZIP(), []int{70}
 }
 
 func (x *ListEntityAssociationsRequest) GetPagination() *Pagination {
@@ -4370,7 +5067,7 @@ type ListEntityAssociationsResponse struct {
 
 func (x *ListEntityAssociationsResponse) Reset() {
 	*x = ListEntityAssociationsResponse{}
-	mi := &file_mnemos_v1_mnemos_proto_msgTypes[61]
+	mi := &file_mnemos_v1_mnemos_proto_msgTypes[71]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -4382,7 +5079,7 @@ func (x *ListEntityAssociationsResponse) String() string {
 func (*ListEntityAssociationsResponse) ProtoMessage() {}
 
 func (x *ListEntityAssociationsResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_mnemos_v1_mnemos_proto_msgTypes[61]
+	mi := &file_mnemos_v1_mnemos_proto_msgTypes[71]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -4395,7 +5092,7 @@ func (x *ListEntityAssociationsResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListEntityAssociationsResponse.ProtoReflect.Descriptor instead.
 func (*ListEntityAssociationsResponse) Descriptor() ([]byte, []int) {
-	return file_mnemos_v1_mnemos_proto_rawDescGZIP(), []int{61}
+	return file_mnemos_v1_mnemos_proto_rawDescGZIP(), []int{71}
 }
 
 func (x *ListEntityAssociationsResponse) GetEdges() []*EntityAssociation {
@@ -4435,7 +5132,7 @@ type AppendEntityAssociationsRequest struct {
 
 func (x *AppendEntityAssociationsRequest) Reset() {
 	*x = AppendEntityAssociationsRequest{}
-	mi := &file_mnemos_v1_mnemos_proto_msgTypes[62]
+	mi := &file_mnemos_v1_mnemos_proto_msgTypes[72]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -4447,7 +5144,7 @@ func (x *AppendEntityAssociationsRequest) String() string {
 func (*AppendEntityAssociationsRequest) ProtoMessage() {}
 
 func (x *AppendEntityAssociationsRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_mnemos_v1_mnemos_proto_msgTypes[62]
+	mi := &file_mnemos_v1_mnemos_proto_msgTypes[72]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -4460,7 +5157,7 @@ func (x *AppendEntityAssociationsRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use AppendEntityAssociationsRequest.ProtoReflect.Descriptor instead.
 func (*AppendEntityAssociationsRequest) Descriptor() ([]byte, []int) {
-	return file_mnemos_v1_mnemos_proto_rawDescGZIP(), []int{62}
+	return file_mnemos_v1_mnemos_proto_rawDescGZIP(), []int{72}
 }
 
 func (x *AppendEntityAssociationsRequest) GetEdges() []*EntityAssociation {
@@ -4480,7 +5177,7 @@ type WhoKnowsRequest struct {
 
 func (x *WhoKnowsRequest) Reset() {
 	*x = WhoKnowsRequest{}
-	mi := &file_mnemos_v1_mnemos_proto_msgTypes[63]
+	mi := &file_mnemos_v1_mnemos_proto_msgTypes[73]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -4492,7 +5189,7 @@ func (x *WhoKnowsRequest) String() string {
 func (*WhoKnowsRequest) ProtoMessage() {}
 
 func (x *WhoKnowsRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_mnemos_v1_mnemos_proto_msgTypes[63]
+	mi := &file_mnemos_v1_mnemos_proto_msgTypes[73]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -4505,7 +5202,7 @@ func (x *WhoKnowsRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use WhoKnowsRequest.ProtoReflect.Descriptor instead.
 func (*WhoKnowsRequest) Descriptor() ([]byte, []int) {
-	return file_mnemos_v1_mnemos_proto_rawDescGZIP(), []int{63}
+	return file_mnemos_v1_mnemos_proto_rawDescGZIP(), []int{73}
 }
 
 func (x *WhoKnowsRequest) GetQuery() string {
@@ -4534,7 +5231,7 @@ type Expert struct {
 
 func (x *Expert) Reset() {
 	*x = Expert{}
-	mi := &file_mnemos_v1_mnemos_proto_msgTypes[64]
+	mi := &file_mnemos_v1_mnemos_proto_msgTypes[74]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -4546,7 +5243,7 @@ func (x *Expert) String() string {
 func (*Expert) ProtoMessage() {}
 
 func (x *Expert) ProtoReflect() protoreflect.Message {
-	mi := &file_mnemos_v1_mnemos_proto_msgTypes[64]
+	mi := &file_mnemos_v1_mnemos_proto_msgTypes[74]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -4559,7 +5256,7 @@ func (x *Expert) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use Expert.ProtoReflect.Descriptor instead.
 func (*Expert) Descriptor() ([]byte, []int) {
-	return file_mnemos_v1_mnemos_proto_rawDescGZIP(), []int{64}
+	return file_mnemos_v1_mnemos_proto_rawDescGZIP(), []int{74}
 }
 
 func (x *Expert) GetWorker() string {
@@ -4600,7 +5297,7 @@ type WhoKnowsResponse struct {
 
 func (x *WhoKnowsResponse) Reset() {
 	*x = WhoKnowsResponse{}
-	mi := &file_mnemos_v1_mnemos_proto_msgTypes[65]
+	mi := &file_mnemos_v1_mnemos_proto_msgTypes[75]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -4612,7 +5309,7 @@ func (x *WhoKnowsResponse) String() string {
 func (*WhoKnowsResponse) ProtoMessage() {}
 
 func (x *WhoKnowsResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_mnemos_v1_mnemos_proto_msgTypes[65]
+	mi := &file_mnemos_v1_mnemos_proto_msgTypes[75]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -4625,7 +5322,7 @@ func (x *WhoKnowsResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use WhoKnowsResponse.ProtoReflect.Descriptor instead.
 func (*WhoKnowsResponse) Descriptor() ([]byte, []int) {
-	return file_mnemos_v1_mnemos_proto_rawDescGZIP(), []int{65}
+	return file_mnemos_v1_mnemos_proto_rawDescGZIP(), []int{75}
 }
 
 func (x *WhoKnowsResponse) GetQuery() string {
@@ -4651,7 +5348,7 @@ type KnowledgeGapsRequest struct {
 
 func (x *KnowledgeGapsRequest) Reset() {
 	*x = KnowledgeGapsRequest{}
-	mi := &file_mnemos_v1_mnemos_proto_msgTypes[66]
+	mi := &file_mnemos_v1_mnemos_proto_msgTypes[76]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -4663,7 +5360,7 @@ func (x *KnowledgeGapsRequest) String() string {
 func (*KnowledgeGapsRequest) ProtoMessage() {}
 
 func (x *KnowledgeGapsRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_mnemos_v1_mnemos_proto_msgTypes[66]
+	mi := &file_mnemos_v1_mnemos_proto_msgTypes[76]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -4676,7 +5373,7 @@ func (x *KnowledgeGapsRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use KnowledgeGapsRequest.ProtoReflect.Descriptor instead.
 func (*KnowledgeGapsRequest) Descriptor() ([]byte, []int) {
-	return file_mnemos_v1_mnemos_proto_rawDescGZIP(), []int{66}
+	return file_mnemos_v1_mnemos_proto_rawDescGZIP(), []int{76}
 }
 
 func (x *KnowledgeGapsRequest) GetLimit() int32 {
@@ -4698,7 +5395,7 @@ type Gap struct {
 
 func (x *Gap) Reset() {
 	*x = Gap{}
-	mi := &file_mnemos_v1_mnemos_proto_msgTypes[67]
+	mi := &file_mnemos_v1_mnemos_proto_msgTypes[77]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -4710,7 +5407,7 @@ func (x *Gap) String() string {
 func (*Gap) ProtoMessage() {}
 
 func (x *Gap) ProtoReflect() protoreflect.Message {
-	mi := &file_mnemos_v1_mnemos_proto_msgTypes[67]
+	mi := &file_mnemos_v1_mnemos_proto_msgTypes[77]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -4723,7 +5420,7 @@ func (x *Gap) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use Gap.ProtoReflect.Descriptor instead.
 func (*Gap) Descriptor() ([]byte, []int) {
-	return file_mnemos_v1_mnemos_proto_rawDescGZIP(), []int{67}
+	return file_mnemos_v1_mnemos_proto_rawDescGZIP(), []int{77}
 }
 
 func (x *Gap) GetBeliefId() string {
@@ -4763,7 +5460,7 @@ type KnowledgeGapsResponse struct {
 
 func (x *KnowledgeGapsResponse) Reset() {
 	*x = KnowledgeGapsResponse{}
-	mi := &file_mnemos_v1_mnemos_proto_msgTypes[68]
+	mi := &file_mnemos_v1_mnemos_proto_msgTypes[78]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -4775,7 +5472,7 @@ func (x *KnowledgeGapsResponse) String() string {
 func (*KnowledgeGapsResponse) ProtoMessage() {}
 
 func (x *KnowledgeGapsResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_mnemos_v1_mnemos_proto_msgTypes[68]
+	mi := &file_mnemos_v1_mnemos_proto_msgTypes[78]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -4788,7 +5485,7 @@ func (x *KnowledgeGapsResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use KnowledgeGapsResponse.ProtoReflect.Descriptor instead.
 func (*KnowledgeGapsResponse) Descriptor() ([]byte, []int) {
-	return file_mnemos_v1_mnemos_proto_rawDescGZIP(), []int{68}
+	return file_mnemos_v1_mnemos_proto_rawDescGZIP(), []int{78}
 }
 
 func (x *KnowledgeGapsResponse) GetGaps() []*Gap {
@@ -4806,7 +5503,7 @@ type CalibrationRequest struct {
 
 func (x *CalibrationRequest) Reset() {
 	*x = CalibrationRequest{}
-	mi := &file_mnemos_v1_mnemos_proto_msgTypes[69]
+	mi := &file_mnemos_v1_mnemos_proto_msgTypes[79]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -4818,7 +5515,7 @@ func (x *CalibrationRequest) String() string {
 func (*CalibrationRequest) ProtoMessage() {}
 
 func (x *CalibrationRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_mnemos_v1_mnemos_proto_msgTypes[69]
+	mi := &file_mnemos_v1_mnemos_proto_msgTypes[79]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -4831,7 +5528,7 @@ func (x *CalibrationRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use CalibrationRequest.ProtoReflect.Descriptor instead.
 func (*CalibrationRequest) Descriptor() ([]byte, []int) {
-	return file_mnemos_v1_mnemos_proto_rawDescGZIP(), []int{69}
+	return file_mnemos_v1_mnemos_proto_rawDescGZIP(), []int{79}
 }
 
 type CalibrationBucket struct {
@@ -4847,7 +5544,7 @@ type CalibrationBucket struct {
 
 func (x *CalibrationBucket) Reset() {
 	*x = CalibrationBucket{}
-	mi := &file_mnemos_v1_mnemos_proto_msgTypes[70]
+	mi := &file_mnemos_v1_mnemos_proto_msgTypes[80]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -4859,7 +5556,7 @@ func (x *CalibrationBucket) String() string {
 func (*CalibrationBucket) ProtoMessage() {}
 
 func (x *CalibrationBucket) ProtoReflect() protoreflect.Message {
-	mi := &file_mnemos_v1_mnemos_proto_msgTypes[70]
+	mi := &file_mnemos_v1_mnemos_proto_msgTypes[80]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -4872,7 +5569,7 @@ func (x *CalibrationBucket) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use CalibrationBucket.ProtoReflect.Descriptor instead.
 func (*CalibrationBucket) Descriptor() ([]byte, []int) {
-	return file_mnemos_v1_mnemos_proto_rawDescGZIP(), []int{70}
+	return file_mnemos_v1_mnemos_proto_rawDescGZIP(), []int{80}
 }
 
 func (x *CalibrationBucket) GetLower() float64 {
@@ -4924,7 +5621,7 @@ type CalibrationSource struct {
 
 func (x *CalibrationSource) Reset() {
 	*x = CalibrationSource{}
-	mi := &file_mnemos_v1_mnemos_proto_msgTypes[71]
+	mi := &file_mnemos_v1_mnemos_proto_msgTypes[81]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -4936,7 +5633,7 @@ func (x *CalibrationSource) String() string {
 func (*CalibrationSource) ProtoMessage() {}
 
 func (x *CalibrationSource) ProtoReflect() protoreflect.Message {
-	mi := &file_mnemos_v1_mnemos_proto_msgTypes[71]
+	mi := &file_mnemos_v1_mnemos_proto_msgTypes[81]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -4949,7 +5646,7 @@ func (x *CalibrationSource) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use CalibrationSource.ProtoReflect.Descriptor instead.
 func (*CalibrationSource) Descriptor() ([]byte, []int) {
-	return file_mnemos_v1_mnemos_proto_rawDescGZIP(), []int{71}
+	return file_mnemos_v1_mnemos_proto_rawDescGZIP(), []int{81}
 }
 
 func (x *CalibrationSource) GetSource() string {
@@ -5007,7 +5704,7 @@ type CalibrationResponse struct {
 
 func (x *CalibrationResponse) Reset() {
 	*x = CalibrationResponse{}
-	mi := &file_mnemos_v1_mnemos_proto_msgTypes[72]
+	mi := &file_mnemos_v1_mnemos_proto_msgTypes[82]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -5019,7 +5716,7 @@ func (x *CalibrationResponse) String() string {
 func (*CalibrationResponse) ProtoMessage() {}
 
 func (x *CalibrationResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_mnemos_v1_mnemos_proto_msgTypes[72]
+	mi := &file_mnemos_v1_mnemos_proto_msgTypes[82]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -5032,7 +5729,7 @@ func (x *CalibrationResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use CalibrationResponse.ProtoReflect.Descriptor instead.
 func (*CalibrationResponse) Descriptor() ([]byte, []int) {
-	return file_mnemos_v1_mnemos_proto_rawDescGZIP(), []int{72}
+	return file_mnemos_v1_mnemos_proto_rawDescGZIP(), []int{82}
 }
 
 func (x *CalibrationResponse) GetSamples() int32 {
@@ -5078,7 +5775,7 @@ type HypercorrectionsRequest struct {
 
 func (x *HypercorrectionsRequest) Reset() {
 	*x = HypercorrectionsRequest{}
-	mi := &file_mnemos_v1_mnemos_proto_msgTypes[73]
+	mi := &file_mnemos_v1_mnemos_proto_msgTypes[83]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -5090,7 +5787,7 @@ func (x *HypercorrectionsRequest) String() string {
 func (*HypercorrectionsRequest) ProtoMessage() {}
 
 func (x *HypercorrectionsRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_mnemos_v1_mnemos_proto_msgTypes[73]
+	mi := &file_mnemos_v1_mnemos_proto_msgTypes[83]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -5103,7 +5800,7 @@ func (x *HypercorrectionsRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use HypercorrectionsRequest.ProtoReflect.Descriptor instead.
 func (*HypercorrectionsRequest) Descriptor() ([]byte, []int) {
-	return file_mnemos_v1_mnemos_proto_rawDescGZIP(), []int{73}
+	return file_mnemos_v1_mnemos_proto_rawDescGZIP(), []int{83}
 }
 
 type Hypercorrection struct {
@@ -5121,7 +5818,7 @@ type Hypercorrection struct {
 
 func (x *Hypercorrection) Reset() {
 	*x = Hypercorrection{}
-	mi := &file_mnemos_v1_mnemos_proto_msgTypes[74]
+	mi := &file_mnemos_v1_mnemos_proto_msgTypes[84]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -5133,7 +5830,7 @@ func (x *Hypercorrection) String() string {
 func (*Hypercorrection) ProtoMessage() {}
 
 func (x *Hypercorrection) ProtoReflect() protoreflect.Message {
-	mi := &file_mnemos_v1_mnemos_proto_msgTypes[74]
+	mi := &file_mnemos_v1_mnemos_proto_msgTypes[84]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -5146,7 +5843,7 @@ func (x *Hypercorrection) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use Hypercorrection.ProtoReflect.Descriptor instead.
 func (*Hypercorrection) Descriptor() ([]byte, []int) {
-	return file_mnemos_v1_mnemos_proto_rawDescGZIP(), []int{74}
+	return file_mnemos_v1_mnemos_proto_rawDescGZIP(), []int{84}
 }
 
 func (x *Hypercorrection) GetContradictedBeliefId() string {
@@ -5207,7 +5904,7 @@ type HypercorrectionsResponse struct {
 
 func (x *HypercorrectionsResponse) Reset() {
 	*x = HypercorrectionsResponse{}
-	mi := &file_mnemos_v1_mnemos_proto_msgTypes[75]
+	mi := &file_mnemos_v1_mnemos_proto_msgTypes[85]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -5219,7 +5916,7 @@ func (x *HypercorrectionsResponse) String() string {
 func (*HypercorrectionsResponse) ProtoMessage() {}
 
 func (x *HypercorrectionsResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_mnemos_v1_mnemos_proto_msgTypes[75]
+	mi := &file_mnemos_v1_mnemos_proto_msgTypes[85]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -5232,7 +5929,7 @@ func (x *HypercorrectionsResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use HypercorrectionsResponse.ProtoReflect.Descriptor instead.
 func (*HypercorrectionsResponse) Descriptor() ([]byte, []int) {
-	return file_mnemos_v1_mnemos_proto_rawDescGZIP(), []int{75}
+	return file_mnemos_v1_mnemos_proto_rawDescGZIP(), []int{85}
 }
 
 func (x *HypercorrectionsResponse) GetHypercorrections() []*Hypercorrection {
@@ -5251,7 +5948,7 @@ type RecombinationsRequest struct {
 
 func (x *RecombinationsRequest) Reset() {
 	*x = RecombinationsRequest{}
-	mi := &file_mnemos_v1_mnemos_proto_msgTypes[76]
+	mi := &file_mnemos_v1_mnemos_proto_msgTypes[86]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -5263,7 +5960,7 @@ func (x *RecombinationsRequest) String() string {
 func (*RecombinationsRequest) ProtoMessage() {}
 
 func (x *RecombinationsRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_mnemos_v1_mnemos_proto_msgTypes[76]
+	mi := &file_mnemos_v1_mnemos_proto_msgTypes[86]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -5276,7 +5973,7 @@ func (x *RecombinationsRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use RecombinationsRequest.ProtoReflect.Descriptor instead.
 func (*RecombinationsRequest) Descriptor() ([]byte, []int) {
-	return file_mnemos_v1_mnemos_proto_rawDescGZIP(), []int{76}
+	return file_mnemos_v1_mnemos_proto_rawDescGZIP(), []int{86}
 }
 
 func (x *RecombinationsRequest) GetLimit() int32 {
@@ -5299,7 +5996,7 @@ type Recombination struct {
 
 func (x *Recombination) Reset() {
 	*x = Recombination{}
-	mi := &file_mnemos_v1_mnemos_proto_msgTypes[77]
+	mi := &file_mnemos_v1_mnemos_proto_msgTypes[87]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -5311,7 +6008,7 @@ func (x *Recombination) String() string {
 func (*Recombination) ProtoMessage() {}
 
 func (x *Recombination) ProtoReflect() protoreflect.Message {
-	mi := &file_mnemos_v1_mnemos_proto_msgTypes[77]
+	mi := &file_mnemos_v1_mnemos_proto_msgTypes[87]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -5324,7 +6021,7 @@ func (x *Recombination) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use Recombination.ProtoReflect.Descriptor instead.
 func (*Recombination) Descriptor() ([]byte, []int) {
-	return file_mnemos_v1_mnemos_proto_rawDescGZIP(), []int{77}
+	return file_mnemos_v1_mnemos_proto_rawDescGZIP(), []int{87}
 }
 
 func (x *Recombination) GetBeliefA() string {
@@ -5371,7 +6068,7 @@ type RecombinationsResponse struct {
 
 func (x *RecombinationsResponse) Reset() {
 	*x = RecombinationsResponse{}
-	mi := &file_mnemos_v1_mnemos_proto_msgTypes[78]
+	mi := &file_mnemos_v1_mnemos_proto_msgTypes[88]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -5383,7 +6080,7 @@ func (x *RecombinationsResponse) String() string {
 func (*RecombinationsResponse) ProtoMessage() {}
 
 func (x *RecombinationsResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_mnemos_v1_mnemos_proto_msgTypes[78]
+	mi := &file_mnemos_v1_mnemos_proto_msgTypes[88]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -5396,7 +6093,7 @@ func (x *RecombinationsResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use RecombinationsResponse.ProtoReflect.Descriptor instead.
 func (*RecombinationsResponse) Descriptor() ([]byte, []int) {
-	return file_mnemos_v1_mnemos_proto_rawDescGZIP(), []int{78}
+	return file_mnemos_v1_mnemos_proto_rawDescGZIP(), []int{88}
 }
 
 func (x *RecombinationsResponse) GetRecombinations() []*Recombination {
@@ -5416,7 +6113,7 @@ type AnalogousBeliefsRequest struct {
 
 func (x *AnalogousBeliefsRequest) Reset() {
 	*x = AnalogousBeliefsRequest{}
-	mi := &file_mnemos_v1_mnemos_proto_msgTypes[79]
+	mi := &file_mnemos_v1_mnemos_proto_msgTypes[89]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -5428,7 +6125,7 @@ func (x *AnalogousBeliefsRequest) String() string {
 func (*AnalogousBeliefsRequest) ProtoMessage() {}
 
 func (x *AnalogousBeliefsRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_mnemos_v1_mnemos_proto_msgTypes[79]
+	mi := &file_mnemos_v1_mnemos_proto_msgTypes[89]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -5441,7 +6138,7 @@ func (x *AnalogousBeliefsRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use AnalogousBeliefsRequest.ProtoReflect.Descriptor instead.
 func (*AnalogousBeliefsRequest) Descriptor() ([]byte, []int) {
-	return file_mnemos_v1_mnemos_proto_rawDescGZIP(), []int{79}
+	return file_mnemos_v1_mnemos_proto_rawDescGZIP(), []int{89}
 }
 
 func (x *AnalogousBeliefsRequest) GetBeliefId() string {
@@ -5469,7 +6166,7 @@ type Analogy struct {
 
 func (x *Analogy) Reset() {
 	*x = Analogy{}
-	mi := &file_mnemos_v1_mnemos_proto_msgTypes[80]
+	mi := &file_mnemos_v1_mnemos_proto_msgTypes[90]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -5481,7 +6178,7 @@ func (x *Analogy) String() string {
 func (*Analogy) ProtoMessage() {}
 
 func (x *Analogy) ProtoReflect() protoreflect.Message {
-	mi := &file_mnemos_v1_mnemos_proto_msgTypes[80]
+	mi := &file_mnemos_v1_mnemos_proto_msgTypes[90]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -5494,7 +6191,7 @@ func (x *Analogy) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use Analogy.ProtoReflect.Descriptor instead.
 func (*Analogy) Descriptor() ([]byte, []int) {
-	return file_mnemos_v1_mnemos_proto_rawDescGZIP(), []int{80}
+	return file_mnemos_v1_mnemos_proto_rawDescGZIP(), []int{90}
 }
 
 func (x *Analogy) GetBeliefId() string {
@@ -5528,7 +6225,7 @@ type AnalogousBeliefsResponse struct {
 
 func (x *AnalogousBeliefsResponse) Reset() {
 	*x = AnalogousBeliefsResponse{}
-	mi := &file_mnemos_v1_mnemos_proto_msgTypes[81]
+	mi := &file_mnemos_v1_mnemos_proto_msgTypes[91]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -5540,7 +6237,7 @@ func (x *AnalogousBeliefsResponse) String() string {
 func (*AnalogousBeliefsResponse) ProtoMessage() {}
 
 func (x *AnalogousBeliefsResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_mnemos_v1_mnemos_proto_msgTypes[81]
+	mi := &file_mnemos_v1_mnemos_proto_msgTypes[91]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -5553,7 +6250,7 @@ func (x *AnalogousBeliefsResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use AnalogousBeliefsResponse.ProtoReflect.Descriptor instead.
 func (*AnalogousBeliefsResponse) Descriptor() ([]byte, []int) {
-	return file_mnemos_v1_mnemos_proto_rawDescGZIP(), []int{81}
+	return file_mnemos_v1_mnemos_proto_rawDescGZIP(), []int{91}
 }
 
 func (x *AnalogousBeliefsResponse) GetBeliefId() string {
@@ -5579,7 +6276,7 @@ type GetBeliefRequest struct {
 
 func (x *GetBeliefRequest) Reset() {
 	*x = GetBeliefRequest{}
-	mi := &file_mnemos_v1_mnemos_proto_msgTypes[82]
+	mi := &file_mnemos_v1_mnemos_proto_msgTypes[92]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -5591,7 +6288,7 @@ func (x *GetBeliefRequest) String() string {
 func (*GetBeliefRequest) ProtoMessage() {}
 
 func (x *GetBeliefRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_mnemos_v1_mnemos_proto_msgTypes[82]
+	mi := &file_mnemos_v1_mnemos_proto_msgTypes[92]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -5604,7 +6301,7 @@ func (x *GetBeliefRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GetBeliefRequest.ProtoReflect.Descriptor instead.
 func (*GetBeliefRequest) Descriptor() ([]byte, []int) {
-	return file_mnemos_v1_mnemos_proto_rawDescGZIP(), []int{82}
+	return file_mnemos_v1_mnemos_proto_rawDescGZIP(), []int{92}
 }
 
 func (x *GetBeliefRequest) GetBeliefId() string {
@@ -5631,7 +6328,7 @@ type BeliefDetail struct {
 
 func (x *BeliefDetail) Reset() {
 	*x = BeliefDetail{}
-	mi := &file_mnemos_v1_mnemos_proto_msgTypes[83]
+	mi := &file_mnemos_v1_mnemos_proto_msgTypes[93]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -5643,7 +6340,7 @@ func (x *BeliefDetail) String() string {
 func (*BeliefDetail) ProtoMessage() {}
 
 func (x *BeliefDetail) ProtoReflect() protoreflect.Message {
-	mi := &file_mnemos_v1_mnemos_proto_msgTypes[83]
+	mi := &file_mnemos_v1_mnemos_proto_msgTypes[93]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -5656,7 +6353,7 @@ func (x *BeliefDetail) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use BeliefDetail.ProtoReflect.Descriptor instead.
 func (*BeliefDetail) Descriptor() ([]byte, []int) {
-	return file_mnemos_v1_mnemos_proto_rawDescGZIP(), []int{83}
+	return file_mnemos_v1_mnemos_proto_rawDescGZIP(), []int{93}
 }
 
 func (x *BeliefDetail) GetId() string {
@@ -5732,7 +6429,7 @@ type SetBeliefLifecycleRequest struct {
 
 func (x *SetBeliefLifecycleRequest) Reset() {
 	*x = SetBeliefLifecycleRequest{}
-	mi := &file_mnemos_v1_mnemos_proto_msgTypes[84]
+	mi := &file_mnemos_v1_mnemos_proto_msgTypes[94]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -5744,7 +6441,7 @@ func (x *SetBeliefLifecycleRequest) String() string {
 func (*SetBeliefLifecycleRequest) ProtoMessage() {}
 
 func (x *SetBeliefLifecycleRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_mnemos_v1_mnemos_proto_msgTypes[84]
+	mi := &file_mnemos_v1_mnemos_proto_msgTypes[94]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -5757,7 +6454,7 @@ func (x *SetBeliefLifecycleRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use SetBeliefLifecycleRequest.ProtoReflect.Descriptor instead.
 func (*SetBeliefLifecycleRequest) Descriptor() ([]byte, []int) {
-	return file_mnemos_v1_mnemos_proto_rawDescGZIP(), []int{84}
+	return file_mnemos_v1_mnemos_proto_rawDescGZIP(), []int{94}
 }
 
 func (x *SetBeliefLifecycleRequest) GetBeliefId() string {
@@ -5784,7 +6481,7 @@ type SetBeliefLifecycleResponse struct {
 
 func (x *SetBeliefLifecycleResponse) Reset() {
 	*x = SetBeliefLifecycleResponse{}
-	mi := &file_mnemos_v1_mnemos_proto_msgTypes[85]
+	mi := &file_mnemos_v1_mnemos_proto_msgTypes[95]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -5796,7 +6493,7 @@ func (x *SetBeliefLifecycleResponse) String() string {
 func (*SetBeliefLifecycleResponse) ProtoMessage() {}
 
 func (x *SetBeliefLifecycleResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_mnemos_v1_mnemos_proto_msgTypes[85]
+	mi := &file_mnemos_v1_mnemos_proto_msgTypes[95]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -5809,7 +6506,7 @@ func (x *SetBeliefLifecycleResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use SetBeliefLifecycleResponse.ProtoReflect.Descriptor instead.
 func (*SetBeliefLifecycleResponse) Descriptor() ([]byte, []int) {
-	return file_mnemos_v1_mnemos_proto_rawDescGZIP(), []int{85}
+	return file_mnemos_v1_mnemos_proto_rawDescGZIP(), []int{95}
 }
 
 func (x *SetBeliefLifecycleResponse) GetBeliefId() string {
@@ -5836,7 +6533,7 @@ type RetractEpisodeRequest struct {
 
 func (x *RetractEpisodeRequest) Reset() {
 	*x = RetractEpisodeRequest{}
-	mi := &file_mnemos_v1_mnemos_proto_msgTypes[86]
+	mi := &file_mnemos_v1_mnemos_proto_msgTypes[96]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -5848,7 +6545,7 @@ func (x *RetractEpisodeRequest) String() string {
 func (*RetractEpisodeRequest) ProtoMessage() {}
 
 func (x *RetractEpisodeRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_mnemos_v1_mnemos_proto_msgTypes[86]
+	mi := &file_mnemos_v1_mnemos_proto_msgTypes[96]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -5861,7 +6558,7 @@ func (x *RetractEpisodeRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use RetractEpisodeRequest.ProtoReflect.Descriptor instead.
 func (*RetractEpisodeRequest) Descriptor() ([]byte, []int) {
-	return file_mnemos_v1_mnemos_proto_rawDescGZIP(), []int{86}
+	return file_mnemos_v1_mnemos_proto_rawDescGZIP(), []int{96}
 }
 
 func (x *RetractEpisodeRequest) GetEpisodeId() string {
@@ -5892,7 +6589,7 @@ type RetractEpisodeResponse struct {
 
 func (x *RetractEpisodeResponse) Reset() {
 	*x = RetractEpisodeResponse{}
-	mi := &file_mnemos_v1_mnemos_proto_msgTypes[87]
+	mi := &file_mnemos_v1_mnemos_proto_msgTypes[97]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -5904,7 +6601,7 @@ func (x *RetractEpisodeResponse) String() string {
 func (*RetractEpisodeResponse) ProtoMessage() {}
 
 func (x *RetractEpisodeResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_mnemos_v1_mnemos_proto_msgTypes[87]
+	mi := &file_mnemos_v1_mnemos_proto_msgTypes[97]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -5917,7 +6614,7 @@ func (x *RetractEpisodeResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use RetractEpisodeResponse.ProtoReflect.Descriptor instead.
 func (*RetractEpisodeResponse) Descriptor() ([]byte, []int) {
-	return file_mnemos_v1_mnemos_proto_rawDescGZIP(), []int{87}
+	return file_mnemos_v1_mnemos_proto_rawDescGZIP(), []int{97}
 }
 
 func (x *RetractEpisodeResponse) GetEpisodeId() string {
@@ -5983,7 +6680,7 @@ type RetractionImpact struct {
 
 func (x *RetractionImpact) Reset() {
 	*x = RetractionImpact{}
-	mi := &file_mnemos_v1_mnemos_proto_msgTypes[88]
+	mi := &file_mnemos_v1_mnemos_proto_msgTypes[98]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -5995,7 +6692,7 @@ func (x *RetractionImpact) String() string {
 func (*RetractionImpact) ProtoMessage() {}
 
 func (x *RetractionImpact) ProtoReflect() protoreflect.Message {
-	mi := &file_mnemos_v1_mnemos_proto_msgTypes[88]
+	mi := &file_mnemos_v1_mnemos_proto_msgTypes[98]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -6008,7 +6705,7 @@ func (x *RetractionImpact) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use RetractionImpact.ProtoReflect.Descriptor instead.
 func (*RetractionImpact) Descriptor() ([]byte, []int) {
-	return file_mnemos_v1_mnemos_proto_rawDescGZIP(), []int{88}
+	return file_mnemos_v1_mnemos_proto_rawDescGZIP(), []int{98}
 }
 
 func (x *RetractionImpact) GetRetractedBeliefs() []string {
@@ -6089,7 +6786,7 @@ type EpisodeDependencyHop struct {
 
 func (x *EpisodeDependencyHop) Reset() {
 	*x = EpisodeDependencyHop{}
-	mi := &file_mnemos_v1_mnemos_proto_msgTypes[89]
+	mi := &file_mnemos_v1_mnemos_proto_msgTypes[99]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -6101,7 +6798,7 @@ func (x *EpisodeDependencyHop) String() string {
 func (*EpisodeDependencyHop) ProtoMessage() {}
 
 func (x *EpisodeDependencyHop) ProtoReflect() protoreflect.Message {
-	mi := &file_mnemos_v1_mnemos_proto_msgTypes[89]
+	mi := &file_mnemos_v1_mnemos_proto_msgTypes[99]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -6114,7 +6811,7 @@ func (x *EpisodeDependencyHop) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use EpisodeDependencyHop.ProtoReflect.Descriptor instead.
 func (*EpisodeDependencyHop) Descriptor() ([]byte, []int) {
-	return file_mnemos_v1_mnemos_proto_rawDescGZIP(), []int{89}
+	return file_mnemos_v1_mnemos_proto_rawDescGZIP(), []int{99}
 }
 
 func (x *EpisodeDependencyHop) GetEpisodeId() string {
@@ -6164,7 +6861,7 @@ type RetractionBeliefPath struct {
 
 func (x *RetractionBeliefPath) Reset() {
 	*x = RetractionBeliefPath{}
-	mi := &file_mnemos_v1_mnemos_proto_msgTypes[90]
+	mi := &file_mnemos_v1_mnemos_proto_msgTypes[100]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -6176,7 +6873,7 @@ func (x *RetractionBeliefPath) String() string {
 func (*RetractionBeliefPath) ProtoMessage() {}
 
 func (x *RetractionBeliefPath) ProtoReflect() protoreflect.Message {
-	mi := &file_mnemos_v1_mnemos_proto_msgTypes[90]
+	mi := &file_mnemos_v1_mnemos_proto_msgTypes[100]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -6189,7 +6886,7 @@ func (x *RetractionBeliefPath) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use RetractionBeliefPath.ProtoReflect.Descriptor instead.
 func (*RetractionBeliefPath) Descriptor() ([]byte, []int) {
-	return file_mnemos_v1_mnemos_proto_rawDescGZIP(), []int{90}
+	return file_mnemos_v1_mnemos_proto_rawDescGZIP(), []int{100}
 }
 
 func (x *RetractionBeliefPath) GetBeliefId() string {
@@ -6225,7 +6922,7 @@ type RescoredBelief struct {
 
 func (x *RescoredBelief) Reset() {
 	*x = RescoredBelief{}
-	mi := &file_mnemos_v1_mnemos_proto_msgTypes[91]
+	mi := &file_mnemos_v1_mnemos_proto_msgTypes[101]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -6237,7 +6934,7 @@ func (x *RescoredBelief) String() string {
 func (*RescoredBelief) ProtoMessage() {}
 
 func (x *RescoredBelief) ProtoReflect() protoreflect.Message {
-	mi := &file_mnemos_v1_mnemos_proto_msgTypes[91]
+	mi := &file_mnemos_v1_mnemos_proto_msgTypes[101]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -6250,7 +6947,7 @@ func (x *RescoredBelief) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use RescoredBelief.ProtoReflect.Descriptor instead.
 func (*RescoredBelief) Descriptor() ([]byte, []int) {
-	return file_mnemos_v1_mnemos_proto_rawDescGZIP(), []int{91}
+	return file_mnemos_v1_mnemos_proto_rawDescGZIP(), []int{101}
 }
 
 func (x *RescoredBelief) GetId() string {
@@ -6291,7 +6988,7 @@ type RetractionDecisionExposure struct {
 
 func (x *RetractionDecisionExposure) Reset() {
 	*x = RetractionDecisionExposure{}
-	mi := &file_mnemos_v1_mnemos_proto_msgTypes[92]
+	mi := &file_mnemos_v1_mnemos_proto_msgTypes[102]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -6303,7 +7000,7 @@ func (x *RetractionDecisionExposure) String() string {
 func (*RetractionDecisionExposure) ProtoMessage() {}
 
 func (x *RetractionDecisionExposure) ProtoReflect() protoreflect.Message {
-	mi := &file_mnemos_v1_mnemos_proto_msgTypes[92]
+	mi := &file_mnemos_v1_mnemos_proto_msgTypes[102]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -6316,7 +7013,7 @@ func (x *RetractionDecisionExposure) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use RetractionDecisionExposure.ProtoReflect.Descriptor instead.
 func (*RetractionDecisionExposure) Descriptor() ([]byte, []int) {
-	return file_mnemos_v1_mnemos_proto_rawDescGZIP(), []int{92}
+	return file_mnemos_v1_mnemos_proto_rawDescGZIP(), []int{102}
 }
 
 func (x *RetractionDecisionExposure) GetDecisionId() string {
@@ -6343,7 +7040,7 @@ type UnretractEpisodeRequest struct {
 
 func (x *UnretractEpisodeRequest) Reset() {
 	*x = UnretractEpisodeRequest{}
-	mi := &file_mnemos_v1_mnemos_proto_msgTypes[93]
+	mi := &file_mnemos_v1_mnemos_proto_msgTypes[103]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -6355,7 +7052,7 @@ func (x *UnretractEpisodeRequest) String() string {
 func (*UnretractEpisodeRequest) ProtoMessage() {}
 
 func (x *UnretractEpisodeRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_mnemos_v1_mnemos_proto_msgTypes[93]
+	mi := &file_mnemos_v1_mnemos_proto_msgTypes[103]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -6368,7 +7065,7 @@ func (x *UnretractEpisodeRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use UnretractEpisodeRequest.ProtoReflect.Descriptor instead.
 func (*UnretractEpisodeRequest) Descriptor() ([]byte, []int) {
-	return file_mnemos_v1_mnemos_proto_rawDescGZIP(), []int{93}
+	return file_mnemos_v1_mnemos_proto_rawDescGZIP(), []int{103}
 }
 
 func (x *UnretractEpisodeRequest) GetEpisodeId() string {
@@ -6402,7 +7099,7 @@ type UnretractEpisodeResponse struct {
 
 func (x *UnretractEpisodeResponse) Reset() {
 	*x = UnretractEpisodeResponse{}
-	mi := &file_mnemos_v1_mnemos_proto_msgTypes[94]
+	mi := &file_mnemos_v1_mnemos_proto_msgTypes[104]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -6414,7 +7111,7 @@ func (x *UnretractEpisodeResponse) String() string {
 func (*UnretractEpisodeResponse) ProtoMessage() {}
 
 func (x *UnretractEpisodeResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_mnemos_v1_mnemos_proto_msgTypes[94]
+	mi := &file_mnemos_v1_mnemos_proto_msgTypes[104]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -6427,7 +7124,7 @@ func (x *UnretractEpisodeResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use UnretractEpisodeResponse.ProtoReflect.Descriptor instead.
 func (*UnretractEpisodeResponse) Descriptor() ([]byte, []int) {
-	return file_mnemos_v1_mnemos_proto_rawDescGZIP(), []int{94}
+	return file_mnemos_v1_mnemos_proto_rawDescGZIP(), []int{104}
 }
 
 func (x *UnretractEpisodeResponse) GetEpisodeId() string {
@@ -6507,7 +7204,7 @@ type UnretractionImpact struct {
 
 func (x *UnretractionImpact) Reset() {
 	*x = UnretractionImpact{}
-	mi := &file_mnemos_v1_mnemos_proto_msgTypes[95]
+	mi := &file_mnemos_v1_mnemos_proto_msgTypes[105]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -6519,7 +7216,7 @@ func (x *UnretractionImpact) String() string {
 func (*UnretractionImpact) ProtoMessage() {}
 
 func (x *UnretractionImpact) ProtoReflect() protoreflect.Message {
-	mi := &file_mnemos_v1_mnemos_proto_msgTypes[95]
+	mi := &file_mnemos_v1_mnemos_proto_msgTypes[105]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -6532,7 +7229,7 @@ func (x *UnretractionImpact) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use UnretractionImpact.ProtoReflect.Descriptor instead.
 func (*UnretractionImpact) Descriptor() ([]byte, []int) {
-	return file_mnemos_v1_mnemos_proto_rawDescGZIP(), []int{95}
+	return file_mnemos_v1_mnemos_proto_rawDescGZIP(), []int{105}
 }
 
 func (x *UnretractionImpact) GetRestoredBeliefs() []*RestoredBelief {
@@ -6573,7 +7270,7 @@ type RestoredBelief struct {
 
 func (x *RestoredBelief) Reset() {
 	*x = RestoredBelief{}
-	mi := &file_mnemos_v1_mnemos_proto_msgTypes[96]
+	mi := &file_mnemos_v1_mnemos_proto_msgTypes[106]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -6585,7 +7282,7 @@ func (x *RestoredBelief) String() string {
 func (*RestoredBelief) ProtoMessage() {}
 
 func (x *RestoredBelief) ProtoReflect() protoreflect.Message {
-	mi := &file_mnemos_v1_mnemos_proto_msgTypes[96]
+	mi := &file_mnemos_v1_mnemos_proto_msgTypes[106]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -6598,7 +7295,7 @@ func (x *RestoredBelief) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use RestoredBelief.ProtoReflect.Descriptor instead.
 func (*RestoredBelief) Descriptor() ([]byte, []int) {
-	return file_mnemos_v1_mnemos_proto_rawDescGZIP(), []int{96}
+	return file_mnemos_v1_mnemos_proto_rawDescGZIP(), []int{106}
 }
 
 func (x *RestoredBelief) GetId() string {
@@ -6625,7 +7322,7 @@ type SkippedBelief struct {
 
 func (x *SkippedBelief) Reset() {
 	*x = SkippedBelief{}
-	mi := &file_mnemos_v1_mnemos_proto_msgTypes[97]
+	mi := &file_mnemos_v1_mnemos_proto_msgTypes[107]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -6637,7 +7334,7 @@ func (x *SkippedBelief) String() string {
 func (*SkippedBelief) ProtoMessage() {}
 
 func (x *SkippedBelief) ProtoReflect() protoreflect.Message {
-	mi := &file_mnemos_v1_mnemos_proto_msgTypes[97]
+	mi := &file_mnemos_v1_mnemos_proto_msgTypes[107]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -6650,7 +7347,7 @@ func (x *SkippedBelief) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use SkippedBelief.ProtoReflect.Descriptor instead.
 func (*SkippedBelief) Descriptor() ([]byte, []int) {
-	return file_mnemos_v1_mnemos_proto_rawDescGZIP(), []int{97}
+	return file_mnemos_v1_mnemos_proto_rawDescGZIP(), []int{107}
 }
 
 func (x *SkippedBelief) GetId() string {
@@ -6679,7 +7376,7 @@ type RelinkedBelief struct {
 
 func (x *RelinkedBelief) Reset() {
 	*x = RelinkedBelief{}
-	mi := &file_mnemos_v1_mnemos_proto_msgTypes[98]
+	mi := &file_mnemos_v1_mnemos_proto_msgTypes[108]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -6691,7 +7388,7 @@ func (x *RelinkedBelief) String() string {
 func (*RelinkedBelief) ProtoMessage() {}
 
 func (x *RelinkedBelief) ProtoReflect() protoreflect.Message {
-	mi := &file_mnemos_v1_mnemos_proto_msgTypes[98]
+	mi := &file_mnemos_v1_mnemos_proto_msgTypes[108]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -6704,7 +7401,7 @@ func (x *RelinkedBelief) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use RelinkedBelief.ProtoReflect.Descriptor instead.
 func (*RelinkedBelief) Descriptor() ([]byte, []int) {
-	return file_mnemos_v1_mnemos_proto_rawDescGZIP(), []int{98}
+	return file_mnemos_v1_mnemos_proto_rawDescGZIP(), []int{108}
 }
 
 func (x *RelinkedBelief) GetId() string {
@@ -6757,7 +7454,7 @@ type EpisodeDependency struct {
 
 func (x *EpisodeDependency) Reset() {
 	*x = EpisodeDependency{}
-	mi := &file_mnemos_v1_mnemos_proto_msgTypes[99]
+	mi := &file_mnemos_v1_mnemos_proto_msgTypes[109]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -6769,7 +7466,7 @@ func (x *EpisodeDependency) String() string {
 func (*EpisodeDependency) ProtoMessage() {}
 
 func (x *EpisodeDependency) ProtoReflect() protoreflect.Message {
-	mi := &file_mnemos_v1_mnemos_proto_msgTypes[99]
+	mi := &file_mnemos_v1_mnemos_proto_msgTypes[109]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -6782,7 +7479,7 @@ func (x *EpisodeDependency) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use EpisodeDependency.ProtoReflect.Descriptor instead.
 func (*EpisodeDependency) Descriptor() ([]byte, []int) {
-	return file_mnemos_v1_mnemos_proto_rawDescGZIP(), []int{99}
+	return file_mnemos_v1_mnemos_proto_rawDescGZIP(), []int{109}
 }
 
 func (x *EpisodeDependency) GetEpisodeId() string {
@@ -6865,7 +7562,7 @@ type PendingCitation struct {
 
 func (x *PendingCitation) Reset() {
 	*x = PendingCitation{}
-	mi := &file_mnemos_v1_mnemos_proto_msgTypes[100]
+	mi := &file_mnemos_v1_mnemos_proto_msgTypes[110]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -6877,7 +7574,7 @@ func (x *PendingCitation) String() string {
 func (*PendingCitation) ProtoMessage() {}
 
 func (x *PendingCitation) ProtoReflect() protoreflect.Message {
-	mi := &file_mnemos_v1_mnemos_proto_msgTypes[100]
+	mi := &file_mnemos_v1_mnemos_proto_msgTypes[110]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -6890,7 +7587,7 @@ func (x *PendingCitation) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use PendingCitation.ProtoReflect.Descriptor instead.
 func (*PendingCitation) Descriptor() ([]byte, []int) {
-	return file_mnemos_v1_mnemos_proto_rawDescGZIP(), []int{100}
+	return file_mnemos_v1_mnemos_proto_rawDescGZIP(), []int{110}
 }
 
 func (x *PendingCitation) GetLookupKey() string {
@@ -6917,7 +7614,7 @@ type ListEpisodeDependenciesRequest struct {
 
 func (x *ListEpisodeDependenciesRequest) Reset() {
 	*x = ListEpisodeDependenciesRequest{}
-	mi := &file_mnemos_v1_mnemos_proto_msgTypes[101]
+	mi := &file_mnemos_v1_mnemos_proto_msgTypes[111]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -6929,7 +7626,7 @@ func (x *ListEpisodeDependenciesRequest) String() string {
 func (*ListEpisodeDependenciesRequest) ProtoMessage() {}
 
 func (x *ListEpisodeDependenciesRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_mnemos_v1_mnemos_proto_msgTypes[101]
+	mi := &file_mnemos_v1_mnemos_proto_msgTypes[111]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -6942,7 +7639,7 @@ func (x *ListEpisodeDependenciesRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListEpisodeDependenciesRequest.ProtoReflect.Descriptor instead.
 func (*ListEpisodeDependenciesRequest) Descriptor() ([]byte, []int) {
-	return file_mnemos_v1_mnemos_proto_rawDescGZIP(), []int{101}
+	return file_mnemos_v1_mnemos_proto_rawDescGZIP(), []int{111}
 }
 
 func (x *ListEpisodeDependenciesRequest) GetEpisodeId() string {
@@ -6971,7 +7668,7 @@ type ListEpisodeDependenciesResponse struct {
 
 func (x *ListEpisodeDependenciesResponse) Reset() {
 	*x = ListEpisodeDependenciesResponse{}
-	mi := &file_mnemos_v1_mnemos_proto_msgTypes[102]
+	mi := &file_mnemos_v1_mnemos_proto_msgTypes[112]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -6983,7 +7680,7 @@ func (x *ListEpisodeDependenciesResponse) String() string {
 func (*ListEpisodeDependenciesResponse) ProtoMessage() {}
 
 func (x *ListEpisodeDependenciesResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_mnemos_v1_mnemos_proto_msgTypes[102]
+	mi := &file_mnemos_v1_mnemos_proto_msgTypes[112]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -6996,7 +7693,7 @@ func (x *ListEpisodeDependenciesResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListEpisodeDependenciesResponse.ProtoReflect.Descriptor instead.
 func (*ListEpisodeDependenciesResponse) Descriptor() ([]byte, []int) {
-	return file_mnemos_v1_mnemos_proto_rawDescGZIP(), []int{102}
+	return file_mnemos_v1_mnemos_proto_rawDescGZIP(), []int{112}
 }
 
 func (x *ListEpisodeDependenciesResponse) GetEpisodeId() string {
@@ -7039,7 +7736,7 @@ type DeclareEpisodeDependencyRequest struct {
 
 func (x *DeclareEpisodeDependencyRequest) Reset() {
 	*x = DeclareEpisodeDependencyRequest{}
-	mi := &file_mnemos_v1_mnemos_proto_msgTypes[103]
+	mi := &file_mnemos_v1_mnemos_proto_msgTypes[113]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -7051,7 +7748,7 @@ func (x *DeclareEpisodeDependencyRequest) String() string {
 func (*DeclareEpisodeDependencyRequest) ProtoMessage() {}
 
 func (x *DeclareEpisodeDependencyRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_mnemos_v1_mnemos_proto_msgTypes[103]
+	mi := &file_mnemos_v1_mnemos_proto_msgTypes[113]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -7064,7 +7761,7 @@ func (x *DeclareEpisodeDependencyRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use DeclareEpisodeDependencyRequest.ProtoReflect.Descriptor instead.
 func (*DeclareEpisodeDependencyRequest) Descriptor() ([]byte, []int) {
-	return file_mnemos_v1_mnemos_proto_rawDescGZIP(), []int{103}
+	return file_mnemos_v1_mnemos_proto_rawDescGZIP(), []int{113}
 }
 
 func (x *DeclareEpisodeDependencyRequest) GetEpisodeId() string {
@@ -7106,7 +7803,7 @@ type RemoveEpisodeDependencyRequest struct {
 
 func (x *RemoveEpisodeDependencyRequest) Reset() {
 	*x = RemoveEpisodeDependencyRequest{}
-	mi := &file_mnemos_v1_mnemos_proto_msgTypes[104]
+	mi := &file_mnemos_v1_mnemos_proto_msgTypes[114]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -7118,7 +7815,7 @@ func (x *RemoveEpisodeDependencyRequest) String() string {
 func (*RemoveEpisodeDependencyRequest) ProtoMessage() {}
 
 func (x *RemoveEpisodeDependencyRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_mnemos_v1_mnemos_proto_msgTypes[104]
+	mi := &file_mnemos_v1_mnemos_proto_msgTypes[114]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -7131,7 +7828,7 @@ func (x *RemoveEpisodeDependencyRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use RemoveEpisodeDependencyRequest.ProtoReflect.Descriptor instead.
 func (*RemoveEpisodeDependencyRequest) Descriptor() ([]byte, []int) {
-	return file_mnemos_v1_mnemos_proto_rawDescGZIP(), []int{104}
+	return file_mnemos_v1_mnemos_proto_rawDescGZIP(), []int{114}
 }
 
 func (x *RemoveEpisodeDependencyRequest) GetEpisodeId() string {
@@ -7167,7 +7864,7 @@ type EpisodeDependencyChange struct {
 
 func (x *EpisodeDependencyChange) Reset() {
 	*x = EpisodeDependencyChange{}
-	mi := &file_mnemos_v1_mnemos_proto_msgTypes[105]
+	mi := &file_mnemos_v1_mnemos_proto_msgTypes[115]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -7179,7 +7876,7 @@ func (x *EpisodeDependencyChange) String() string {
 func (*EpisodeDependencyChange) ProtoMessage() {}
 
 func (x *EpisodeDependencyChange) ProtoReflect() protoreflect.Message {
-	mi := &file_mnemos_v1_mnemos_proto_msgTypes[105]
+	mi := &file_mnemos_v1_mnemos_proto_msgTypes[115]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -7192,7 +7889,7 @@ func (x *EpisodeDependencyChange) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use EpisodeDependencyChange.ProtoReflect.Descriptor instead.
 func (*EpisodeDependencyChange) Descriptor() ([]byte, []int) {
-	return file_mnemos_v1_mnemos_proto_rawDescGZIP(), []int{105}
+	return file_mnemos_v1_mnemos_proto_rawDescGZIP(), []int{115}
 }
 
 func (x *EpisodeDependencyChange) GetDependency() *EpisodeDependency {
@@ -7225,7 +7922,7 @@ type ClassifyRequest struct {
 
 func (x *ClassifyRequest) Reset() {
 	*x = ClassifyRequest{}
-	mi := &file_mnemos_v1_mnemos_proto_msgTypes[106]
+	mi := &file_mnemos_v1_mnemos_proto_msgTypes[116]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -7237,7 +7934,7 @@ func (x *ClassifyRequest) String() string {
 func (*ClassifyRequest) ProtoMessage() {}
 
 func (x *ClassifyRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_mnemos_v1_mnemos_proto_msgTypes[106]
+	mi := &file_mnemos_v1_mnemos_proto_msgTypes[116]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -7250,7 +7947,7 @@ func (x *ClassifyRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ClassifyRequest.ProtoReflect.Descriptor instead.
 func (*ClassifyRequest) Descriptor() ([]byte, []int) {
-	return file_mnemos_v1_mnemos_proto_rawDescGZIP(), []int{106}
+	return file_mnemos_v1_mnemos_proto_rawDescGZIP(), []int{116}
 }
 
 func (x *ClassifyRequest) GetText() string {
@@ -7272,7 +7969,7 @@ type ClassifyResponse struct {
 
 func (x *ClassifyResponse) Reset() {
 	*x = ClassifyResponse{}
-	mi := &file_mnemos_v1_mnemos_proto_msgTypes[107]
+	mi := &file_mnemos_v1_mnemos_proto_msgTypes[117]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -7284,7 +7981,7 @@ func (x *ClassifyResponse) String() string {
 func (*ClassifyResponse) ProtoMessage() {}
 
 func (x *ClassifyResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_mnemos_v1_mnemos_proto_msgTypes[107]
+	mi := &file_mnemos_v1_mnemos_proto_msgTypes[117]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -7297,7 +7994,7 @@ func (x *ClassifyResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ClassifyResponse.ProtoReflect.Descriptor instead.
 func (*ClassifyResponse) Descriptor() ([]byte, []int) {
-	return file_mnemos_v1_mnemos_proto_rawDescGZIP(), []int{107}
+	return file_mnemos_v1_mnemos_proto_rawDescGZIP(), []int{117}
 }
 
 func (x *ClassifyResponse) GetKind() string {
@@ -7337,7 +8034,7 @@ type GetDecisionRequest struct {
 
 func (x *GetDecisionRequest) Reset() {
 	*x = GetDecisionRequest{}
-	mi := &file_mnemos_v1_mnemos_proto_msgTypes[108]
+	mi := &file_mnemos_v1_mnemos_proto_msgTypes[118]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -7349,7 +8046,7 @@ func (x *GetDecisionRequest) String() string {
 func (*GetDecisionRequest) ProtoMessage() {}
 
 func (x *GetDecisionRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_mnemos_v1_mnemos_proto_msgTypes[108]
+	mi := &file_mnemos_v1_mnemos_proto_msgTypes[118]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -7362,7 +8059,7 @@ func (x *GetDecisionRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GetDecisionRequest.ProtoReflect.Descriptor instead.
 func (*GetDecisionRequest) Descriptor() ([]byte, []int) {
-	return file_mnemos_v1_mnemos_proto_rawDescGZIP(), []int{108}
+	return file_mnemos_v1_mnemos_proto_rawDescGZIP(), []int{118}
 }
 
 func (x *GetDecisionRequest) GetId() string {
@@ -7388,7 +8085,7 @@ type RecallRequest struct {
 
 func (x *RecallRequest) Reset() {
 	*x = RecallRequest{}
-	mi := &file_mnemos_v1_mnemos_proto_msgTypes[109]
+	mi := &file_mnemos_v1_mnemos_proto_msgTypes[119]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -7400,7 +8097,7 @@ func (x *RecallRequest) String() string {
 func (*RecallRequest) ProtoMessage() {}
 
 func (x *RecallRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_mnemos_v1_mnemos_proto_msgTypes[109]
+	mi := &file_mnemos_v1_mnemos_proto_msgTypes[119]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -7413,7 +8110,7 @@ func (x *RecallRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use RecallRequest.ProtoReflect.Descriptor instead.
 func (*RecallRequest) Descriptor() ([]byte, []int) {
-	return file_mnemos_v1_mnemos_proto_rawDescGZIP(), []int{109}
+	return file_mnemos_v1_mnemos_proto_rawDescGZIP(), []int{119}
 }
 
 func (x *RecallRequest) GetQuery() string {
@@ -7487,7 +8184,7 @@ type RecallResult struct {
 
 func (x *RecallResult) Reset() {
 	*x = RecallResult{}
-	mi := &file_mnemos_v1_mnemos_proto_msgTypes[110]
+	mi := &file_mnemos_v1_mnemos_proto_msgTypes[120]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -7499,7 +8196,7 @@ func (x *RecallResult) String() string {
 func (*RecallResult) ProtoMessage() {}
 
 func (x *RecallResult) ProtoReflect() protoreflect.Message {
-	mi := &file_mnemos_v1_mnemos_proto_msgTypes[110]
+	mi := &file_mnemos_v1_mnemos_proto_msgTypes[120]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -7512,7 +8209,7 @@ func (x *RecallResult) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use RecallResult.ProtoReflect.Descriptor instead.
 func (*RecallResult) Descriptor() ([]byte, []int) {
-	return file_mnemos_v1_mnemos_proto_rawDescGZIP(), []int{110}
+	return file_mnemos_v1_mnemos_proto_rawDescGZIP(), []int{120}
 }
 
 func (x *RecallResult) GetBeliefId() string {
@@ -7576,7 +8273,7 @@ type RecallSufficiency struct {
 
 func (x *RecallSufficiency) Reset() {
 	*x = RecallSufficiency{}
-	mi := &file_mnemos_v1_mnemos_proto_msgTypes[111]
+	mi := &file_mnemos_v1_mnemos_proto_msgTypes[121]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -7588,7 +8285,7 @@ func (x *RecallSufficiency) String() string {
 func (*RecallSufficiency) ProtoMessage() {}
 
 func (x *RecallSufficiency) ProtoReflect() protoreflect.Message {
-	mi := &file_mnemos_v1_mnemos_proto_msgTypes[111]
+	mi := &file_mnemos_v1_mnemos_proto_msgTypes[121]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -7601,7 +8298,7 @@ func (x *RecallSufficiency) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use RecallSufficiency.ProtoReflect.Descriptor instead.
 func (*RecallSufficiency) Descriptor() ([]byte, []int) {
-	return file_mnemos_v1_mnemos_proto_rawDescGZIP(), []int{111}
+	return file_mnemos_v1_mnemos_proto_rawDescGZIP(), []int{121}
 }
 
 func (x *RecallSufficiency) GetConfidence() float64 {
@@ -7644,7 +8341,7 @@ type RecallEffort struct {
 
 func (x *RecallEffort) Reset() {
 	*x = RecallEffort{}
-	mi := &file_mnemos_v1_mnemos_proto_msgTypes[112]
+	mi := &file_mnemos_v1_mnemos_proto_msgTypes[122]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -7656,7 +8353,7 @@ func (x *RecallEffort) String() string {
 func (*RecallEffort) ProtoMessage() {}
 
 func (x *RecallEffort) ProtoReflect() protoreflect.Message {
-	mi := &file_mnemos_v1_mnemos_proto_msgTypes[112]
+	mi := &file_mnemos_v1_mnemos_proto_msgTypes[122]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -7669,7 +8366,7 @@ func (x *RecallEffort) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use RecallEffort.ProtoReflect.Descriptor instead.
 func (*RecallEffort) Descriptor() ([]byte, []int) {
-	return file_mnemos_v1_mnemos_proto_rawDescGZIP(), []int{112}
+	return file_mnemos_v1_mnemos_proto_rawDescGZIP(), []int{122}
 }
 
 func (x *RecallEffort) GetBudget() float64 {
@@ -7713,7 +8410,7 @@ type RecallConflict struct {
 
 func (x *RecallConflict) Reset() {
 	*x = RecallConflict{}
-	mi := &file_mnemos_v1_mnemos_proto_msgTypes[113]
+	mi := &file_mnemos_v1_mnemos_proto_msgTypes[123]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -7725,7 +8422,7 @@ func (x *RecallConflict) String() string {
 func (*RecallConflict) ProtoMessage() {}
 
 func (x *RecallConflict) ProtoReflect() protoreflect.Message {
-	mi := &file_mnemos_v1_mnemos_proto_msgTypes[113]
+	mi := &file_mnemos_v1_mnemos_proto_msgTypes[123]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -7738,7 +8435,7 @@ func (x *RecallConflict) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use RecallConflict.ProtoReflect.Descriptor instead.
 func (*RecallConflict) Descriptor() ([]byte, []int) {
-	return file_mnemos_v1_mnemos_proto_rawDescGZIP(), []int{113}
+	return file_mnemos_v1_mnemos_proto_rawDescGZIP(), []int{123}
 }
 
 func (x *RecallConflict) GetBeliefId() string {
@@ -7790,7 +8487,7 @@ type RecallResponse struct {
 
 func (x *RecallResponse) Reset() {
 	*x = RecallResponse{}
-	mi := &file_mnemos_v1_mnemos_proto_msgTypes[114]
+	mi := &file_mnemos_v1_mnemos_proto_msgTypes[124]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -7802,7 +8499,7 @@ func (x *RecallResponse) String() string {
 func (*RecallResponse) ProtoMessage() {}
 
 func (x *RecallResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_mnemos_v1_mnemos_proto_msgTypes[114]
+	mi := &file_mnemos_v1_mnemos_proto_msgTypes[124]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -7815,7 +8512,7 @@ func (x *RecallResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use RecallResponse.ProtoReflect.Descriptor instead.
 func (*RecallResponse) Descriptor() ([]byte, []int) {
-	return file_mnemos_v1_mnemos_proto_rawDescGZIP(), []int{114}
+	return file_mnemos_v1_mnemos_proto_rawDescGZIP(), []int{124}
 }
 
 func (x *RecallResponse) GetMode() string {
@@ -7872,7 +8569,7 @@ type MemoryBlock struct {
 
 func (x *MemoryBlock) Reset() {
 	*x = MemoryBlock{}
-	mi := &file_mnemos_v1_mnemos_proto_msgTypes[115]
+	mi := &file_mnemos_v1_mnemos_proto_msgTypes[125]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -7884,7 +8581,7 @@ func (x *MemoryBlock) String() string {
 func (*MemoryBlock) ProtoMessage() {}
 
 func (x *MemoryBlock) ProtoReflect() protoreflect.Message {
-	mi := &file_mnemos_v1_mnemos_proto_msgTypes[115]
+	mi := &file_mnemos_v1_mnemos_proto_msgTypes[125]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -7897,7 +8594,7 @@ func (x *MemoryBlock) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use MemoryBlock.ProtoReflect.Descriptor instead.
 func (*MemoryBlock) Descriptor() ([]byte, []int) {
-	return file_mnemos_v1_mnemos_proto_rawDescGZIP(), []int{115}
+	return file_mnemos_v1_mnemos_proto_rawDescGZIP(), []int{125}
 }
 
 func (x *MemoryBlock) GetOwner() string {
@@ -7937,7 +8634,7 @@ type GetBlocksRequest struct {
 
 func (x *GetBlocksRequest) Reset() {
 	*x = GetBlocksRequest{}
-	mi := &file_mnemos_v1_mnemos_proto_msgTypes[116]
+	mi := &file_mnemos_v1_mnemos_proto_msgTypes[126]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -7949,7 +8646,7 @@ func (x *GetBlocksRequest) String() string {
 func (*GetBlocksRequest) ProtoMessage() {}
 
 func (x *GetBlocksRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_mnemos_v1_mnemos_proto_msgTypes[116]
+	mi := &file_mnemos_v1_mnemos_proto_msgTypes[126]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -7962,7 +8659,7 @@ func (x *GetBlocksRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GetBlocksRequest.ProtoReflect.Descriptor instead.
 func (*GetBlocksRequest) Descriptor() ([]byte, []int) {
-	return file_mnemos_v1_mnemos_proto_rawDescGZIP(), []int{116}
+	return file_mnemos_v1_mnemos_proto_rawDescGZIP(), []int{126}
 }
 
 func (x *GetBlocksRequest) GetOwner() string {
@@ -7982,7 +8679,7 @@ type GetBlocksResponse struct {
 
 func (x *GetBlocksResponse) Reset() {
 	*x = GetBlocksResponse{}
-	mi := &file_mnemos_v1_mnemos_proto_msgTypes[117]
+	mi := &file_mnemos_v1_mnemos_proto_msgTypes[127]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -7994,7 +8691,7 @@ func (x *GetBlocksResponse) String() string {
 func (*GetBlocksResponse) ProtoMessage() {}
 
 func (x *GetBlocksResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_mnemos_v1_mnemos_proto_msgTypes[117]
+	mi := &file_mnemos_v1_mnemos_proto_msgTypes[127]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -8007,7 +8704,7 @@ func (x *GetBlocksResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GetBlocksResponse.ProtoReflect.Descriptor instead.
 func (*GetBlocksResponse) Descriptor() ([]byte, []int) {
-	return file_mnemos_v1_mnemos_proto_rawDescGZIP(), []int{117}
+	return file_mnemos_v1_mnemos_proto_rawDescGZIP(), []int{127}
 }
 
 func (x *GetBlocksResponse) GetOwner() string {
@@ -8036,7 +8733,7 @@ type SetBlockRequest struct {
 
 func (x *SetBlockRequest) Reset() {
 	*x = SetBlockRequest{}
-	mi := &file_mnemos_v1_mnemos_proto_msgTypes[118]
+	mi := &file_mnemos_v1_mnemos_proto_msgTypes[128]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -8048,7 +8745,7 @@ func (x *SetBlockRequest) String() string {
 func (*SetBlockRequest) ProtoMessage() {}
 
 func (x *SetBlockRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_mnemos_v1_mnemos_proto_msgTypes[118]
+	mi := &file_mnemos_v1_mnemos_proto_msgTypes[128]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -8061,7 +8758,7 @@ func (x *SetBlockRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use SetBlockRequest.ProtoReflect.Descriptor instead.
 func (*SetBlockRequest) Descriptor() ([]byte, []int) {
-	return file_mnemos_v1_mnemos_proto_rawDescGZIP(), []int{118}
+	return file_mnemos_v1_mnemos_proto_rawDescGZIP(), []int{128}
 }
 
 func (x *SetBlockRequest) GetOwner() string {
@@ -8102,7 +8799,7 @@ type SetBlockResponse struct {
 
 func (x *SetBlockResponse) Reset() {
 	*x = SetBlockResponse{}
-	mi := &file_mnemos_v1_mnemos_proto_msgTypes[119]
+	mi := &file_mnemos_v1_mnemos_proto_msgTypes[129]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -8114,7 +8811,7 @@ func (x *SetBlockResponse) String() string {
 func (*SetBlockResponse) ProtoMessage() {}
 
 func (x *SetBlockResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_mnemos_v1_mnemos_proto_msgTypes[119]
+	mi := &file_mnemos_v1_mnemos_proto_msgTypes[129]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -8127,7 +8824,7 @@ func (x *SetBlockResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use SetBlockResponse.ProtoReflect.Descriptor instead.
 func (*SetBlockResponse) Descriptor() ([]byte, []int) {
-	return file_mnemos_v1_mnemos_proto_rawDescGZIP(), []int{119}
+	return file_mnemos_v1_mnemos_proto_rawDescGZIP(), []int{129}
 }
 
 func (x *SetBlockResponse) GetOwner() string {
@@ -8152,7 +8849,7 @@ type SynthesizeRequest struct {
 
 func (x *SynthesizeRequest) Reset() {
 	*x = SynthesizeRequest{}
-	mi := &file_mnemos_v1_mnemos_proto_msgTypes[120]
+	mi := &file_mnemos_v1_mnemos_proto_msgTypes[130]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -8164,7 +8861,7 @@ func (x *SynthesizeRequest) String() string {
 func (*SynthesizeRequest) ProtoMessage() {}
 
 func (x *SynthesizeRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_mnemos_v1_mnemos_proto_msgTypes[120]
+	mi := &file_mnemos_v1_mnemos_proto_msgTypes[130]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -8177,7 +8874,7 @@ func (x *SynthesizeRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use SynthesizeRequest.ProtoReflect.Descriptor instead.
 func (*SynthesizeRequest) Descriptor() ([]byte, []int) {
-	return file_mnemos_v1_mnemos_proto_rawDescGZIP(), []int{120}
+	return file_mnemos_v1_mnemos_proto_rawDescGZIP(), []int{130}
 }
 
 type SynthesizeResponse struct {
@@ -8190,7 +8887,7 @@ type SynthesizeResponse struct {
 
 func (x *SynthesizeResponse) Reset() {
 	*x = SynthesizeResponse{}
-	mi := &file_mnemos_v1_mnemos_proto_msgTypes[121]
+	mi := &file_mnemos_v1_mnemos_proto_msgTypes[131]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -8202,7 +8899,7 @@ func (x *SynthesizeResponse) String() string {
 func (*SynthesizeResponse) ProtoMessage() {}
 
 func (x *SynthesizeResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_mnemos_v1_mnemos_proto_msgTypes[121]
+	mi := &file_mnemos_v1_mnemos_proto_msgTypes[131]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -8215,7 +8912,7 @@ func (x *SynthesizeResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use SynthesizeResponse.ProtoReflect.Descriptor instead.
 func (*SynthesizeResponse) Descriptor() ([]byte, []int) {
-	return file_mnemos_v1_mnemos_proto_rawDescGZIP(), []int{121}
+	return file_mnemos_v1_mnemos_proto_rawDescGZIP(), []int{131}
 }
 
 func (x *SynthesizeResponse) GetSchemasDerived() int32 {
@@ -8246,7 +8943,7 @@ type TimelineEpisode struct {
 
 func (x *TimelineEpisode) Reset() {
 	*x = TimelineEpisode{}
-	mi := &file_mnemos_v1_mnemos_proto_msgTypes[122]
+	mi := &file_mnemos_v1_mnemos_proto_msgTypes[132]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -8258,7 +8955,7 @@ func (x *TimelineEpisode) String() string {
 func (*TimelineEpisode) ProtoMessage() {}
 
 func (x *TimelineEpisode) ProtoReflect() protoreflect.Message {
-	mi := &file_mnemos_v1_mnemos_proto_msgTypes[122]
+	mi := &file_mnemos_v1_mnemos_proto_msgTypes[132]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -8271,7 +8968,7 @@ func (x *TimelineEpisode) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use TimelineEpisode.ProtoReflect.Descriptor instead.
 func (*TimelineEpisode) Descriptor() ([]byte, []int) {
-	return file_mnemos_v1_mnemos_proto_rawDescGZIP(), []int{122}
+	return file_mnemos_v1_mnemos_proto_rawDescGZIP(), []int{132}
 }
 
 func (x *TimelineEpisode) GetId() string {
@@ -8329,7 +9026,7 @@ type TimelineRequest struct {
 
 func (x *TimelineRequest) Reset() {
 	*x = TimelineRequest{}
-	mi := &file_mnemos_v1_mnemos_proto_msgTypes[123]
+	mi := &file_mnemos_v1_mnemos_proto_msgTypes[133]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -8341,7 +9038,7 @@ func (x *TimelineRequest) String() string {
 func (*TimelineRequest) ProtoMessage() {}
 
 func (x *TimelineRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_mnemos_v1_mnemos_proto_msgTypes[123]
+	mi := &file_mnemos_v1_mnemos_proto_msgTypes[133]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -8354,7 +9051,7 @@ func (x *TimelineRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use TimelineRequest.ProtoReflect.Descriptor instead.
 func (*TimelineRequest) Descriptor() ([]byte, []int) {
-	return file_mnemos_v1_mnemos_proto_rawDescGZIP(), []int{123}
+	return file_mnemos_v1_mnemos_proto_rawDescGZIP(), []int{133}
 }
 
 func (x *TimelineRequest) GetRunId() string {
@@ -8401,7 +9098,7 @@ type TimelineResponse struct {
 
 func (x *TimelineResponse) Reset() {
 	*x = TimelineResponse{}
-	mi := &file_mnemos_v1_mnemos_proto_msgTypes[124]
+	mi := &file_mnemos_v1_mnemos_proto_msgTypes[134]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -8413,7 +9110,7 @@ func (x *TimelineResponse) String() string {
 func (*TimelineResponse) ProtoMessage() {}
 
 func (x *TimelineResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_mnemos_v1_mnemos_proto_msgTypes[124]
+	mi := &file_mnemos_v1_mnemos_proto_msgTypes[134]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -8426,7 +9123,7 @@ func (x *TimelineResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use TimelineResponse.ProtoReflect.Descriptor instead.
 func (*TimelineResponse) Descriptor() ([]byte, []int) {
-	return file_mnemos_v1_mnemos_proto_rawDescGZIP(), []int{124}
+	return file_mnemos_v1_mnemos_proto_rawDescGZIP(), []int{134}
 }
 
 func (x *TimelineResponse) GetEpisodes() []*TimelineEpisode {
@@ -8452,7 +9149,7 @@ type MemorySignal struct {
 
 func (x *MemorySignal) Reset() {
 	*x = MemorySignal{}
-	mi := &file_mnemos_v1_mnemos_proto_msgTypes[125]
+	mi := &file_mnemos_v1_mnemos_proto_msgTypes[135]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -8464,7 +9161,7 @@ func (x *MemorySignal) String() string {
 func (*MemorySignal) ProtoMessage() {}
 
 func (x *MemorySignal) ProtoReflect() protoreflect.Message {
-	mi := &file_mnemos_v1_mnemos_proto_msgTypes[125]
+	mi := &file_mnemos_v1_mnemos_proto_msgTypes[135]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -8477,7 +9174,7 @@ func (x *MemorySignal) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use MemorySignal.ProtoReflect.Descriptor instead.
 func (*MemorySignal) Descriptor() ([]byte, []int) {
-	return file_mnemos_v1_mnemos_proto_rawDescGZIP(), []int{125}
+	return file_mnemos_v1_mnemos_proto_rawDescGZIP(), []int{135}
 }
 
 func (x *MemorySignal) GetPattern() string {
@@ -8547,7 +9244,7 @@ type SignalsRequest struct {
 
 func (x *SignalsRequest) Reset() {
 	*x = SignalsRequest{}
-	mi := &file_mnemos_v1_mnemos_proto_msgTypes[126]
+	mi := &file_mnemos_v1_mnemos_proto_msgTypes[136]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -8559,7 +9256,7 @@ func (x *SignalsRequest) String() string {
 func (*SignalsRequest) ProtoMessage() {}
 
 func (x *SignalsRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_mnemos_v1_mnemos_proto_msgTypes[126]
+	mi := &file_mnemos_v1_mnemos_proto_msgTypes[136]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -8572,7 +9269,7 @@ func (x *SignalsRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use SignalsRequest.ProtoReflect.Descriptor instead.
 func (*SignalsRequest) Descriptor() ([]byte, []int) {
-	return file_mnemos_v1_mnemos_proto_rawDescGZIP(), []int{126}
+	return file_mnemos_v1_mnemos_proto_rawDescGZIP(), []int{136}
 }
 
 func (x *SignalsRequest) GetRunId() string {
@@ -8605,7 +9302,7 @@ type SignalsResponse struct {
 
 func (x *SignalsResponse) Reset() {
 	*x = SignalsResponse{}
-	mi := &file_mnemos_v1_mnemos_proto_msgTypes[127]
+	mi := &file_mnemos_v1_mnemos_proto_msgTypes[137]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -8617,7 +9314,7 @@ func (x *SignalsResponse) String() string {
 func (*SignalsResponse) ProtoMessage() {}
 
 func (x *SignalsResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_mnemos_v1_mnemos_proto_msgTypes[127]
+	mi := &file_mnemos_v1_mnemos_proto_msgTypes[137]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -8630,7 +9327,7 @@ func (x *SignalsResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use SignalsResponse.ProtoReflect.Descriptor instead.
 func (*SignalsResponse) Descriptor() ([]byte, []int) {
-	return file_mnemos_v1_mnemos_proto_rawDescGZIP(), []int{127}
+	return file_mnemos_v1_mnemos_proto_rawDescGZIP(), []int{137}
 }
 
 func (x *SignalsResponse) GetSignals() []*MemorySignal {
@@ -8653,7 +9350,7 @@ type ProcessTextRequest struct {
 
 func (x *ProcessTextRequest) Reset() {
 	*x = ProcessTextRequest{}
-	mi := &file_mnemos_v1_mnemos_proto_msgTypes[128]
+	mi := &file_mnemos_v1_mnemos_proto_msgTypes[138]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -8665,7 +9362,7 @@ func (x *ProcessTextRequest) String() string {
 func (*ProcessTextRequest) ProtoMessage() {}
 
 func (x *ProcessTextRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_mnemos_v1_mnemos_proto_msgTypes[128]
+	mi := &file_mnemos_v1_mnemos_proto_msgTypes[138]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -8678,7 +9375,7 @@ func (x *ProcessTextRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ProcessTextRequest.ProtoReflect.Descriptor instead.
 func (*ProcessTextRequest) Descriptor() ([]byte, []int) {
-	return file_mnemos_v1_mnemos_proto_rawDescGZIP(), []int{128}
+	return file_mnemos_v1_mnemos_proto_rawDescGZIP(), []int{138}
 }
 
 func (x *ProcessTextRequest) GetText() string {
@@ -8717,7 +9414,7 @@ type ProcessTextResponse struct {
 
 func (x *ProcessTextResponse) Reset() {
 	*x = ProcessTextResponse{}
-	mi := &file_mnemos_v1_mnemos_proto_msgTypes[129]
+	mi := &file_mnemos_v1_mnemos_proto_msgTypes[139]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -8729,7 +9426,7 @@ func (x *ProcessTextResponse) String() string {
 func (*ProcessTextResponse) ProtoMessage() {}
 
 func (x *ProcessTextResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_mnemos_v1_mnemos_proto_msgTypes[129]
+	mi := &file_mnemos_v1_mnemos_proto_msgTypes[139]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -8742,7 +9439,7 @@ func (x *ProcessTextResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ProcessTextResponse.ProtoReflect.Descriptor instead.
 func (*ProcessTextResponse) Descriptor() ([]byte, []int) {
-	return file_mnemos_v1_mnemos_proto_rawDescGZIP(), []int{129}
+	return file_mnemos_v1_mnemos_proto_rawDescGZIP(), []int{139}
 }
 
 func (x *ProcessTextResponse) GetRunId() string {
@@ -8813,7 +9510,7 @@ type SearchRequest struct {
 
 func (x *SearchRequest) Reset() {
 	*x = SearchRequest{}
-	mi := &file_mnemos_v1_mnemos_proto_msgTypes[130]
+	mi := &file_mnemos_v1_mnemos_proto_msgTypes[140]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -8825,7 +9522,7 @@ func (x *SearchRequest) String() string {
 func (*SearchRequest) ProtoMessage() {}
 
 func (x *SearchRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_mnemos_v1_mnemos_proto_msgTypes[130]
+	mi := &file_mnemos_v1_mnemos_proto_msgTypes[140]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -8838,7 +9535,7 @@ func (x *SearchRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use SearchRequest.ProtoReflect.Descriptor instead.
 func (*SearchRequest) Descriptor() ([]byte, []int) {
-	return file_mnemos_v1_mnemos_proto_rawDescGZIP(), []int{130}
+	return file_mnemos_v1_mnemos_proto_rawDescGZIP(), []int{140}
 }
 
 func (x *SearchRequest) GetQuery() string {
@@ -8932,7 +9629,7 @@ type SearchBelief struct {
 
 func (x *SearchBelief) Reset() {
 	*x = SearchBelief{}
-	mi := &file_mnemos_v1_mnemos_proto_msgTypes[131]
+	mi := &file_mnemos_v1_mnemos_proto_msgTypes[141]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -8944,7 +9641,7 @@ func (x *SearchBelief) String() string {
 func (*SearchBelief) ProtoMessage() {}
 
 func (x *SearchBelief) ProtoReflect() protoreflect.Message {
-	mi := &file_mnemos_v1_mnemos_proto_msgTypes[131]
+	mi := &file_mnemos_v1_mnemos_proto_msgTypes[141]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -8957,7 +9654,7 @@ func (x *SearchBelief) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use SearchBelief.ProtoReflect.Descriptor instead.
 func (*SearchBelief) Descriptor() ([]byte, []int) {
-	return file_mnemos_v1_mnemos_proto_rawDescGZIP(), []int{131}
+	return file_mnemos_v1_mnemos_proto_rawDescGZIP(), []int{141}
 }
 
 func (x *SearchBelief) GetId() string {
@@ -9016,7 +9713,7 @@ type SearchVerdict struct {
 
 func (x *SearchVerdict) Reset() {
 	*x = SearchVerdict{}
-	mi := &file_mnemos_v1_mnemos_proto_msgTypes[132]
+	mi := &file_mnemos_v1_mnemos_proto_msgTypes[142]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -9028,7 +9725,7 @@ func (x *SearchVerdict) String() string {
 func (*SearchVerdict) ProtoMessage() {}
 
 func (x *SearchVerdict) ProtoReflect() protoreflect.Message {
-	mi := &file_mnemos_v1_mnemos_proto_msgTypes[132]
+	mi := &file_mnemos_v1_mnemos_proto_msgTypes[142]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -9041,7 +9738,7 @@ func (x *SearchVerdict) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use SearchVerdict.ProtoReflect.Descriptor instead.
 func (*SearchVerdict) Descriptor() ([]byte, []int) {
-	return file_mnemos_v1_mnemos_proto_rawDescGZIP(), []int{132}
+	return file_mnemos_v1_mnemos_proto_rawDescGZIP(), []int{142}
 }
 
 func (x *SearchVerdict) GetWinnerBeliefId() string {
@@ -9102,7 +9799,7 @@ type SearchResponse struct {
 
 func (x *SearchResponse) Reset() {
 	*x = SearchResponse{}
-	mi := &file_mnemos_v1_mnemos_proto_msgTypes[133]
+	mi := &file_mnemos_v1_mnemos_proto_msgTypes[143]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -9114,7 +9811,7 @@ func (x *SearchResponse) String() string {
 func (*SearchResponse) ProtoMessage() {}
 
 func (x *SearchResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_mnemos_v1_mnemos_proto_msgTypes[133]
+	mi := &file_mnemos_v1_mnemos_proto_msgTypes[143]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -9127,7 +9824,7 @@ func (x *SearchResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use SearchResponse.ProtoReflect.Descriptor instead.
 func (*SearchResponse) Descriptor() ([]byte, []int) {
-	return file_mnemos_v1_mnemos_proto_rawDescGZIP(), []int{133}
+	return file_mnemos_v1_mnemos_proto_rawDescGZIP(), []int{143}
 }
 
 func (x *SearchResponse) GetQuery() string {
@@ -9197,7 +9894,7 @@ type PassagesRequest struct {
 
 func (x *PassagesRequest) Reset() {
 	*x = PassagesRequest{}
-	mi := &file_mnemos_v1_mnemos_proto_msgTypes[134]
+	mi := &file_mnemos_v1_mnemos_proto_msgTypes[144]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -9209,7 +9906,7 @@ func (x *PassagesRequest) String() string {
 func (*PassagesRequest) ProtoMessage() {}
 
 func (x *PassagesRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_mnemos_v1_mnemos_proto_msgTypes[134]
+	mi := &file_mnemos_v1_mnemos_proto_msgTypes[144]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -9222,7 +9919,7 @@ func (x *PassagesRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use PassagesRequest.ProtoReflect.Descriptor instead.
 func (*PassagesRequest) Descriptor() ([]byte, []int) {
-	return file_mnemos_v1_mnemos_proto_rawDescGZIP(), []int{134}
+	return file_mnemos_v1_mnemos_proto_rawDescGZIP(), []int{144}
 }
 
 func (x *PassagesRequest) GetQuery() string {
@@ -9259,7 +9956,7 @@ type Passage struct {
 
 func (x *Passage) Reset() {
 	*x = Passage{}
-	mi := &file_mnemos_v1_mnemos_proto_msgTypes[135]
+	mi := &file_mnemos_v1_mnemos_proto_msgTypes[145]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -9271,7 +9968,7 @@ func (x *Passage) String() string {
 func (*Passage) ProtoMessage() {}
 
 func (x *Passage) ProtoReflect() protoreflect.Message {
-	mi := &file_mnemos_v1_mnemos_proto_msgTypes[135]
+	mi := &file_mnemos_v1_mnemos_proto_msgTypes[145]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -9284,7 +9981,7 @@ func (x *Passage) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use Passage.ProtoReflect.Descriptor instead.
 func (*Passage) Descriptor() ([]byte, []int) {
-	return file_mnemos_v1_mnemos_proto_rawDescGZIP(), []int{135}
+	return file_mnemos_v1_mnemos_proto_rawDescGZIP(), []int{145}
 }
 
 func (x *Passage) GetEpisodeId() string {
@@ -9331,7 +10028,7 @@ type PassagesResponse struct {
 
 func (x *PassagesResponse) Reset() {
 	*x = PassagesResponse{}
-	mi := &file_mnemos_v1_mnemos_proto_msgTypes[136]
+	mi := &file_mnemos_v1_mnemos_proto_msgTypes[146]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -9343,7 +10040,7 @@ func (x *PassagesResponse) String() string {
 func (*PassagesResponse) ProtoMessage() {}
 
 func (x *PassagesResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_mnemos_v1_mnemos_proto_msgTypes[136]
+	mi := &file_mnemos_v1_mnemos_proto_msgTypes[146]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -9356,7 +10053,7 @@ func (x *PassagesResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use PassagesResponse.ProtoReflect.Descriptor instead.
 func (*PassagesResponse) Descriptor() ([]byte, []int) {
-	return file_mnemos_v1_mnemos_proto_rawDescGZIP(), []int{136}
+	return file_mnemos_v1_mnemos_proto_rawDescGZIP(), []int{146}
 }
 
 func (x *PassagesResponse) GetPassages() []*Passage {
@@ -9377,7 +10074,7 @@ type ContextBlockRequest struct {
 
 func (x *ContextBlockRequest) Reset() {
 	*x = ContextBlockRequest{}
-	mi := &file_mnemos_v1_mnemos_proto_msgTypes[137]
+	mi := &file_mnemos_v1_mnemos_proto_msgTypes[147]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -9389,7 +10086,7 @@ func (x *ContextBlockRequest) String() string {
 func (*ContextBlockRequest) ProtoMessage() {}
 
 func (x *ContextBlockRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_mnemos_v1_mnemos_proto_msgTypes[137]
+	mi := &file_mnemos_v1_mnemos_proto_msgTypes[147]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -9402,7 +10099,7 @@ func (x *ContextBlockRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ContextBlockRequest.ProtoReflect.Descriptor instead.
 func (*ContextBlockRequest) Descriptor() ([]byte, []int) {
-	return file_mnemos_v1_mnemos_proto_rawDescGZIP(), []int{137}
+	return file_mnemos_v1_mnemos_proto_rawDescGZIP(), []int{147}
 }
 
 func (x *ContextBlockRequest) GetRunId() string {
@@ -9436,7 +10133,7 @@ type ContextBlockResponse struct {
 
 func (x *ContextBlockResponse) Reset() {
 	*x = ContextBlockResponse{}
-	mi := &file_mnemos_v1_mnemos_proto_msgTypes[138]
+	mi := &file_mnemos_v1_mnemos_proto_msgTypes[148]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -9448,7 +10145,7 @@ func (x *ContextBlockResponse) String() string {
 func (*ContextBlockResponse) ProtoMessage() {}
 
 func (x *ContextBlockResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_mnemos_v1_mnemos_proto_msgTypes[138]
+	mi := &file_mnemos_v1_mnemos_proto_msgTypes[148]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -9461,7 +10158,7 @@ func (x *ContextBlockResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ContextBlockResponse.ProtoReflect.Descriptor instead.
 func (*ContextBlockResponse) Descriptor() ([]byte, []int) {
-	return file_mnemos_v1_mnemos_proto_rawDescGZIP(), []int{138}
+	return file_mnemos_v1_mnemos_proto_rawDescGZIP(), []int{148}
 }
 
 func (x *ContextBlockResponse) GetRunId() string {
@@ -9486,7 +10183,7 @@ type PredictiveErrorRequest struct {
 
 func (x *PredictiveErrorRequest) Reset() {
 	*x = PredictiveErrorRequest{}
-	mi := &file_mnemos_v1_mnemos_proto_msgTypes[139]
+	mi := &file_mnemos_v1_mnemos_proto_msgTypes[149]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -9498,7 +10195,7 @@ func (x *PredictiveErrorRequest) String() string {
 func (*PredictiveErrorRequest) ProtoMessage() {}
 
 func (x *PredictiveErrorRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_mnemos_v1_mnemos_proto_msgTypes[139]
+	mi := &file_mnemos_v1_mnemos_proto_msgTypes[149]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -9511,7 +10208,7 @@ func (x *PredictiveErrorRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use PredictiveErrorRequest.ProtoReflect.Descriptor instead.
 func (*PredictiveErrorRequest) Descriptor() ([]byte, []int) {
-	return file_mnemos_v1_mnemos_proto_rawDescGZIP(), []int{139}
+	return file_mnemos_v1_mnemos_proto_rawDescGZIP(), []int{149}
 }
 
 type PredictiveErrorLevel struct {
@@ -9526,7 +10223,7 @@ type PredictiveErrorLevel struct {
 
 func (x *PredictiveErrorLevel) Reset() {
 	*x = PredictiveErrorLevel{}
-	mi := &file_mnemos_v1_mnemos_proto_msgTypes[140]
+	mi := &file_mnemos_v1_mnemos_proto_msgTypes[150]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -9538,7 +10235,7 @@ func (x *PredictiveErrorLevel) String() string {
 func (*PredictiveErrorLevel) ProtoMessage() {}
 
 func (x *PredictiveErrorLevel) ProtoReflect() protoreflect.Message {
-	mi := &file_mnemos_v1_mnemos_proto_msgTypes[140]
+	mi := &file_mnemos_v1_mnemos_proto_msgTypes[150]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -9551,7 +10248,7 @@ func (x *PredictiveErrorLevel) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use PredictiveErrorLevel.ProtoReflect.Descriptor instead.
 func (*PredictiveErrorLevel) Descriptor() ([]byte, []int) {
-	return file_mnemos_v1_mnemos_proto_rawDescGZIP(), []int{140}
+	return file_mnemos_v1_mnemos_proto_rawDescGZIP(), []int{150}
 }
 
 func (x *PredictiveErrorLevel) GetLevel() string {
@@ -9597,7 +10294,7 @@ type PredictiveErrorResponse struct {
 
 func (x *PredictiveErrorResponse) Reset() {
 	*x = PredictiveErrorResponse{}
-	mi := &file_mnemos_v1_mnemos_proto_msgTypes[141]
+	mi := &file_mnemos_v1_mnemos_proto_msgTypes[151]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -9609,7 +10306,7 @@ func (x *PredictiveErrorResponse) String() string {
 func (*PredictiveErrorResponse) ProtoMessage() {}
 
 func (x *PredictiveErrorResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_mnemos_v1_mnemos_proto_msgTypes[141]
+	mi := &file_mnemos_v1_mnemos_proto_msgTypes[151]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -9622,7 +10319,7 @@ func (x *PredictiveErrorResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use PredictiveErrorResponse.ProtoReflect.Descriptor instead.
 func (*PredictiveErrorResponse) Descriptor() ([]byte, []int) {
-	return file_mnemos_v1_mnemos_proto_rawDescGZIP(), []int{141}
+	return file_mnemos_v1_mnemos_proto_rawDescGZIP(), []int{151}
 }
 
 func (x *PredictiveErrorResponse) GetLevels() []*PredictiveErrorLevel {
@@ -9672,7 +10369,7 @@ type AttributedSurprise struct {
 
 func (x *AttributedSurprise) Reset() {
 	*x = AttributedSurprise{}
-	mi := &file_mnemos_v1_mnemos_proto_msgTypes[142]
+	mi := &file_mnemos_v1_mnemos_proto_msgTypes[152]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -9684,7 +10381,7 @@ func (x *AttributedSurprise) String() string {
 func (*AttributedSurprise) ProtoMessage() {}
 
 func (x *AttributedSurprise) ProtoReflect() protoreflect.Message {
-	mi := &file_mnemos_v1_mnemos_proto_msgTypes[142]
+	mi := &file_mnemos_v1_mnemos_proto_msgTypes[152]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -9697,7 +10394,7 @@ func (x *AttributedSurprise) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use AttributedSurprise.ProtoReflect.Descriptor instead.
 func (*AttributedSurprise) Descriptor() ([]byte, []int) {
-	return file_mnemos_v1_mnemos_proto_rawDescGZIP(), []int{142}
+	return file_mnemos_v1_mnemos_proto_rawDescGZIP(), []int{152}
 }
 
 func (x *AttributedSurprise) GetClaimId() string {
@@ -9738,7 +10435,7 @@ type BrainHealthRequest struct {
 
 func (x *BrainHealthRequest) Reset() {
 	*x = BrainHealthRequest{}
-	mi := &file_mnemos_v1_mnemos_proto_msgTypes[143]
+	mi := &file_mnemos_v1_mnemos_proto_msgTypes[153]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -9750,7 +10447,7 @@ func (x *BrainHealthRequest) String() string {
 func (*BrainHealthRequest) ProtoMessage() {}
 
 func (x *BrainHealthRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_mnemos_v1_mnemos_proto_msgTypes[143]
+	mi := &file_mnemos_v1_mnemos_proto_msgTypes[153]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -9763,7 +10460,7 @@ func (x *BrainHealthRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use BrainHealthRequest.ProtoReflect.Descriptor instead.
 func (*BrainHealthRequest) Descriptor() ([]byte, []int) {
-	return file_mnemos_v1_mnemos_proto_rawDescGZIP(), []int{143}
+	return file_mnemos_v1_mnemos_proto_rawDescGZIP(), []int{153}
 }
 
 func (x *BrainHealthRequest) GetFull() bool {
@@ -9785,7 +10482,7 @@ type Vital struct {
 
 func (x *Vital) Reset() {
 	*x = Vital{}
-	mi := &file_mnemos_v1_mnemos_proto_msgTypes[144]
+	mi := &file_mnemos_v1_mnemos_proto_msgTypes[154]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -9797,7 +10494,7 @@ func (x *Vital) String() string {
 func (*Vital) ProtoMessage() {}
 
 func (x *Vital) ProtoReflect() protoreflect.Message {
-	mi := &file_mnemos_v1_mnemos_proto_msgTypes[144]
+	mi := &file_mnemos_v1_mnemos_proto_msgTypes[154]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -9810,7 +10507,7 @@ func (x *Vital) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use Vital.ProtoReflect.Descriptor instead.
 func (*Vital) Descriptor() ([]byte, []int) {
-	return file_mnemos_v1_mnemos_proto_rawDescGZIP(), []int{144}
+	return file_mnemos_v1_mnemos_proto_rawDescGZIP(), []int{154}
 }
 
 func (x *Vital) GetName() string {
@@ -9853,7 +10550,7 @@ type Pathology struct {
 
 func (x *Pathology) Reset() {
 	*x = Pathology{}
-	mi := &file_mnemos_v1_mnemos_proto_msgTypes[145]
+	mi := &file_mnemos_v1_mnemos_proto_msgTypes[155]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -9865,7 +10562,7 @@ func (x *Pathology) String() string {
 func (*Pathology) ProtoMessage() {}
 
 func (x *Pathology) ProtoReflect() protoreflect.Message {
-	mi := &file_mnemos_v1_mnemos_proto_msgTypes[145]
+	mi := &file_mnemos_v1_mnemos_proto_msgTypes[155]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -9878,7 +10575,7 @@ func (x *Pathology) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use Pathology.ProtoReflect.Descriptor instead.
 func (*Pathology) Descriptor() ([]byte, []int) {
-	return file_mnemos_v1_mnemos_proto_rawDescGZIP(), []int{145}
+	return file_mnemos_v1_mnemos_proto_rawDescGZIP(), []int{155}
 }
 
 func (x *Pathology) GetKind() string {
@@ -9920,7 +10617,7 @@ type VitalEstimate struct {
 
 func (x *VitalEstimate) Reset() {
 	*x = VitalEstimate{}
-	mi := &file_mnemos_v1_mnemos_proto_msgTypes[146]
+	mi := &file_mnemos_v1_mnemos_proto_msgTypes[156]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -9932,7 +10629,7 @@ func (x *VitalEstimate) String() string {
 func (*VitalEstimate) ProtoMessage() {}
 
 func (x *VitalEstimate) ProtoReflect() protoreflect.Message {
-	mi := &file_mnemos_v1_mnemos_proto_msgTypes[146]
+	mi := &file_mnemos_v1_mnemos_proto_msgTypes[156]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -9945,7 +10642,7 @@ func (x *VitalEstimate) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use VitalEstimate.ProtoReflect.Descriptor instead.
 func (*VitalEstimate) Descriptor() ([]byte, []int) {
-	return file_mnemos_v1_mnemos_proto_rawDescGZIP(), []int{146}
+	return file_mnemos_v1_mnemos_proto_rawDescGZIP(), []int{156}
 }
 
 func (x *VitalEstimate) GetSampleSize() int32 {
@@ -9983,7 +10680,7 @@ type BrainHealthResponse struct {
 
 func (x *BrainHealthResponse) Reset() {
 	*x = BrainHealthResponse{}
-	mi := &file_mnemos_v1_mnemos_proto_msgTypes[147]
+	mi := &file_mnemos_v1_mnemos_proto_msgTypes[157]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -9995,7 +10692,7 @@ func (x *BrainHealthResponse) String() string {
 func (*BrainHealthResponse) ProtoMessage() {}
 
 func (x *BrainHealthResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_mnemos_v1_mnemos_proto_msgTypes[147]
+	mi := &file_mnemos_v1_mnemos_proto_msgTypes[157]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -10008,7 +10705,7 @@ func (x *BrainHealthResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use BrainHealthResponse.ProtoReflect.Descriptor instead.
 func (*BrainHealthResponse) Descriptor() ([]byte, []int) {
-	return file_mnemos_v1_mnemos_proto_rawDescGZIP(), []int{147}
+	return file_mnemos_v1_mnemos_proto_rawDescGZIP(), []int{157}
 }
 
 func (x *BrainHealthResponse) GetStatus() string {
@@ -10069,7 +10766,7 @@ type Expectation struct {
 
 func (x *Expectation) Reset() {
 	*x = Expectation{}
-	mi := &file_mnemos_v1_mnemos_proto_msgTypes[148]
+	mi := &file_mnemos_v1_mnemos_proto_msgTypes[158]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -10081,7 +10778,7 @@ func (x *Expectation) String() string {
 func (*Expectation) ProtoMessage() {}
 
 func (x *Expectation) ProtoReflect() protoreflect.Message {
-	mi := &file_mnemos_v1_mnemos_proto_msgTypes[148]
+	mi := &file_mnemos_v1_mnemos_proto_msgTypes[158]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -10094,7 +10791,7 @@ func (x *Expectation) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use Expectation.ProtoReflect.Descriptor instead.
 func (*Expectation) Descriptor() ([]byte, []int) {
-	return file_mnemos_v1_mnemos_proto_rawDescGZIP(), []int{148}
+	return file_mnemos_v1_mnemos_proto_rawDescGZIP(), []int{158}
 }
 
 func (x *Expectation) GetBeliefId() string {
@@ -10165,7 +10862,7 @@ type SetExpectationRequest struct {
 
 func (x *SetExpectationRequest) Reset() {
 	*x = SetExpectationRequest{}
-	mi := &file_mnemos_v1_mnemos_proto_msgTypes[149]
+	mi := &file_mnemos_v1_mnemos_proto_msgTypes[159]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -10177,7 +10874,7 @@ func (x *SetExpectationRequest) String() string {
 func (*SetExpectationRequest) ProtoMessage() {}
 
 func (x *SetExpectationRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_mnemos_v1_mnemos_proto_msgTypes[149]
+	mi := &file_mnemos_v1_mnemos_proto_msgTypes[159]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -10190,7 +10887,7 @@ func (x *SetExpectationRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use SetExpectationRequest.ProtoReflect.Descriptor instead.
 func (*SetExpectationRequest) Descriptor() ([]byte, []int) {
-	return file_mnemos_v1_mnemos_proto_rawDescGZIP(), []int{149}
+	return file_mnemos_v1_mnemos_proto_rawDescGZIP(), []int{159}
 }
 
 func (x *SetExpectationRequest) GetBeliefId() string {
@@ -10230,7 +10927,7 @@ type GetExpectationRequest struct {
 
 func (x *GetExpectationRequest) Reset() {
 	*x = GetExpectationRequest{}
-	mi := &file_mnemos_v1_mnemos_proto_msgTypes[150]
+	mi := &file_mnemos_v1_mnemos_proto_msgTypes[160]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -10242,7 +10939,7 @@ func (x *GetExpectationRequest) String() string {
 func (*GetExpectationRequest) ProtoMessage() {}
 
 func (x *GetExpectationRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_mnemos_v1_mnemos_proto_msgTypes[150]
+	mi := &file_mnemos_v1_mnemos_proto_msgTypes[160]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -10255,7 +10952,7 @@ func (x *GetExpectationRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GetExpectationRequest.ProtoReflect.Descriptor instead.
 func (*GetExpectationRequest) Descriptor() ([]byte, []int) {
-	return file_mnemos_v1_mnemos_proto_rawDescGZIP(), []int{150}
+	return file_mnemos_v1_mnemos_proto_rawDescGZIP(), []int{160}
 }
 
 func (x *GetExpectationRequest) GetBeliefId() string {
@@ -10275,7 +10972,7 @@ type RecordObservationRequest struct {
 
 func (x *RecordObservationRequest) Reset() {
 	*x = RecordObservationRequest{}
-	mi := &file_mnemos_v1_mnemos_proto_msgTypes[151]
+	mi := &file_mnemos_v1_mnemos_proto_msgTypes[161]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -10287,7 +10984,7 @@ func (x *RecordObservationRequest) String() string {
 func (*RecordObservationRequest) ProtoMessage() {}
 
 func (x *RecordObservationRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_mnemos_v1_mnemos_proto_msgTypes[151]
+	mi := &file_mnemos_v1_mnemos_proto_msgTypes[161]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -10300,7 +10997,7 @@ func (x *RecordObservationRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use RecordObservationRequest.ProtoReflect.Descriptor instead.
 func (*RecordObservationRequest) Descriptor() ([]byte, []int) {
-	return file_mnemos_v1_mnemos_proto_rawDescGZIP(), []int{151}
+	return file_mnemos_v1_mnemos_proto_rawDescGZIP(), []int{161}
 }
 
 func (x *RecordObservationRequest) GetBeliefId() string {
@@ -10327,7 +11024,7 @@ type RecordDecisionObservationRequest struct {
 
 func (x *RecordDecisionObservationRequest) Reset() {
 	*x = RecordDecisionObservationRequest{}
-	mi := &file_mnemos_v1_mnemos_proto_msgTypes[152]
+	mi := &file_mnemos_v1_mnemos_proto_msgTypes[162]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -10339,7 +11036,7 @@ func (x *RecordDecisionObservationRequest) String() string {
 func (*RecordDecisionObservationRequest) ProtoMessage() {}
 
 func (x *RecordDecisionObservationRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_mnemos_v1_mnemos_proto_msgTypes[152]
+	mi := &file_mnemos_v1_mnemos_proto_msgTypes[162]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -10352,7 +11049,7 @@ func (x *RecordDecisionObservationRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use RecordDecisionObservationRequest.ProtoReflect.Descriptor instead.
 func (*RecordDecisionObservationRequest) Descriptor() ([]byte, []int) {
-	return file_mnemos_v1_mnemos_proto_rawDescGZIP(), []int{152}
+	return file_mnemos_v1_mnemos_proto_rawDescGZIP(), []int{162}
 }
 
 func (x *RecordDecisionObservationRequest) GetDecisionId() string {
@@ -10377,7 +11074,7 @@ type ReconcileExpectationsRequest struct {
 
 func (x *ReconcileExpectationsRequest) Reset() {
 	*x = ReconcileExpectationsRequest{}
-	mi := &file_mnemos_v1_mnemos_proto_msgTypes[153]
+	mi := &file_mnemos_v1_mnemos_proto_msgTypes[163]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -10389,7 +11086,7 @@ func (x *ReconcileExpectationsRequest) String() string {
 func (*ReconcileExpectationsRequest) ProtoMessage() {}
 
 func (x *ReconcileExpectationsRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_mnemos_v1_mnemos_proto_msgTypes[153]
+	mi := &file_mnemos_v1_mnemos_proto_msgTypes[163]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -10402,7 +11099,7 @@ func (x *ReconcileExpectationsRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ReconcileExpectationsRequest.ProtoReflect.Descriptor instead.
 func (*ReconcileExpectationsRequest) Descriptor() ([]byte, []int) {
-	return file_mnemos_v1_mnemos_proto_rawDescGZIP(), []int{153}
+	return file_mnemos_v1_mnemos_proto_rawDescGZIP(), []int{163}
 }
 
 type Reconciliation struct {
@@ -10424,7 +11121,7 @@ type Reconciliation struct {
 
 func (x *Reconciliation) Reset() {
 	*x = Reconciliation{}
-	mi := &file_mnemos_v1_mnemos_proto_msgTypes[154]
+	mi := &file_mnemos_v1_mnemos_proto_msgTypes[164]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -10436,7 +11133,7 @@ func (x *Reconciliation) String() string {
 func (*Reconciliation) ProtoMessage() {}
 
 func (x *Reconciliation) ProtoReflect() protoreflect.Message {
-	mi := &file_mnemos_v1_mnemos_proto_msgTypes[154]
+	mi := &file_mnemos_v1_mnemos_proto_msgTypes[164]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -10449,7 +11146,7 @@ func (x *Reconciliation) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use Reconciliation.ProtoReflect.Descriptor instead.
 func (*Reconciliation) Descriptor() ([]byte, []int) {
-	return file_mnemos_v1_mnemos_proto_rawDescGZIP(), []int{154}
+	return file_mnemos_v1_mnemos_proto_rawDescGZIP(), []int{164}
 }
 
 func (x *Reconciliation) GetBeliefId() string {
@@ -10528,7 +11225,7 @@ type SurpriseRevision struct {
 
 func (x *SurpriseRevision) Reset() {
 	*x = SurpriseRevision{}
-	mi := &file_mnemos_v1_mnemos_proto_msgTypes[155]
+	mi := &file_mnemos_v1_mnemos_proto_msgTypes[165]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -10540,7 +11237,7 @@ func (x *SurpriseRevision) String() string {
 func (*SurpriseRevision) ProtoMessage() {}
 
 func (x *SurpriseRevision) ProtoReflect() protoreflect.Message {
-	mi := &file_mnemos_v1_mnemos_proto_msgTypes[155]
+	mi := &file_mnemos_v1_mnemos_proto_msgTypes[165]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -10553,7 +11250,7 @@ func (x *SurpriseRevision) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use SurpriseRevision.ProtoReflect.Descriptor instead.
 func (*SurpriseRevision) Descriptor() ([]byte, []int) {
-	return file_mnemos_v1_mnemos_proto_rawDescGZIP(), []int{155}
+	return file_mnemos_v1_mnemos_proto_rawDescGZIP(), []int{165}
 }
 
 func (x *SurpriseRevision) GetClaimId() string {
@@ -10586,7 +11283,7 @@ type ReconcileExpectationsResponse struct {
 
 func (x *ReconcileExpectationsResponse) Reset() {
 	*x = ReconcileExpectationsResponse{}
-	mi := &file_mnemos_v1_mnemos_proto_msgTypes[156]
+	mi := &file_mnemos_v1_mnemos_proto_msgTypes[166]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -10598,7 +11295,7 @@ func (x *ReconcileExpectationsResponse) String() string {
 func (*ReconcileExpectationsResponse) ProtoMessage() {}
 
 func (x *ReconcileExpectationsResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_mnemos_v1_mnemos_proto_msgTypes[156]
+	mi := &file_mnemos_v1_mnemos_proto_msgTypes[166]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -10611,7 +11308,7 @@ func (x *ReconcileExpectationsResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ReconcileExpectationsResponse.ProtoReflect.Descriptor instead.
 func (*ReconcileExpectationsResponse) Descriptor() ([]byte, []int) {
-	return file_mnemos_v1_mnemos_proto_rawDescGZIP(), []int{156}
+	return file_mnemos_v1_mnemos_proto_rawDescGZIP(), []int{166}
 }
 
 func (x *ReconcileExpectationsResponse) GetReconciliations() []*Reconciliation {
@@ -10632,7 +11329,7 @@ type RememberFactRequest struct {
 
 func (x *RememberFactRequest) Reset() {
 	*x = RememberFactRequest{}
-	mi := &file_mnemos_v1_mnemos_proto_msgTypes[157]
+	mi := &file_mnemos_v1_mnemos_proto_msgTypes[167]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -10644,7 +11341,7 @@ func (x *RememberFactRequest) String() string {
 func (*RememberFactRequest) ProtoMessage() {}
 
 func (x *RememberFactRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_mnemos_v1_mnemos_proto_msgTypes[157]
+	mi := &file_mnemos_v1_mnemos_proto_msgTypes[167]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -10657,7 +11354,7 @@ func (x *RememberFactRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use RememberFactRequest.ProtoReflect.Descriptor instead.
 func (*RememberFactRequest) Descriptor() ([]byte, []int) {
-	return file_mnemos_v1_mnemos_proto_rawDescGZIP(), []int{157}
+	return file_mnemos_v1_mnemos_proto_rawDescGZIP(), []int{167}
 }
 
 func (x *RememberFactRequest) GetText() string {
@@ -10694,7 +11391,7 @@ type RememberFactResponse struct {
 
 func (x *RememberFactResponse) Reset() {
 	*x = RememberFactResponse{}
-	mi := &file_mnemos_v1_mnemos_proto_msgTypes[158]
+	mi := &file_mnemos_v1_mnemos_proto_msgTypes[168]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -10706,7 +11403,7 @@ func (x *RememberFactResponse) String() string {
 func (*RememberFactResponse) ProtoMessage() {}
 
 func (x *RememberFactResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_mnemos_v1_mnemos_proto_msgTypes[158]
+	mi := &file_mnemos_v1_mnemos_proto_msgTypes[168]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -10719,7 +11416,7 @@ func (x *RememberFactResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use RememberFactResponse.ProtoReflect.Descriptor instead.
 func (*RememberFactResponse) Descriptor() ([]byte, []int) {
-	return file_mnemos_v1_mnemos_proto_rawDescGZIP(), []int{158}
+	return file_mnemos_v1_mnemos_proto_rawDescGZIP(), []int{168}
 }
 
 func (x *RememberFactResponse) GetBeliefId() string {
@@ -10747,7 +11444,7 @@ type ScanBeliefsRequest struct {
 
 func (x *ScanBeliefsRequest) Reset() {
 	*x = ScanBeliefsRequest{}
-	mi := &file_mnemos_v1_mnemos_proto_msgTypes[159]
+	mi := &file_mnemos_v1_mnemos_proto_msgTypes[169]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -10759,7 +11456,7 @@ func (x *ScanBeliefsRequest) String() string {
 func (*ScanBeliefsRequest) ProtoMessage() {}
 
 func (x *ScanBeliefsRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_mnemos_v1_mnemos_proto_msgTypes[159]
+	mi := &file_mnemos_v1_mnemos_proto_msgTypes[169]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -10772,7 +11469,7 @@ func (x *ScanBeliefsRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ScanBeliefsRequest.ProtoReflect.Descriptor instead.
 func (*ScanBeliefsRequest) Descriptor() ([]byte, []int) {
-	return file_mnemos_v1_mnemos_proto_rawDescGZIP(), []int{159}
+	return file_mnemos_v1_mnemos_proto_rawDescGZIP(), []int{169}
 }
 
 func (x *ScanBeliefsRequest) GetValidFrom() *timestamppb.Timestamp {
@@ -10805,7 +11502,7 @@ type ScanBeliefsResponse struct {
 
 func (x *ScanBeliefsResponse) Reset() {
 	*x = ScanBeliefsResponse{}
-	mi := &file_mnemos_v1_mnemos_proto_msgTypes[160]
+	mi := &file_mnemos_v1_mnemos_proto_msgTypes[170]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -10817,7 +11514,7 @@ func (x *ScanBeliefsResponse) String() string {
 func (*ScanBeliefsResponse) ProtoMessage() {}
 
 func (x *ScanBeliefsResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_mnemos_v1_mnemos_proto_msgTypes[160]
+	mi := &file_mnemos_v1_mnemos_proto_msgTypes[170]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -10830,7 +11527,7 @@ func (x *ScanBeliefsResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ScanBeliefsResponse.ProtoReflect.Descriptor instead.
 func (*ScanBeliefsResponse) Descriptor() ([]byte, []int) {
-	return file_mnemos_v1_mnemos_proto_rawDescGZIP(), []int{160}
+	return file_mnemos_v1_mnemos_proto_rawDescGZIP(), []int{170}
 }
 
 func (x *ScanBeliefsResponse) GetBeliefs() []*BeliefDetail {
@@ -10850,7 +11547,7 @@ type DeprecateBeliefRequest struct {
 
 func (x *DeprecateBeliefRequest) Reset() {
 	*x = DeprecateBeliefRequest{}
-	mi := &file_mnemos_v1_mnemos_proto_msgTypes[161]
+	mi := &file_mnemos_v1_mnemos_proto_msgTypes[171]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -10862,7 +11559,7 @@ func (x *DeprecateBeliefRequest) String() string {
 func (*DeprecateBeliefRequest) ProtoMessage() {}
 
 func (x *DeprecateBeliefRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_mnemos_v1_mnemos_proto_msgTypes[161]
+	mi := &file_mnemos_v1_mnemos_proto_msgTypes[171]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -10875,7 +11572,7 @@ func (x *DeprecateBeliefRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use DeprecateBeliefRequest.ProtoReflect.Descriptor instead.
 func (*DeprecateBeliefRequest) Descriptor() ([]byte, []int) {
-	return file_mnemos_v1_mnemos_proto_rawDescGZIP(), []int{161}
+	return file_mnemos_v1_mnemos_proto_rawDescGZIP(), []int{171}
 }
 
 func (x *DeprecateBeliefRequest) GetBeliefId() string {
@@ -10902,7 +11599,7 @@ type RestoreBeliefRequest struct {
 
 func (x *RestoreBeliefRequest) Reset() {
 	*x = RestoreBeliefRequest{}
-	mi := &file_mnemos_v1_mnemos_proto_msgTypes[162]
+	mi := &file_mnemos_v1_mnemos_proto_msgTypes[172]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -10914,7 +11611,7 @@ func (x *RestoreBeliefRequest) String() string {
 func (*RestoreBeliefRequest) ProtoMessage() {}
 
 func (x *RestoreBeliefRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_mnemos_v1_mnemos_proto_msgTypes[162]
+	mi := &file_mnemos_v1_mnemos_proto_msgTypes[172]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -10927,7 +11624,7 @@ func (x *RestoreBeliefRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use RestoreBeliefRequest.ProtoReflect.Descriptor instead.
 func (*RestoreBeliefRequest) Descriptor() ([]byte, []int) {
-	return file_mnemos_v1_mnemos_proto_rawDescGZIP(), []int{162}
+	return file_mnemos_v1_mnemos_proto_rawDescGZIP(), []int{172}
 }
 
 func (x *RestoreBeliefRequest) GetBeliefId() string {
@@ -10959,7 +11656,7 @@ type BeliefRestoration struct {
 
 func (x *BeliefRestoration) Reset() {
 	*x = BeliefRestoration{}
-	mi := &file_mnemos_v1_mnemos_proto_msgTypes[163]
+	mi := &file_mnemos_v1_mnemos_proto_msgTypes[173]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -10971,7 +11668,7 @@ func (x *BeliefRestoration) String() string {
 func (*BeliefRestoration) ProtoMessage() {}
 
 func (x *BeliefRestoration) ProtoReflect() protoreflect.Message {
-	mi := &file_mnemos_v1_mnemos_proto_msgTypes[163]
+	mi := &file_mnemos_v1_mnemos_proto_msgTypes[173]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -10984,7 +11681,7 @@ func (x *BeliefRestoration) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use BeliefRestoration.ProtoReflect.Descriptor instead.
 func (*BeliefRestoration) Descriptor() ([]byte, []int) {
-	return file_mnemos_v1_mnemos_proto_rawDescGZIP(), []int{163}
+	return file_mnemos_v1_mnemos_proto_rawDescGZIP(), []int{173}
 }
 
 func (x *BeliefRestoration) GetBeliefId() string {
@@ -11032,7 +11729,7 @@ type EscalateBeliefRequest struct {
 
 func (x *EscalateBeliefRequest) Reset() {
 	*x = EscalateBeliefRequest{}
-	mi := &file_mnemos_v1_mnemos_proto_msgTypes[164]
+	mi := &file_mnemos_v1_mnemos_proto_msgTypes[174]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -11044,7 +11741,7 @@ func (x *EscalateBeliefRequest) String() string {
 func (*EscalateBeliefRequest) ProtoMessage() {}
 
 func (x *EscalateBeliefRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_mnemos_v1_mnemos_proto_msgTypes[164]
+	mi := &file_mnemos_v1_mnemos_proto_msgTypes[174]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -11057,7 +11754,7 @@ func (x *EscalateBeliefRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use EscalateBeliefRequest.ProtoReflect.Descriptor instead.
 func (*EscalateBeliefRequest) Descriptor() ([]byte, []int) {
-	return file_mnemos_v1_mnemos_proto_rawDescGZIP(), []int{164}
+	return file_mnemos_v1_mnemos_proto_rawDescGZIP(), []int{174}
 }
 
 func (x *EscalateBeliefRequest) GetBeliefId() string {
@@ -11085,7 +11782,7 @@ type BeliefStatusChange struct {
 
 func (x *BeliefStatusChange) Reset() {
 	*x = BeliefStatusChange{}
-	mi := &file_mnemos_v1_mnemos_proto_msgTypes[165]
+	mi := &file_mnemos_v1_mnemos_proto_msgTypes[175]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -11097,7 +11794,7 @@ func (x *BeliefStatusChange) String() string {
 func (*BeliefStatusChange) ProtoMessage() {}
 
 func (x *BeliefStatusChange) ProtoReflect() protoreflect.Message {
-	mi := &file_mnemos_v1_mnemos_proto_msgTypes[165]
+	mi := &file_mnemos_v1_mnemos_proto_msgTypes[175]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -11110,7 +11807,7 @@ func (x *BeliefStatusChange) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use BeliefStatusChange.ProtoReflect.Descriptor instead.
 func (*BeliefStatusChange) Descriptor() ([]byte, []int) {
-	return file_mnemos_v1_mnemos_proto_rawDescGZIP(), []int{165}
+	return file_mnemos_v1_mnemos_proto_rawDescGZIP(), []int{175}
 }
 
 func (x *BeliefStatusChange) GetBeliefId() string {
@@ -11146,7 +11843,7 @@ type UpdateBeliefRequest struct {
 
 func (x *UpdateBeliefRequest) Reset() {
 	*x = UpdateBeliefRequest{}
-	mi := &file_mnemos_v1_mnemos_proto_msgTypes[166]
+	mi := &file_mnemos_v1_mnemos_proto_msgTypes[176]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -11158,7 +11855,7 @@ func (x *UpdateBeliefRequest) String() string {
 func (*UpdateBeliefRequest) ProtoMessage() {}
 
 func (x *UpdateBeliefRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_mnemos_v1_mnemos_proto_msgTypes[166]
+	mi := &file_mnemos_v1_mnemos_proto_msgTypes[176]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -11171,7 +11868,7 @@ func (x *UpdateBeliefRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use UpdateBeliefRequest.ProtoReflect.Descriptor instead.
 func (*UpdateBeliefRequest) Descriptor() ([]byte, []int) {
-	return file_mnemos_v1_mnemos_proto_rawDescGZIP(), []int{166}
+	return file_mnemos_v1_mnemos_proto_rawDescGZIP(), []int{176}
 }
 
 func (x *UpdateBeliefRequest) GetBeliefId() string {
@@ -11214,7 +11911,7 @@ type BeliefRevision struct {
 
 func (x *BeliefRevision) Reset() {
 	*x = BeliefRevision{}
-	mi := &file_mnemos_v1_mnemos_proto_msgTypes[167]
+	mi := &file_mnemos_v1_mnemos_proto_msgTypes[177]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -11226,7 +11923,7 @@ func (x *BeliefRevision) String() string {
 func (*BeliefRevision) ProtoMessage() {}
 
 func (x *BeliefRevision) ProtoReflect() protoreflect.Message {
-	mi := &file_mnemos_v1_mnemos_proto_msgTypes[167]
+	mi := &file_mnemos_v1_mnemos_proto_msgTypes[177]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -11239,7 +11936,7 @@ func (x *BeliefRevision) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use BeliefRevision.ProtoReflect.Descriptor instead.
 func (*BeliefRevision) Descriptor() ([]byte, []int) {
-	return file_mnemos_v1_mnemos_proto_rawDescGZIP(), []int{167}
+	return file_mnemos_v1_mnemos_proto_rawDescGZIP(), []int{177}
 }
 
 func (x *BeliefRevision) GetBeliefId() string {
@@ -11281,7 +11978,7 @@ type ResolveDissonanceRequest struct {
 
 func (x *ResolveDissonanceRequest) Reset() {
 	*x = ResolveDissonanceRequest{}
-	mi := &file_mnemos_v1_mnemos_proto_msgTypes[168]
+	mi := &file_mnemos_v1_mnemos_proto_msgTypes[178]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -11293,7 +11990,7 @@ func (x *ResolveDissonanceRequest) String() string {
 func (*ResolveDissonanceRequest) ProtoMessage() {}
 
 func (x *ResolveDissonanceRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_mnemos_v1_mnemos_proto_msgTypes[168]
+	mi := &file_mnemos_v1_mnemos_proto_msgTypes[178]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -11306,7 +12003,7 @@ func (x *ResolveDissonanceRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ResolveDissonanceRequest.ProtoReflect.Descriptor instead.
 func (*ResolveDissonanceRequest) Descriptor() ([]byte, []int) {
-	return file_mnemos_v1_mnemos_proto_rawDescGZIP(), []int{168}
+	return file_mnemos_v1_mnemos_proto_rawDescGZIP(), []int{178}
 }
 
 func (x *ResolveDissonanceRequest) GetWinnerId() string {
@@ -11340,7 +12037,7 @@ type ResolveDissonanceResponse struct {
 
 func (x *ResolveDissonanceResponse) Reset() {
 	*x = ResolveDissonanceResponse{}
-	mi := &file_mnemos_v1_mnemos_proto_msgTypes[169]
+	mi := &file_mnemos_v1_mnemos_proto_msgTypes[179]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -11352,7 +12049,7 @@ func (x *ResolveDissonanceResponse) String() string {
 func (*ResolveDissonanceResponse) ProtoMessage() {}
 
 func (x *ResolveDissonanceResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_mnemos_v1_mnemos_proto_msgTypes[169]
+	mi := &file_mnemos_v1_mnemos_proto_msgTypes[179]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -11365,7 +12062,7 @@ func (x *ResolveDissonanceResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ResolveDissonanceResponse.ProtoReflect.Descriptor instead.
 func (*ResolveDissonanceResponse) Descriptor() ([]byte, []int) {
-	return file_mnemos_v1_mnemos_proto_rawDescGZIP(), []int{169}
+	return file_mnemos_v1_mnemos_proto_rawDescGZIP(), []int{179}
 }
 
 func (x *ResolveDissonanceResponse) GetWinnerId() string {
@@ -11394,7 +12091,7 @@ type BeliefEscalation struct {
 
 func (x *BeliefEscalation) Reset() {
 	*x = BeliefEscalation{}
-	mi := &file_mnemos_v1_mnemos_proto_msgTypes[170]
+	mi := &file_mnemos_v1_mnemos_proto_msgTypes[180]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -11406,7 +12103,7 @@ func (x *BeliefEscalation) String() string {
 func (*BeliefEscalation) ProtoMessage() {}
 
 func (x *BeliefEscalation) ProtoReflect() protoreflect.Message {
-	mi := &file_mnemos_v1_mnemos_proto_msgTypes[170]
+	mi := &file_mnemos_v1_mnemos_proto_msgTypes[180]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -11419,7 +12116,7 @@ func (x *BeliefEscalation) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use BeliefEscalation.ProtoReflect.Descriptor instead.
 func (*BeliefEscalation) Descriptor() ([]byte, []int) {
-	return file_mnemos_v1_mnemos_proto_rawDescGZIP(), []int{170}
+	return file_mnemos_v1_mnemos_proto_rawDescGZIP(), []int{180}
 }
 
 func (x *BeliefEscalation) GetBeliefId() string {
@@ -11459,7 +12156,7 @@ type VerifyBeliefRequest struct {
 
 func (x *VerifyBeliefRequest) Reset() {
 	*x = VerifyBeliefRequest{}
-	mi := &file_mnemos_v1_mnemos_proto_msgTypes[171]
+	mi := &file_mnemos_v1_mnemos_proto_msgTypes[181]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -11471,7 +12168,7 @@ func (x *VerifyBeliefRequest) String() string {
 func (*VerifyBeliefRequest) ProtoMessage() {}
 
 func (x *VerifyBeliefRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_mnemos_v1_mnemos_proto_msgTypes[171]
+	mi := &file_mnemos_v1_mnemos_proto_msgTypes[181]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -11484,7 +12181,7 @@ func (x *VerifyBeliefRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use VerifyBeliefRequest.ProtoReflect.Descriptor instead.
 func (*VerifyBeliefRequest) Descriptor() ([]byte, []int) {
-	return file_mnemos_v1_mnemos_proto_rawDescGZIP(), []int{171}
+	return file_mnemos_v1_mnemos_proto_rawDescGZIP(), []int{181}
 }
 
 func (x *VerifyBeliefRequest) GetBeliefId() string {
@@ -11504,7 +12201,7 @@ type VerifyBeliefResponse struct {
 
 func (x *VerifyBeliefResponse) Reset() {
 	*x = VerifyBeliefResponse{}
-	mi := &file_mnemos_v1_mnemos_proto_msgTypes[172]
+	mi := &file_mnemos_v1_mnemos_proto_msgTypes[182]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -11516,7 +12213,7 @@ func (x *VerifyBeliefResponse) String() string {
 func (*VerifyBeliefResponse) ProtoMessage() {}
 
 func (x *VerifyBeliefResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_mnemos_v1_mnemos_proto_msgTypes[172]
+	mi := &file_mnemos_v1_mnemos_proto_msgTypes[182]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -11529,7 +12226,7 @@ func (x *VerifyBeliefResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use VerifyBeliefResponse.ProtoReflect.Descriptor instead.
 func (*VerifyBeliefResponse) Descriptor() ([]byte, []int) {
-	return file_mnemos_v1_mnemos_proto_rawDescGZIP(), []int{172}
+	return file_mnemos_v1_mnemos_proto_rawDescGZIP(), []int{182}
 }
 
 func (x *VerifyBeliefResponse) GetBeliefId() string {
@@ -11557,7 +12254,7 @@ type RecordBeliefFeedbackRequest struct {
 
 func (x *RecordBeliefFeedbackRequest) Reset() {
 	*x = RecordBeliefFeedbackRequest{}
-	mi := &file_mnemos_v1_mnemos_proto_msgTypes[173]
+	mi := &file_mnemos_v1_mnemos_proto_msgTypes[183]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -11569,7 +12266,7 @@ func (x *RecordBeliefFeedbackRequest) String() string {
 func (*RecordBeliefFeedbackRequest) ProtoMessage() {}
 
 func (x *RecordBeliefFeedbackRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_mnemos_v1_mnemos_proto_msgTypes[173]
+	mi := &file_mnemos_v1_mnemos_proto_msgTypes[183]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -11582,7 +12279,7 @@ func (x *RecordBeliefFeedbackRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use RecordBeliefFeedbackRequest.ProtoReflect.Descriptor instead.
 func (*RecordBeliefFeedbackRequest) Descriptor() ([]byte, []int) {
-	return file_mnemos_v1_mnemos_proto_rawDescGZIP(), []int{173}
+	return file_mnemos_v1_mnemos_proto_rawDescGZIP(), []int{183}
 }
 
 func (x *RecordBeliefFeedbackRequest) GetBeliefId() string {
@@ -11621,7 +12318,7 @@ type BeliefFeedback struct {
 
 func (x *BeliefFeedback) Reset() {
 	*x = BeliefFeedback{}
-	mi := &file_mnemos_v1_mnemos_proto_msgTypes[174]
+	mi := &file_mnemos_v1_mnemos_proto_msgTypes[184]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -11633,7 +12330,7 @@ func (x *BeliefFeedback) String() string {
 func (*BeliefFeedback) ProtoMessage() {}
 
 func (x *BeliefFeedback) ProtoReflect() protoreflect.Message {
-	mi := &file_mnemos_v1_mnemos_proto_msgTypes[174]
+	mi := &file_mnemos_v1_mnemos_proto_msgTypes[184]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -11646,7 +12343,7 @@ func (x *BeliefFeedback) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use BeliefFeedback.ProtoReflect.Descriptor instead.
 func (*BeliefFeedback) Descriptor() ([]byte, []int) {
-	return file_mnemos_v1_mnemos_proto_rawDescGZIP(), []int{174}
+	return file_mnemos_v1_mnemos_proto_rawDescGZIP(), []int{184}
 }
 
 func (x *BeliefFeedback) GetBeliefId() string {
@@ -11707,7 +12404,7 @@ type BeliefProvenanceRequest struct {
 
 func (x *BeliefProvenanceRequest) Reset() {
 	*x = BeliefProvenanceRequest{}
-	mi := &file_mnemos_v1_mnemos_proto_msgTypes[175]
+	mi := &file_mnemos_v1_mnemos_proto_msgTypes[185]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -11719,7 +12416,7 @@ func (x *BeliefProvenanceRequest) String() string {
 func (*BeliefProvenanceRequest) ProtoMessage() {}
 
 func (x *BeliefProvenanceRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_mnemos_v1_mnemos_proto_msgTypes[175]
+	mi := &file_mnemos_v1_mnemos_proto_msgTypes[185]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -11732,7 +12429,7 @@ func (x *BeliefProvenanceRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use BeliefProvenanceRequest.ProtoReflect.Descriptor instead.
 func (*BeliefProvenanceRequest) Descriptor() ([]byte, []int) {
-	return file_mnemos_v1_mnemos_proto_rawDescGZIP(), []int{175}
+	return file_mnemos_v1_mnemos_proto_rawDescGZIP(), []int{185}
 }
 
 func (x *BeliefProvenanceRequest) GetBeliefId() string {
@@ -11751,7 +12448,7 @@ type BeliefHistoryRequest struct {
 
 func (x *BeliefHistoryRequest) Reset() {
 	*x = BeliefHistoryRequest{}
-	mi := &file_mnemos_v1_mnemos_proto_msgTypes[176]
+	mi := &file_mnemos_v1_mnemos_proto_msgTypes[186]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -11763,7 +12460,7 @@ func (x *BeliefHistoryRequest) String() string {
 func (*BeliefHistoryRequest) ProtoMessage() {}
 
 func (x *BeliefHistoryRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_mnemos_v1_mnemos_proto_msgTypes[176]
+	mi := &file_mnemos_v1_mnemos_proto_msgTypes[186]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -11776,7 +12473,7 @@ func (x *BeliefHistoryRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use BeliefHistoryRequest.ProtoReflect.Descriptor instead.
 func (*BeliefHistoryRequest) Descriptor() ([]byte, []int) {
-	return file_mnemos_v1_mnemos_proto_rawDescGZIP(), []int{176}
+	return file_mnemos_v1_mnemos_proto_rawDescGZIP(), []int{186}
 }
 
 func (x *BeliefHistoryRequest) GetBeliefId() string {
@@ -11801,7 +12498,7 @@ type BeliefVersion struct {
 
 func (x *BeliefVersion) Reset() {
 	*x = BeliefVersion{}
-	mi := &file_mnemos_v1_mnemos_proto_msgTypes[177]
+	mi := &file_mnemos_v1_mnemos_proto_msgTypes[187]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -11813,7 +12510,7 @@ func (x *BeliefVersion) String() string {
 func (*BeliefVersion) ProtoMessage() {}
 
 func (x *BeliefVersion) ProtoReflect() protoreflect.Message {
-	mi := &file_mnemos_v1_mnemos_proto_msgTypes[177]
+	mi := &file_mnemos_v1_mnemos_proto_msgTypes[187]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -11826,7 +12523,7 @@ func (x *BeliefVersion) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use BeliefVersion.ProtoReflect.Descriptor instead.
 func (*BeliefVersion) Descriptor() ([]byte, []int) {
-	return file_mnemos_v1_mnemos_proto_rawDescGZIP(), []int{177}
+	return file_mnemos_v1_mnemos_proto_rawDescGZIP(), []int{187}
 }
 
 func (x *BeliefVersion) GetBeliefId() string {
@@ -11888,7 +12585,7 @@ type BeliefHistoryResponse struct {
 
 func (x *BeliefHistoryResponse) Reset() {
 	*x = BeliefHistoryResponse{}
-	mi := &file_mnemos_v1_mnemos_proto_msgTypes[178]
+	mi := &file_mnemos_v1_mnemos_proto_msgTypes[188]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -11900,7 +12597,7 @@ func (x *BeliefHistoryResponse) String() string {
 func (*BeliefHistoryResponse) ProtoMessage() {}
 
 func (x *BeliefHistoryResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_mnemos_v1_mnemos_proto_msgTypes[178]
+	mi := &file_mnemos_v1_mnemos_proto_msgTypes[188]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -11913,7 +12610,7 @@ func (x *BeliefHistoryResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use BeliefHistoryResponse.ProtoReflect.Descriptor instead.
 func (*BeliefHistoryResponse) Descriptor() ([]byte, []int) {
-	return file_mnemos_v1_mnemos_proto_rawDescGZIP(), []int{178}
+	return file_mnemos_v1_mnemos_proto_rawDescGZIP(), []int{188}
 }
 
 func (x *BeliefHistoryResponse) GetBeliefId() string {
@@ -12166,7 +12863,7 @@ const file_mnemos_v1_mnemos_proto_rawDesc = "" +
 	"\x05limit\x18\x03 \x01(\x05R\x05limit\x12\x16\n" +
 	"\x06offset\x18\x04 \x01(\x05R\x06offset\"C\n" +
 	"\x14AppendSchemasRequest\x12+\n" +
-	"\aschemas\x18\x01 \x03(\v2\x11.mnemos.v1.SchemaR\aschemas\"\xe9\x03\n" +
+	"\aschemas\x18\x01 \x03(\v2\x11.mnemos.v1.SchemaR\aschemas\"\x9c\a\n" +
 	"\bDecision\x12\x0e\n" +
 	"\x02id\x18\x01 \x01(\tR\x02id\x12\x1c\n" +
 	"\tstatement\x18\x02 \x01(\tR\tstatement\x12\x12\n" +
@@ -12185,21 +12882,80 @@ const file_mnemos_v1_mnemos_proto_rawDesc = "" +
 	"created_by\x18\v \x01(\tR\tcreatedBy\x129\n" +
 	"\n" +
 	"created_at\x18\f \x01(\v2\x1a.google.protobuf.TimestampR\tcreatedAt\x12@\n" +
-	"\vexpectation\x18\r \x01(\v2\x1e.mnemos.v1.DecisionExpectationR\vexpectation\"\xcf\x01\n" +
+	"\vexpectation\x18\r \x01(\v2\x1e.mnemos.v1.DecisionExpectationR\vexpectation\x12\x1d\n" +
+	"\n" +
+	"decided_by\x18\x0e \x01(\tR\tdecidedBy\x12J\n" +
+	"\x14decided_by_stated_by\x18\x0f \x01(\v2\x19.mnemos.v1.DecisionWriterR\x11decidedByStatedBy\x12:\n" +
+	"\vrecorded_by\x18\x10 \x01(\v2\x19.mnemos.v1.DecisionWriterR\n" +
+	"recordedBy\x12;\n" +
+	"\vrecorded_at\x18\x11 \x01(\v2\x1a.google.protobuf.TimestampR\n" +
+	"recordedAt\x128\n" +
+	"\n" +
+	"outcome_by\x18\x12 \x01(\v2\x19.mnemos.v1.DecisionWriterR\toutcomeBy\x129\n" +
+	"\n" +
+	"outcome_at\x18\x13 \x01(\v2\x1a.google.protobuf.TimestampR\toutcomeAt\x12\x1a\n" +
+	"\bversions\x18\x14 \x01(\x05R\bversions\x12<\n" +
+	"\n" +
+	"references\x18\x15 \x03(\v2\x1c.mnemos.v1.DecisionReferenceR\n" +
+	"references\"\xa8\x01\n" +
+	"\x11DecisionReference\x12\x12\n" +
+	"\x04kind\x18\x01 \x01(\tR\x04kind\x12\x10\n" +
+	"\x03ref\x18\x02 \x01(\tR\x03ref\x12\x16\n" +
+	"\x06origin\x18\x03 \x01(\tR\x06origin\x12)\n" +
+	"\x02by\x18\x04 \x01(\v2\x19.mnemos.v1.DecisionWriterR\x02by\x12*\n" +
+	"\x02at\x18\x05 \x01(\v2\x1a.google.protobuf.TimestampR\x02at\"\xae\x01\n" +
+	"\x17DecisionReferenceChange\x12\x16\n" +
+	"\x06change\x18\x01 \x01(\tR\x06change\x12\x12\n" +
+	"\x04kind\x18\x02 \x01(\tR\x04kind\x12\x10\n" +
+	"\x03ref\x18\x03 \x01(\tR\x03ref\x12)\n" +
+	"\x02by\x18\x04 \x01(\v2\x19.mnemos.v1.DecisionWriterR\x02by\x12*\n" +
+	"\x02at\x18\x05 \x01(\v2\x1a.google.protobuf.TimestampR\x02at\"E\n" +
+	"\x13LinkDecisionRequest\x12\x0e\n" +
+	"\x02id\x18\x01 \x01(\tR\x02id\x12\x1e\n" +
+	"\n" +
+	"references\x18\x02 \x03(\tR\n" +
+	"references\"G\n" +
+	"\x14LinkDecisionResponse\x12/\n" +
+	"\bdecision\x18\x01 \x01(\v2\x13.mnemos.v1.DecisionR\bdecision\"E\n" +
+	"\x15UnlinkDecisionRequest\x12\x0e\n" +
+	"\x02id\x18\x01 \x01(\tR\x02id\x12\x1c\n" +
+	"\treference\x18\x02 \x01(\tR\treference\"I\n" +
+	"\x16UnlinkDecisionResponse\x12/\n" +
+	"\bdecision\x18\x01 \x01(\v2\x13.mnemos.v1.DecisionR\bdecision\"i\n" +
+	"\x0eDecisionWriter\x12\x12\n" +
+	"\x04kind\x18\x01 \x01(\tR\x04kind\x12\x0e\n" +
+	"\x02id\x18\x02 \x01(\tR\x02id\x12\x18\n" +
+	"\asession\x18\x03 \x01(\tR\asession\x12\x19\n" +
+	"\bfor_user\x18\x04 \x01(\tR\aforUser\"\xc5\x01\n" +
+	"\x0fDecisionVersion\x12\x18\n" +
+	"\aversion\x18\x01 \x01(\x05R\aversion\x12\x16\n" +
+	"\x06change\x18\x02 \x01(\tR\x06change\x12)\n" +
+	"\x02by\x18\x03 \x01(\v2\x19.mnemos.v1.DecisionWriterR\x02by\x12*\n" +
+	"\x02at\x18\x04 \x01(\v2\x1a.google.protobuf.TimestampR\x02at\x12)\n" +
+	"\x05state\x18\x05 \x01(\v2\x13.mnemos.v1.DecisionR\x05state\"+\n" +
+	"\x19GetDecisionHistoryRequest\x12\x0e\n" +
+	"\x02id\x18\x01 \x01(\tR\x02id\"\x98\x01\n" +
+	"\x1aGetDecisionHistoryResponse\x126\n" +
+	"\bversions\x18\x01 \x03(\v2\x1a.mnemos.v1.DecisionVersionR\bversions\x12B\n" +
+	"\n" +
+	"references\x18\x02 \x03(\v2\".mnemos.v1.DecisionReferenceChangeR\n" +
+	"references\"\xcf\x01\n" +
 	"\x13DecisionExpectation\x12\x1c\n" +
 	"\tpredicted\x18\x01 \x01(\x01R\tpredicted\x12\x1c\n" +
 	"\ttolerance\x18\x02 \x01(\x01R\ttolerance\x124\n" +
 	"\ahorizon\x18\x03 \x01(\v2\x1a.google.protobuf.TimestampR\ahorizon\x12\x1f\n" +
 	"\bobserved\x18\x04 \x01(\x01H\x00R\bobserved\x88\x01\x01\x12\x18\n" +
 	"\aoverdue\x18\x05 \x01(\bR\aoverdueB\v\n" +
-	"\t_observed\"\x86\x01\n" +
+	"\t_observed\"\xc2\x01\n" +
 	"\x14ListDecisionsRequest\x125\n" +
 	"\n" +
 	"pagination\x18\x01 \x01(\v2\x15.mnemos.v1.PaginationR\n" +
 	"pagination\x12\x1d\n" +
 	"\n" +
 	"risk_level\x18\x02 \x01(\tR\triskLevel\x12\x18\n" +
-	"\aoverdue\x18\x03 \x01(\bR\aoverdue\"\x8e\x01\n" +
+	"\aoverdue\x18\x03 \x01(\bR\aoverdue\x12\x1c\n" +
+	"\treference\x18\x04 \x01(\tR\treference\x12\x1c\n" +
+	"\tsuggested\x18\x05 \x01(\bR\tsuggested\"\x8e\x01\n" +
 	"\x15ListDecisionsResponse\x121\n" +
 	"\tdecisions\x18\x01 \x03(\v2\x13.mnemos.v1.DecisionR\tdecisions\x12\x14\n" +
 	"\x05total\x18\x02 \x01(\x05R\x05total\x12\x14\n" +
@@ -12997,7 +13753,7 @@ const file_mnemos_v1_mnemos_proto_rawDesc = "" +
 	"written_by\x18\a \x01(\tR\twrittenBy\"j\n" +
 	"\x15BeliefHistoryResponse\x12\x1b\n" +
 	"\tbelief_id\x18\x01 \x01(\tR\bbeliefId\x124\n" +
-	"\bversions\x18\x02 \x03(\v2\x18.mnemos.v1.BeliefVersionR\bversions2\xcc-\n" +
+	"\bversions\x18\x02 \x03(\v2\x18.mnemos.v1.BeliefVersionR\bversions2\xd7/\n" +
 	"\rMnemosService\x12=\n" +
 	"\x06Health\x12\x18.mnemos.v1.HealthRequest\x1a\x19.mnemos.v1.HealthResponse\x12O\n" +
 	"\fListEpisodes\x12\x1e.mnemos.v1.ListEpisodesRequest\x1a\x1f.mnemos.v1.ListEpisodesResponse\x12M\n" +
@@ -13041,7 +13797,10 @@ const file_mnemos_v1_mnemos_proto_rawDesc = "" +
 	"\x18DeclareEpisodeDependency\x12*.mnemos.v1.DeclareEpisodeDependencyRequest\x1a\".mnemos.v1.EpisodeDependencyChange\x12h\n" +
 	"\x17RemoveEpisodeDependency\x12).mnemos.v1.RemoveEpisodeDependencyRequest\x1a\".mnemos.v1.EpisodeDependencyChange\x12C\n" +
 	"\bClassify\x12\x1a.mnemos.v1.ClassifyRequest\x1a\x1b.mnemos.v1.ClassifyResponse\x12A\n" +
-	"\vGetDecision\x12\x1d.mnemos.v1.GetDecisionRequest\x1a\x13.mnemos.v1.Decision\x12=\n" +
+	"\vGetDecision\x12\x1d.mnemos.v1.GetDecisionRequest\x1a\x13.mnemos.v1.Decision\x12a\n" +
+	"\x12GetDecisionHistory\x12$.mnemos.v1.GetDecisionHistoryRequest\x1a%.mnemos.v1.GetDecisionHistoryResponse\x12O\n" +
+	"\fLinkDecision\x12\x1e.mnemos.v1.LinkDecisionRequest\x1a\x1f.mnemos.v1.LinkDecisionResponse\x12U\n" +
+	"\x0eUnlinkDecision\x12 .mnemos.v1.UnlinkDecisionRequest\x1a!.mnemos.v1.UnlinkDecisionResponse\x12=\n" +
 	"\x06Recall\x12\x18.mnemos.v1.RecallRequest\x1a\x19.mnemos.v1.RecallResponse\x12F\n" +
 	"\tGetBlocks\x12\x1b.mnemos.v1.GetBlocksRequest\x1a\x1c.mnemos.v1.GetBlocksResponse\x12C\n" +
 	"\bSetBlock\x12\x1a.mnemos.v1.SetBlockRequest\x1a\x1b.mnemos.v1.SetBlockResponse\x12I\n" +
@@ -13084,7 +13843,7 @@ func file_mnemos_v1_mnemos_proto_rawDescGZIP() []byte {
 	return file_mnemos_v1_mnemos_proto_rawDescData
 }
 
-var file_mnemos_v1_mnemos_proto_msgTypes = make([]protoimpl.MessageInfo, 186)
+var file_mnemos_v1_mnemos_proto_msgTypes = make([]protoimpl.MessageInfo, 196)
 var file_mnemos_v1_mnemos_proto_goTypes = []any{
 	(*Pagination)(nil),                       // 0: mnemos.v1.Pagination
 	(*HealthRequest)(nil),                    // 1: mnemos.v1.HealthRequest
@@ -13123,451 +13882,484 @@ var file_mnemos_v1_mnemos_proto_goTypes = []any{
 	(*ListSchemasResponse)(nil),              // 34: mnemos.v1.ListSchemasResponse
 	(*AppendSchemasRequest)(nil),             // 35: mnemos.v1.AppendSchemasRequest
 	(*Decision)(nil),                         // 36: mnemos.v1.Decision
-	(*DecisionExpectation)(nil),              // 37: mnemos.v1.DecisionExpectation
-	(*ListDecisionsRequest)(nil),             // 38: mnemos.v1.ListDecisionsRequest
-	(*ListDecisionsResponse)(nil),            // 39: mnemos.v1.ListDecisionsResponse
-	(*AppendDecisionsRequest)(nil),           // 40: mnemos.v1.AppendDecisionsRequest
-	(*ReflexStep)(nil),                       // 41: mnemos.v1.ReflexStep
-	(*Reflex)(nil),                           // 42: mnemos.v1.Reflex
-	(*ListReflexesRequest)(nil),              // 43: mnemos.v1.ListReflexesRequest
-	(*ListReflexesResponse)(nil),             // 44: mnemos.v1.ListReflexesResponse
-	(*AppendReflexesRequest)(nil),            // 45: mnemos.v1.AppendReflexesRequest
-	(*GlobalSchema)(nil),                     // 46: mnemos.v1.GlobalSchema
-	(*ListGlobalSchemasRequest)(nil),         // 47: mnemos.v1.ListGlobalSchemasRequest
-	(*ListGlobalSchemasResponse)(nil),        // 48: mnemos.v1.ListGlobalSchemasResponse
-	(*Incident)(nil),                         // 49: mnemos.v1.Incident
-	(*OpenIncidentRequest)(nil),              // 50: mnemos.v1.OpenIncidentRequest
-	(*ListIncidentsRequest)(nil),             // 51: mnemos.v1.ListIncidentsRequest
-	(*ListIncidentsResponse)(nil),            // 52: mnemos.v1.ListIncidentsResponse
-	(*GetIncidentRequest)(nil),               // 53: mnemos.v1.GetIncidentRequest
-	(*ResolveIncidentRequest)(nil),           // 54: mnemos.v1.ResolveIncidentRequest
-	(*WhyWereWeWrongRequest)(nil),            // 55: mnemos.v1.WhyWereWeWrongRequest
-	(*ProvenanceSignal)(nil),                 // 56: mnemos.v1.ProvenanceSignal
-	(*BeliefProvenance)(nil),                 // 57: mnemos.v1.BeliefProvenance
-	(*WhyWereWeWrongResponse)(nil),           // 58: mnemos.v1.WhyWereWeWrongResponse
-	(*EntityAssociation)(nil),                // 59: mnemos.v1.EntityAssociation
-	(*ListEntityAssociationsRequest)(nil),    // 60: mnemos.v1.ListEntityAssociationsRequest
-	(*ListEntityAssociationsResponse)(nil),   // 61: mnemos.v1.ListEntityAssociationsResponse
-	(*AppendEntityAssociationsRequest)(nil),  // 62: mnemos.v1.AppendEntityAssociationsRequest
-	(*WhoKnowsRequest)(nil),                  // 63: mnemos.v1.WhoKnowsRequest
-	(*Expert)(nil),                           // 64: mnemos.v1.Expert
-	(*WhoKnowsResponse)(nil),                 // 65: mnemos.v1.WhoKnowsResponse
-	(*KnowledgeGapsRequest)(nil),             // 66: mnemos.v1.KnowledgeGapsRequest
-	(*Gap)(nil),                              // 67: mnemos.v1.Gap
-	(*KnowledgeGapsResponse)(nil),            // 68: mnemos.v1.KnowledgeGapsResponse
-	(*CalibrationRequest)(nil),               // 69: mnemos.v1.CalibrationRequest
-	(*CalibrationBucket)(nil),                // 70: mnemos.v1.CalibrationBucket
-	(*CalibrationSource)(nil),                // 71: mnemos.v1.CalibrationSource
-	(*CalibrationResponse)(nil),              // 72: mnemos.v1.CalibrationResponse
-	(*HypercorrectionsRequest)(nil),          // 73: mnemos.v1.HypercorrectionsRequest
-	(*Hypercorrection)(nil),                  // 74: mnemos.v1.Hypercorrection
-	(*HypercorrectionsResponse)(nil),         // 75: mnemos.v1.HypercorrectionsResponse
-	(*RecombinationsRequest)(nil),            // 76: mnemos.v1.RecombinationsRequest
-	(*Recombination)(nil),                    // 77: mnemos.v1.Recombination
-	(*RecombinationsResponse)(nil),           // 78: mnemos.v1.RecombinationsResponse
-	(*AnalogousBeliefsRequest)(nil),          // 79: mnemos.v1.AnalogousBeliefsRequest
-	(*Analogy)(nil),                          // 80: mnemos.v1.Analogy
-	(*AnalogousBeliefsResponse)(nil),         // 81: mnemos.v1.AnalogousBeliefsResponse
-	(*GetBeliefRequest)(nil),                 // 82: mnemos.v1.GetBeliefRequest
-	(*BeliefDetail)(nil),                     // 83: mnemos.v1.BeliefDetail
-	(*SetBeliefLifecycleRequest)(nil),        // 84: mnemos.v1.SetBeliefLifecycleRequest
-	(*SetBeliefLifecycleResponse)(nil),       // 85: mnemos.v1.SetBeliefLifecycleResponse
-	(*RetractEpisodeRequest)(nil),            // 86: mnemos.v1.RetractEpisodeRequest
-	(*RetractEpisodeResponse)(nil),           // 87: mnemos.v1.RetractEpisodeResponse
-	(*RetractionImpact)(nil),                 // 88: mnemos.v1.RetractionImpact
-	(*EpisodeDependencyHop)(nil),             // 89: mnemos.v1.EpisodeDependencyHop
-	(*RetractionBeliefPath)(nil),             // 90: mnemos.v1.RetractionBeliefPath
-	(*RescoredBelief)(nil),                   // 91: mnemos.v1.RescoredBelief
-	(*RetractionDecisionExposure)(nil),       // 92: mnemos.v1.RetractionDecisionExposure
-	(*UnretractEpisodeRequest)(nil),          // 93: mnemos.v1.UnretractEpisodeRequest
-	(*UnretractEpisodeResponse)(nil),         // 94: mnemos.v1.UnretractEpisodeResponse
-	(*UnretractionImpact)(nil),               // 95: mnemos.v1.UnretractionImpact
-	(*RestoredBelief)(nil),                   // 96: mnemos.v1.RestoredBelief
-	(*SkippedBelief)(nil),                    // 97: mnemos.v1.SkippedBelief
-	(*RelinkedBelief)(nil),                   // 98: mnemos.v1.RelinkedBelief
-	(*EpisodeDependency)(nil),                // 99: mnemos.v1.EpisodeDependency
-	(*PendingCitation)(nil),                  // 100: mnemos.v1.PendingCitation
-	(*ListEpisodeDependenciesRequest)(nil),   // 101: mnemos.v1.ListEpisodeDependenciesRequest
-	(*ListEpisodeDependenciesResponse)(nil),  // 102: mnemos.v1.ListEpisodeDependenciesResponse
-	(*DeclareEpisodeDependencyRequest)(nil),  // 103: mnemos.v1.DeclareEpisodeDependencyRequest
-	(*RemoveEpisodeDependencyRequest)(nil),   // 104: mnemos.v1.RemoveEpisodeDependencyRequest
-	(*EpisodeDependencyChange)(nil),          // 105: mnemos.v1.EpisodeDependencyChange
-	(*ClassifyRequest)(nil),                  // 106: mnemos.v1.ClassifyRequest
-	(*ClassifyResponse)(nil),                 // 107: mnemos.v1.ClassifyResponse
-	(*GetDecisionRequest)(nil),               // 108: mnemos.v1.GetDecisionRequest
-	(*RecallRequest)(nil),                    // 109: mnemos.v1.RecallRequest
-	(*RecallResult)(nil),                     // 110: mnemos.v1.RecallResult
-	(*RecallSufficiency)(nil),                // 111: mnemos.v1.RecallSufficiency
-	(*RecallEffort)(nil),                     // 112: mnemos.v1.RecallEffort
-	(*RecallConflict)(nil),                   // 113: mnemos.v1.RecallConflict
-	(*RecallResponse)(nil),                   // 114: mnemos.v1.RecallResponse
-	(*MemoryBlock)(nil),                      // 115: mnemos.v1.MemoryBlock
-	(*GetBlocksRequest)(nil),                 // 116: mnemos.v1.GetBlocksRequest
-	(*GetBlocksResponse)(nil),                // 117: mnemos.v1.GetBlocksResponse
-	(*SetBlockRequest)(nil),                  // 118: mnemos.v1.SetBlockRequest
-	(*SetBlockResponse)(nil),                 // 119: mnemos.v1.SetBlockResponse
-	(*SynthesizeRequest)(nil),                // 120: mnemos.v1.SynthesizeRequest
-	(*SynthesizeResponse)(nil),               // 121: mnemos.v1.SynthesizeResponse
-	(*TimelineEpisode)(nil),                  // 122: mnemos.v1.TimelineEpisode
-	(*TimelineRequest)(nil),                  // 123: mnemos.v1.TimelineRequest
-	(*TimelineResponse)(nil),                 // 124: mnemos.v1.TimelineResponse
-	(*MemorySignal)(nil),                     // 125: mnemos.v1.MemorySignal
-	(*SignalsRequest)(nil),                   // 126: mnemos.v1.SignalsRequest
-	(*SignalsResponse)(nil),                  // 127: mnemos.v1.SignalsResponse
-	(*ProcessTextRequest)(nil),               // 128: mnemos.v1.ProcessTextRequest
-	(*ProcessTextResponse)(nil),              // 129: mnemos.v1.ProcessTextResponse
-	(*SearchRequest)(nil),                    // 130: mnemos.v1.SearchRequest
-	(*SearchBelief)(nil),                     // 131: mnemos.v1.SearchBelief
-	(*SearchVerdict)(nil),                    // 132: mnemos.v1.SearchVerdict
-	(*SearchResponse)(nil),                   // 133: mnemos.v1.SearchResponse
-	(*PassagesRequest)(nil),                  // 134: mnemos.v1.PassagesRequest
-	(*Passage)(nil),                          // 135: mnemos.v1.Passage
-	(*PassagesResponse)(nil),                 // 136: mnemos.v1.PassagesResponse
-	(*ContextBlockRequest)(nil),              // 137: mnemos.v1.ContextBlockRequest
-	(*ContextBlockResponse)(nil),             // 138: mnemos.v1.ContextBlockResponse
-	(*PredictiveErrorRequest)(nil),           // 139: mnemos.v1.PredictiveErrorRequest
-	(*PredictiveErrorLevel)(nil),             // 140: mnemos.v1.PredictiveErrorLevel
-	(*PredictiveErrorResponse)(nil),          // 141: mnemos.v1.PredictiveErrorResponse
-	(*AttributedSurprise)(nil),               // 142: mnemos.v1.AttributedSurprise
-	(*BrainHealthRequest)(nil),               // 143: mnemos.v1.BrainHealthRequest
-	(*Vital)(nil),                            // 144: mnemos.v1.Vital
-	(*Pathology)(nil),                        // 145: mnemos.v1.Pathology
-	(*VitalEstimate)(nil),                    // 146: mnemos.v1.VitalEstimate
-	(*BrainHealthResponse)(nil),              // 147: mnemos.v1.BrainHealthResponse
-	(*Expectation)(nil),                      // 148: mnemos.v1.Expectation
-	(*SetExpectationRequest)(nil),            // 149: mnemos.v1.SetExpectationRequest
-	(*GetExpectationRequest)(nil),            // 150: mnemos.v1.GetExpectationRequest
-	(*RecordObservationRequest)(nil),         // 151: mnemos.v1.RecordObservationRequest
-	(*RecordDecisionObservationRequest)(nil), // 152: mnemos.v1.RecordDecisionObservationRequest
-	(*ReconcileExpectationsRequest)(nil),     // 153: mnemos.v1.ReconcileExpectationsRequest
-	(*Reconciliation)(nil),                   // 154: mnemos.v1.Reconciliation
-	(*SurpriseRevision)(nil),                 // 155: mnemos.v1.SurpriseRevision
-	(*ReconcileExpectationsResponse)(nil),    // 156: mnemos.v1.ReconcileExpectationsResponse
-	(*RememberFactRequest)(nil),              // 157: mnemos.v1.RememberFactRequest
-	(*RememberFactResponse)(nil),             // 158: mnemos.v1.RememberFactResponse
-	(*ScanBeliefsRequest)(nil),               // 159: mnemos.v1.ScanBeliefsRequest
-	(*ScanBeliefsResponse)(nil),              // 160: mnemos.v1.ScanBeliefsResponse
-	(*DeprecateBeliefRequest)(nil),           // 161: mnemos.v1.DeprecateBeliefRequest
-	(*RestoreBeliefRequest)(nil),             // 162: mnemos.v1.RestoreBeliefRequest
-	(*BeliefRestoration)(nil),                // 163: mnemos.v1.BeliefRestoration
-	(*EscalateBeliefRequest)(nil),            // 164: mnemos.v1.EscalateBeliefRequest
-	(*BeliefStatusChange)(nil),               // 165: mnemos.v1.BeliefStatusChange
-	(*UpdateBeliefRequest)(nil),              // 166: mnemos.v1.UpdateBeliefRequest
-	(*BeliefRevision)(nil),                   // 167: mnemos.v1.BeliefRevision
-	(*ResolveDissonanceRequest)(nil),         // 168: mnemos.v1.ResolveDissonanceRequest
-	(*ResolveDissonanceResponse)(nil),        // 169: mnemos.v1.ResolveDissonanceResponse
-	(*BeliefEscalation)(nil),                 // 170: mnemos.v1.BeliefEscalation
-	(*VerifyBeliefRequest)(nil),              // 171: mnemos.v1.VerifyBeliefRequest
-	(*VerifyBeliefResponse)(nil),             // 172: mnemos.v1.VerifyBeliefResponse
-	(*RecordBeliefFeedbackRequest)(nil),      // 173: mnemos.v1.RecordBeliefFeedbackRequest
-	(*BeliefFeedback)(nil),                   // 174: mnemos.v1.BeliefFeedback
-	(*BeliefProvenanceRequest)(nil),          // 175: mnemos.v1.BeliefProvenanceRequest
-	(*BeliefHistoryRequest)(nil),             // 176: mnemos.v1.BeliefHistoryRequest
-	(*BeliefVersion)(nil),                    // 177: mnemos.v1.BeliefVersion
-	(*BeliefHistoryResponse)(nil),            // 178: mnemos.v1.BeliefHistoryResponse
-	nil,                                      // 179: mnemos.v1.Episode.MetadataEntry
-	nil,                                      // 180: mnemos.v1.AppendResponse.RemappedEntry
-	nil,                                      // 181: mnemos.v1.Action.MetadataEntry
-	nil,                                      // 182: mnemos.v1.Outcome.MetricsEntry
-	nil,                                      // 183: mnemos.v1.TimelineEpisode.MetadataEntry
-	nil,                                      // 184: mnemos.v1.Passage.MetadataEntry
-	nil,                                      // 185: mnemos.v1.BrainHealthResponse.EstimatesEntry
-	(*timestamppb.Timestamp)(nil),            // 186: google.protobuf.Timestamp
+	(*DecisionReference)(nil),                // 37: mnemos.v1.DecisionReference
+	(*DecisionReferenceChange)(nil),          // 38: mnemos.v1.DecisionReferenceChange
+	(*LinkDecisionRequest)(nil),              // 39: mnemos.v1.LinkDecisionRequest
+	(*LinkDecisionResponse)(nil),             // 40: mnemos.v1.LinkDecisionResponse
+	(*UnlinkDecisionRequest)(nil),            // 41: mnemos.v1.UnlinkDecisionRequest
+	(*UnlinkDecisionResponse)(nil),           // 42: mnemos.v1.UnlinkDecisionResponse
+	(*DecisionWriter)(nil),                   // 43: mnemos.v1.DecisionWriter
+	(*DecisionVersion)(nil),                  // 44: mnemos.v1.DecisionVersion
+	(*GetDecisionHistoryRequest)(nil),        // 45: mnemos.v1.GetDecisionHistoryRequest
+	(*GetDecisionHistoryResponse)(nil),       // 46: mnemos.v1.GetDecisionHistoryResponse
+	(*DecisionExpectation)(nil),              // 47: mnemos.v1.DecisionExpectation
+	(*ListDecisionsRequest)(nil),             // 48: mnemos.v1.ListDecisionsRequest
+	(*ListDecisionsResponse)(nil),            // 49: mnemos.v1.ListDecisionsResponse
+	(*AppendDecisionsRequest)(nil),           // 50: mnemos.v1.AppendDecisionsRequest
+	(*ReflexStep)(nil),                       // 51: mnemos.v1.ReflexStep
+	(*Reflex)(nil),                           // 52: mnemos.v1.Reflex
+	(*ListReflexesRequest)(nil),              // 53: mnemos.v1.ListReflexesRequest
+	(*ListReflexesResponse)(nil),             // 54: mnemos.v1.ListReflexesResponse
+	(*AppendReflexesRequest)(nil),            // 55: mnemos.v1.AppendReflexesRequest
+	(*GlobalSchema)(nil),                     // 56: mnemos.v1.GlobalSchema
+	(*ListGlobalSchemasRequest)(nil),         // 57: mnemos.v1.ListGlobalSchemasRequest
+	(*ListGlobalSchemasResponse)(nil),        // 58: mnemos.v1.ListGlobalSchemasResponse
+	(*Incident)(nil),                         // 59: mnemos.v1.Incident
+	(*OpenIncidentRequest)(nil),              // 60: mnemos.v1.OpenIncidentRequest
+	(*ListIncidentsRequest)(nil),             // 61: mnemos.v1.ListIncidentsRequest
+	(*ListIncidentsResponse)(nil),            // 62: mnemos.v1.ListIncidentsResponse
+	(*GetIncidentRequest)(nil),               // 63: mnemos.v1.GetIncidentRequest
+	(*ResolveIncidentRequest)(nil),           // 64: mnemos.v1.ResolveIncidentRequest
+	(*WhyWereWeWrongRequest)(nil),            // 65: mnemos.v1.WhyWereWeWrongRequest
+	(*ProvenanceSignal)(nil),                 // 66: mnemos.v1.ProvenanceSignal
+	(*BeliefProvenance)(nil),                 // 67: mnemos.v1.BeliefProvenance
+	(*WhyWereWeWrongResponse)(nil),           // 68: mnemos.v1.WhyWereWeWrongResponse
+	(*EntityAssociation)(nil),                // 69: mnemos.v1.EntityAssociation
+	(*ListEntityAssociationsRequest)(nil),    // 70: mnemos.v1.ListEntityAssociationsRequest
+	(*ListEntityAssociationsResponse)(nil),   // 71: mnemos.v1.ListEntityAssociationsResponse
+	(*AppendEntityAssociationsRequest)(nil),  // 72: mnemos.v1.AppendEntityAssociationsRequest
+	(*WhoKnowsRequest)(nil),                  // 73: mnemos.v1.WhoKnowsRequest
+	(*Expert)(nil),                           // 74: mnemos.v1.Expert
+	(*WhoKnowsResponse)(nil),                 // 75: mnemos.v1.WhoKnowsResponse
+	(*KnowledgeGapsRequest)(nil),             // 76: mnemos.v1.KnowledgeGapsRequest
+	(*Gap)(nil),                              // 77: mnemos.v1.Gap
+	(*KnowledgeGapsResponse)(nil),            // 78: mnemos.v1.KnowledgeGapsResponse
+	(*CalibrationRequest)(nil),               // 79: mnemos.v1.CalibrationRequest
+	(*CalibrationBucket)(nil),                // 80: mnemos.v1.CalibrationBucket
+	(*CalibrationSource)(nil),                // 81: mnemos.v1.CalibrationSource
+	(*CalibrationResponse)(nil),              // 82: mnemos.v1.CalibrationResponse
+	(*HypercorrectionsRequest)(nil),          // 83: mnemos.v1.HypercorrectionsRequest
+	(*Hypercorrection)(nil),                  // 84: mnemos.v1.Hypercorrection
+	(*HypercorrectionsResponse)(nil),         // 85: mnemos.v1.HypercorrectionsResponse
+	(*RecombinationsRequest)(nil),            // 86: mnemos.v1.RecombinationsRequest
+	(*Recombination)(nil),                    // 87: mnemos.v1.Recombination
+	(*RecombinationsResponse)(nil),           // 88: mnemos.v1.RecombinationsResponse
+	(*AnalogousBeliefsRequest)(nil),          // 89: mnemos.v1.AnalogousBeliefsRequest
+	(*Analogy)(nil),                          // 90: mnemos.v1.Analogy
+	(*AnalogousBeliefsResponse)(nil),         // 91: mnemos.v1.AnalogousBeliefsResponse
+	(*GetBeliefRequest)(nil),                 // 92: mnemos.v1.GetBeliefRequest
+	(*BeliefDetail)(nil),                     // 93: mnemos.v1.BeliefDetail
+	(*SetBeliefLifecycleRequest)(nil),        // 94: mnemos.v1.SetBeliefLifecycleRequest
+	(*SetBeliefLifecycleResponse)(nil),       // 95: mnemos.v1.SetBeliefLifecycleResponse
+	(*RetractEpisodeRequest)(nil),            // 96: mnemos.v1.RetractEpisodeRequest
+	(*RetractEpisodeResponse)(nil),           // 97: mnemos.v1.RetractEpisodeResponse
+	(*RetractionImpact)(nil),                 // 98: mnemos.v1.RetractionImpact
+	(*EpisodeDependencyHop)(nil),             // 99: mnemos.v1.EpisodeDependencyHop
+	(*RetractionBeliefPath)(nil),             // 100: mnemos.v1.RetractionBeliefPath
+	(*RescoredBelief)(nil),                   // 101: mnemos.v1.RescoredBelief
+	(*RetractionDecisionExposure)(nil),       // 102: mnemos.v1.RetractionDecisionExposure
+	(*UnretractEpisodeRequest)(nil),          // 103: mnemos.v1.UnretractEpisodeRequest
+	(*UnretractEpisodeResponse)(nil),         // 104: mnemos.v1.UnretractEpisodeResponse
+	(*UnretractionImpact)(nil),               // 105: mnemos.v1.UnretractionImpact
+	(*RestoredBelief)(nil),                   // 106: mnemos.v1.RestoredBelief
+	(*SkippedBelief)(nil),                    // 107: mnemos.v1.SkippedBelief
+	(*RelinkedBelief)(nil),                   // 108: mnemos.v1.RelinkedBelief
+	(*EpisodeDependency)(nil),                // 109: mnemos.v1.EpisodeDependency
+	(*PendingCitation)(nil),                  // 110: mnemos.v1.PendingCitation
+	(*ListEpisodeDependenciesRequest)(nil),   // 111: mnemos.v1.ListEpisodeDependenciesRequest
+	(*ListEpisodeDependenciesResponse)(nil),  // 112: mnemos.v1.ListEpisodeDependenciesResponse
+	(*DeclareEpisodeDependencyRequest)(nil),  // 113: mnemos.v1.DeclareEpisodeDependencyRequest
+	(*RemoveEpisodeDependencyRequest)(nil),   // 114: mnemos.v1.RemoveEpisodeDependencyRequest
+	(*EpisodeDependencyChange)(nil),          // 115: mnemos.v1.EpisodeDependencyChange
+	(*ClassifyRequest)(nil),                  // 116: mnemos.v1.ClassifyRequest
+	(*ClassifyResponse)(nil),                 // 117: mnemos.v1.ClassifyResponse
+	(*GetDecisionRequest)(nil),               // 118: mnemos.v1.GetDecisionRequest
+	(*RecallRequest)(nil),                    // 119: mnemos.v1.RecallRequest
+	(*RecallResult)(nil),                     // 120: mnemos.v1.RecallResult
+	(*RecallSufficiency)(nil),                // 121: mnemos.v1.RecallSufficiency
+	(*RecallEffort)(nil),                     // 122: mnemos.v1.RecallEffort
+	(*RecallConflict)(nil),                   // 123: mnemos.v1.RecallConflict
+	(*RecallResponse)(nil),                   // 124: mnemos.v1.RecallResponse
+	(*MemoryBlock)(nil),                      // 125: mnemos.v1.MemoryBlock
+	(*GetBlocksRequest)(nil),                 // 126: mnemos.v1.GetBlocksRequest
+	(*GetBlocksResponse)(nil),                // 127: mnemos.v1.GetBlocksResponse
+	(*SetBlockRequest)(nil),                  // 128: mnemos.v1.SetBlockRequest
+	(*SetBlockResponse)(nil),                 // 129: mnemos.v1.SetBlockResponse
+	(*SynthesizeRequest)(nil),                // 130: mnemos.v1.SynthesizeRequest
+	(*SynthesizeResponse)(nil),               // 131: mnemos.v1.SynthesizeResponse
+	(*TimelineEpisode)(nil),                  // 132: mnemos.v1.TimelineEpisode
+	(*TimelineRequest)(nil),                  // 133: mnemos.v1.TimelineRequest
+	(*TimelineResponse)(nil),                 // 134: mnemos.v1.TimelineResponse
+	(*MemorySignal)(nil),                     // 135: mnemos.v1.MemorySignal
+	(*SignalsRequest)(nil),                   // 136: mnemos.v1.SignalsRequest
+	(*SignalsResponse)(nil),                  // 137: mnemos.v1.SignalsResponse
+	(*ProcessTextRequest)(nil),               // 138: mnemos.v1.ProcessTextRequest
+	(*ProcessTextResponse)(nil),              // 139: mnemos.v1.ProcessTextResponse
+	(*SearchRequest)(nil),                    // 140: mnemos.v1.SearchRequest
+	(*SearchBelief)(nil),                     // 141: mnemos.v1.SearchBelief
+	(*SearchVerdict)(nil),                    // 142: mnemos.v1.SearchVerdict
+	(*SearchResponse)(nil),                   // 143: mnemos.v1.SearchResponse
+	(*PassagesRequest)(nil),                  // 144: mnemos.v1.PassagesRequest
+	(*Passage)(nil),                          // 145: mnemos.v1.Passage
+	(*PassagesResponse)(nil),                 // 146: mnemos.v1.PassagesResponse
+	(*ContextBlockRequest)(nil),              // 147: mnemos.v1.ContextBlockRequest
+	(*ContextBlockResponse)(nil),             // 148: mnemos.v1.ContextBlockResponse
+	(*PredictiveErrorRequest)(nil),           // 149: mnemos.v1.PredictiveErrorRequest
+	(*PredictiveErrorLevel)(nil),             // 150: mnemos.v1.PredictiveErrorLevel
+	(*PredictiveErrorResponse)(nil),          // 151: mnemos.v1.PredictiveErrorResponse
+	(*AttributedSurprise)(nil),               // 152: mnemos.v1.AttributedSurprise
+	(*BrainHealthRequest)(nil),               // 153: mnemos.v1.BrainHealthRequest
+	(*Vital)(nil),                            // 154: mnemos.v1.Vital
+	(*Pathology)(nil),                        // 155: mnemos.v1.Pathology
+	(*VitalEstimate)(nil),                    // 156: mnemos.v1.VitalEstimate
+	(*BrainHealthResponse)(nil),              // 157: mnemos.v1.BrainHealthResponse
+	(*Expectation)(nil),                      // 158: mnemos.v1.Expectation
+	(*SetExpectationRequest)(nil),            // 159: mnemos.v1.SetExpectationRequest
+	(*GetExpectationRequest)(nil),            // 160: mnemos.v1.GetExpectationRequest
+	(*RecordObservationRequest)(nil),         // 161: mnemos.v1.RecordObservationRequest
+	(*RecordDecisionObservationRequest)(nil), // 162: mnemos.v1.RecordDecisionObservationRequest
+	(*ReconcileExpectationsRequest)(nil),     // 163: mnemos.v1.ReconcileExpectationsRequest
+	(*Reconciliation)(nil),                   // 164: mnemos.v1.Reconciliation
+	(*SurpriseRevision)(nil),                 // 165: mnemos.v1.SurpriseRevision
+	(*ReconcileExpectationsResponse)(nil),    // 166: mnemos.v1.ReconcileExpectationsResponse
+	(*RememberFactRequest)(nil),              // 167: mnemos.v1.RememberFactRequest
+	(*RememberFactResponse)(nil),             // 168: mnemos.v1.RememberFactResponse
+	(*ScanBeliefsRequest)(nil),               // 169: mnemos.v1.ScanBeliefsRequest
+	(*ScanBeliefsResponse)(nil),              // 170: mnemos.v1.ScanBeliefsResponse
+	(*DeprecateBeliefRequest)(nil),           // 171: mnemos.v1.DeprecateBeliefRequest
+	(*RestoreBeliefRequest)(nil),             // 172: mnemos.v1.RestoreBeliefRequest
+	(*BeliefRestoration)(nil),                // 173: mnemos.v1.BeliefRestoration
+	(*EscalateBeliefRequest)(nil),            // 174: mnemos.v1.EscalateBeliefRequest
+	(*BeliefStatusChange)(nil),               // 175: mnemos.v1.BeliefStatusChange
+	(*UpdateBeliefRequest)(nil),              // 176: mnemos.v1.UpdateBeliefRequest
+	(*BeliefRevision)(nil),                   // 177: mnemos.v1.BeliefRevision
+	(*ResolveDissonanceRequest)(nil),         // 178: mnemos.v1.ResolveDissonanceRequest
+	(*ResolveDissonanceResponse)(nil),        // 179: mnemos.v1.ResolveDissonanceResponse
+	(*BeliefEscalation)(nil),                 // 180: mnemos.v1.BeliefEscalation
+	(*VerifyBeliefRequest)(nil),              // 181: mnemos.v1.VerifyBeliefRequest
+	(*VerifyBeliefResponse)(nil),             // 182: mnemos.v1.VerifyBeliefResponse
+	(*RecordBeliefFeedbackRequest)(nil),      // 183: mnemos.v1.RecordBeliefFeedbackRequest
+	(*BeliefFeedback)(nil),                   // 184: mnemos.v1.BeliefFeedback
+	(*BeliefProvenanceRequest)(nil),          // 185: mnemos.v1.BeliefProvenanceRequest
+	(*BeliefHistoryRequest)(nil),             // 186: mnemos.v1.BeliefHistoryRequest
+	(*BeliefVersion)(nil),                    // 187: mnemos.v1.BeliefVersion
+	(*BeliefHistoryResponse)(nil),            // 188: mnemos.v1.BeliefHistoryResponse
+	nil,                                      // 189: mnemos.v1.Episode.MetadataEntry
+	nil,                                      // 190: mnemos.v1.AppendResponse.RemappedEntry
+	nil,                                      // 191: mnemos.v1.Action.MetadataEntry
+	nil,                                      // 192: mnemos.v1.Outcome.MetricsEntry
+	nil,                                      // 193: mnemos.v1.TimelineEpisode.MetadataEntry
+	nil,                                      // 194: mnemos.v1.Passage.MetadataEntry
+	nil,                                      // 195: mnemos.v1.BrainHealthResponse.EstimatesEntry
+	(*timestamppb.Timestamp)(nil),            // 196: google.protobuf.Timestamp
 }
 var file_mnemos_v1_mnemos_proto_depIdxs = []int32{
-	186, // 0: mnemos.v1.Episode.timestamp:type_name -> google.protobuf.Timestamp
-	179, // 1: mnemos.v1.Episode.metadata:type_name -> mnemos.v1.Episode.MetadataEntry
-	186, // 2: mnemos.v1.Episode.ingested_at:type_name -> google.protobuf.Timestamp
+	196, // 0: mnemos.v1.Episode.timestamp:type_name -> google.protobuf.Timestamp
+	189, // 1: mnemos.v1.Episode.metadata:type_name -> mnemos.v1.Episode.MetadataEntry
+	196, // 2: mnemos.v1.Episode.ingested_at:type_name -> google.protobuf.Timestamp
 	0,   // 3: mnemos.v1.ListEpisodesRequest.pagination:type_name -> mnemos.v1.Pagination
 	3,   // 4: mnemos.v1.ListEpisodesResponse.episodes:type_name -> mnemos.v1.Episode
 	3,   // 5: mnemos.v1.AppendEpisodesRequest.episodes:type_name -> mnemos.v1.Episode
-	186, // 6: mnemos.v1.Belief.created_at:type_name -> google.protobuf.Timestamp
-	186, // 7: mnemos.v1.Belief.valid_from:type_name -> google.protobuf.Timestamp
-	186, // 8: mnemos.v1.Belief.valid_to:type_name -> google.protobuf.Timestamp
+	196, // 6: mnemos.v1.Belief.created_at:type_name -> google.protobuf.Timestamp
+	196, // 7: mnemos.v1.Belief.valid_from:type_name -> google.protobuf.Timestamp
+	196, // 8: mnemos.v1.Belief.valid_to:type_name -> google.protobuf.Timestamp
 	0,   // 9: mnemos.v1.ListBeliefsRequest.pagination:type_name -> mnemos.v1.Pagination
-	186, // 10: mnemos.v1.ListBeliefsRequest.as_of:type_name -> google.protobuf.Timestamp
-	186, // 11: mnemos.v1.ListBeliefsRequest.recorded_as_of:type_name -> google.protobuf.Timestamp
+	196, // 10: mnemos.v1.ListBeliefsRequest.as_of:type_name -> google.protobuf.Timestamp
+	196, // 11: mnemos.v1.ListBeliefsRequest.recorded_as_of:type_name -> google.protobuf.Timestamp
 	7,   // 12: mnemos.v1.ListBeliefsResponse.beliefs:type_name -> mnemos.v1.Belief
 	8,   // 13: mnemos.v1.ListBeliefsResponse.evidence:type_name -> mnemos.v1.BeliefEvidence
 	7,   // 14: mnemos.v1.AppendBeliefsRequest.beliefs:type_name -> mnemos.v1.Belief
 	8,   // 15: mnemos.v1.AppendBeliefsRequest.evidence:type_name -> mnemos.v1.BeliefEvidence
-	186, // 16: mnemos.v1.Association.created_at:type_name -> google.protobuf.Timestamp
+	196, // 16: mnemos.v1.Association.created_at:type_name -> google.protobuf.Timestamp
 	0,   // 17: mnemos.v1.ListAssociationsRequest.pagination:type_name -> mnemos.v1.Pagination
 	12,  // 18: mnemos.v1.ListAssociationsResponse.associations:type_name -> mnemos.v1.Association
 	12,  // 19: mnemos.v1.AppendAssociationsRequest.associations:type_name -> mnemos.v1.Association
 	0,   // 20: mnemos.v1.ListEmbeddingsRequest.pagination:type_name -> mnemos.v1.Pagination
 	16,  // 21: mnemos.v1.ListEmbeddingsResponse.embeddings:type_name -> mnemos.v1.Embedding
 	16,  // 22: mnemos.v1.AppendEmbeddingsRequest.embeddings:type_name -> mnemos.v1.Embedding
-	180, // 23: mnemos.v1.AppendResponse.remapped:type_name -> mnemos.v1.AppendResponse.RemappedEntry
-	186, // 24: mnemos.v1.Action.at:type_name -> google.protobuf.Timestamp
-	181, // 25: mnemos.v1.Action.metadata:type_name -> mnemos.v1.Action.MetadataEntry
-	186, // 26: mnemos.v1.Action.created_at:type_name -> google.protobuf.Timestamp
+	190, // 23: mnemos.v1.AppendResponse.remapped:type_name -> mnemos.v1.AppendResponse.RemappedEntry
+	196, // 24: mnemos.v1.Action.at:type_name -> google.protobuf.Timestamp
+	191, // 25: mnemos.v1.Action.metadata:type_name -> mnemos.v1.Action.MetadataEntry
+	196, // 26: mnemos.v1.Action.created_at:type_name -> google.protobuf.Timestamp
 	0,   // 27: mnemos.v1.ListActionsRequest.pagination:type_name -> mnemos.v1.Pagination
 	23,  // 28: mnemos.v1.ListActionsResponse.actions:type_name -> mnemos.v1.Action
 	23,  // 29: mnemos.v1.AppendActionsRequest.actions:type_name -> mnemos.v1.Action
-	182, // 30: mnemos.v1.Outcome.metrics:type_name -> mnemos.v1.Outcome.MetricsEntry
-	186, // 31: mnemos.v1.Outcome.observed_at:type_name -> google.protobuf.Timestamp
-	186, // 32: mnemos.v1.Outcome.created_at:type_name -> google.protobuf.Timestamp
+	192, // 30: mnemos.v1.Outcome.metrics:type_name -> mnemos.v1.Outcome.MetricsEntry
+	196, // 31: mnemos.v1.Outcome.observed_at:type_name -> google.protobuf.Timestamp
+	196, // 32: mnemos.v1.Outcome.created_at:type_name -> google.protobuf.Timestamp
 	0,   // 33: mnemos.v1.ListOutcomesRequest.pagination:type_name -> mnemos.v1.Pagination
 	27,  // 34: mnemos.v1.ListOutcomesResponse.outcomes:type_name -> mnemos.v1.Outcome
 	27,  // 35: mnemos.v1.AppendOutcomesRequest.outcomes:type_name -> mnemos.v1.Outcome
 	31,  // 36: mnemos.v1.Schema.context:type_name -> mnemos.v1.Context
-	186, // 37: mnemos.v1.Schema.derived_at:type_name -> google.protobuf.Timestamp
-	186, // 38: mnemos.v1.Schema.last_verified:type_name -> google.protobuf.Timestamp
+	196, // 37: mnemos.v1.Schema.derived_at:type_name -> google.protobuf.Timestamp
+	196, // 38: mnemos.v1.Schema.last_verified:type_name -> google.protobuf.Timestamp
 	0,   // 39: mnemos.v1.ListSchemasRequest.pagination:type_name -> mnemos.v1.Pagination
 	32,  // 40: mnemos.v1.ListSchemasResponse.schemas:type_name -> mnemos.v1.Schema
 	32,  // 41: mnemos.v1.AppendSchemasRequest.schemas:type_name -> mnemos.v1.Schema
 	31,  // 42: mnemos.v1.Decision.context:type_name -> mnemos.v1.Context
-	186, // 43: mnemos.v1.Decision.chosen_at:type_name -> google.protobuf.Timestamp
-	186, // 44: mnemos.v1.Decision.created_at:type_name -> google.protobuf.Timestamp
-	37,  // 45: mnemos.v1.Decision.expectation:type_name -> mnemos.v1.DecisionExpectation
-	186, // 46: mnemos.v1.DecisionExpectation.horizon:type_name -> google.protobuf.Timestamp
-	0,   // 47: mnemos.v1.ListDecisionsRequest.pagination:type_name -> mnemos.v1.Pagination
-	36,  // 48: mnemos.v1.ListDecisionsResponse.decisions:type_name -> mnemos.v1.Decision
-	36,  // 49: mnemos.v1.AppendDecisionsRequest.decisions:type_name -> mnemos.v1.Decision
-	31,  // 50: mnemos.v1.Reflex.context:type_name -> mnemos.v1.Context
-	41,  // 51: mnemos.v1.Reflex.steps:type_name -> mnemos.v1.ReflexStep
-	186, // 52: mnemos.v1.Reflex.derived_at:type_name -> google.protobuf.Timestamp
-	186, // 53: mnemos.v1.Reflex.last_verified:type_name -> google.protobuf.Timestamp
-	0,   // 54: mnemos.v1.ListReflexesRequest.pagination:type_name -> mnemos.v1.Pagination
-	42,  // 55: mnemos.v1.ListReflexesResponse.reflexes:type_name -> mnemos.v1.Reflex
-	42,  // 56: mnemos.v1.AppendReflexesRequest.reflexes:type_name -> mnemos.v1.Reflex
-	31,  // 57: mnemos.v1.GlobalSchema.context:type_name -> mnemos.v1.Context
-	186, // 58: mnemos.v1.GlobalSchema.promoted_at:type_name -> google.protobuf.Timestamp
-	0,   // 59: mnemos.v1.ListGlobalSchemasRequest.pagination:type_name -> mnemos.v1.Pagination
-	46,  // 60: mnemos.v1.ListGlobalSchemasResponse.global_schemas:type_name -> mnemos.v1.GlobalSchema
-	186, // 61: mnemos.v1.Incident.opened_at:type_name -> google.protobuf.Timestamp
-	186, // 62: mnemos.v1.Incident.resolved_at:type_name -> google.protobuf.Timestamp
-	0,   // 63: mnemos.v1.ListIncidentsRequest.pagination:type_name -> mnemos.v1.Pagination
-	49,  // 64: mnemos.v1.ListIncidentsResponse.incidents:type_name -> mnemos.v1.Incident
-	56,  // 65: mnemos.v1.BeliefProvenance.signals:type_name -> mnemos.v1.ProvenanceSignal
-	49,  // 66: mnemos.v1.WhyWereWeWrongResponse.incident:type_name -> mnemos.v1.Incident
-	57,  // 67: mnemos.v1.WhyWereWeWrongResponse.root_belief:type_name -> mnemos.v1.BeliefProvenance
-	36,  // 68: mnemos.v1.WhyWereWeWrongResponse.affected_decisions:type_name -> mnemos.v1.Decision
-	186, // 69: mnemos.v1.EntityAssociation.created_at:type_name -> google.protobuf.Timestamp
-	0,   // 70: mnemos.v1.ListEntityAssociationsRequest.pagination:type_name -> mnemos.v1.Pagination
-	59,  // 71: mnemos.v1.ListEntityAssociationsResponse.edges:type_name -> mnemos.v1.EntityAssociation
-	59,  // 72: mnemos.v1.AppendEntityAssociationsRequest.edges:type_name -> mnemos.v1.EntityAssociation
-	64,  // 73: mnemos.v1.WhoKnowsResponse.experts:type_name -> mnemos.v1.Expert
-	67,  // 74: mnemos.v1.KnowledgeGapsResponse.gaps:type_name -> mnemos.v1.Gap
-	70,  // 75: mnemos.v1.CalibrationResponse.buckets:type_name -> mnemos.v1.CalibrationBucket
-	71,  // 76: mnemos.v1.CalibrationResponse.sources:type_name -> mnemos.v1.CalibrationSource
-	186, // 77: mnemos.v1.Hypercorrection.detected_at:type_name -> google.protobuf.Timestamp
-	74,  // 78: mnemos.v1.HypercorrectionsResponse.hypercorrections:type_name -> mnemos.v1.Hypercorrection
-	77,  // 79: mnemos.v1.RecombinationsResponse.recombinations:type_name -> mnemos.v1.Recombination
-	80,  // 80: mnemos.v1.AnalogousBeliefsResponse.analogous:type_name -> mnemos.v1.Analogy
-	186, // 81: mnemos.v1.BeliefDetail.valid_from:type_name -> google.protobuf.Timestamp
-	186, // 82: mnemos.v1.BeliefDetail.valid_until:type_name -> google.protobuf.Timestamp
-	186, // 83: mnemos.v1.BeliefDetail.recorded_at:type_name -> google.protobuf.Timestamp
-	186, // 84: mnemos.v1.RetractEpisodeResponse.retracted_at:type_name -> google.protobuf.Timestamp
-	88,  // 85: mnemos.v1.RetractEpisodeResponse.impact:type_name -> mnemos.v1.RetractionImpact
-	91,  // 86: mnemos.v1.RetractionImpact.rescored_beliefs:type_name -> mnemos.v1.RescoredBelief
-	92,  // 87: mnemos.v1.RetractionImpact.decisions:type_name -> mnemos.v1.RetractionDecisionExposure
-	89,  // 88: mnemos.v1.RetractionImpact.dependent_episodes:type_name -> mnemos.v1.EpisodeDependencyHop
-	90,  // 89: mnemos.v1.RetractionImpact.belief_paths:type_name -> mnemos.v1.RetractionBeliefPath
-	186, // 90: mnemos.v1.UnretractEpisodeResponse.unretracted_at:type_name -> google.protobuf.Timestamp
-	186, // 91: mnemos.v1.UnretractEpisodeResponse.retracted_at:type_name -> google.protobuf.Timestamp
-	95,  // 92: mnemos.v1.UnretractEpisodeResponse.impact:type_name -> mnemos.v1.UnretractionImpact
-	96,  // 93: mnemos.v1.UnretractionImpact.restored_beliefs:type_name -> mnemos.v1.RestoredBelief
-	97,  // 94: mnemos.v1.UnretractionImpact.skipped_beliefs:type_name -> mnemos.v1.SkippedBelief
-	98,  // 95: mnemos.v1.UnretractionImpact.relinked_beliefs:type_name -> mnemos.v1.RelinkedBelief
-	186, // 96: mnemos.v1.EpisodeDependency.created_at:type_name -> google.protobuf.Timestamp
-	186, // 97: mnemos.v1.EpisodeDependency.removed_at:type_name -> google.protobuf.Timestamp
-	186, // 98: mnemos.v1.PendingCitation.created_at:type_name -> google.protobuf.Timestamp
-	99,  // 99: mnemos.v1.ListEpisodeDependenciesResponse.depends_on:type_name -> mnemos.v1.EpisodeDependency
-	99,  // 100: mnemos.v1.ListEpisodeDependenciesResponse.dependents:type_name -> mnemos.v1.EpisodeDependency
-	100, // 101: mnemos.v1.ListEpisodeDependenciesResponse.pending_citations:type_name -> mnemos.v1.PendingCitation
-	99,  // 102: mnemos.v1.EpisodeDependencyChange.dependency:type_name -> mnemos.v1.EpisodeDependency
-	110, // 103: mnemos.v1.RecallResponse.results:type_name -> mnemos.v1.RecallResult
-	111, // 104: mnemos.v1.RecallResponse.sufficiency:type_name -> mnemos.v1.RecallSufficiency
-	112, // 105: mnemos.v1.RecallResponse.effort:type_name -> mnemos.v1.RecallEffort
-	113, // 106: mnemos.v1.RecallResponse.conflicts:type_name -> mnemos.v1.RecallConflict
-	186, // 107: mnemos.v1.MemoryBlock.updated_at:type_name -> google.protobuf.Timestamp
-	115, // 108: mnemos.v1.GetBlocksResponse.blocks:type_name -> mnemos.v1.MemoryBlock
-	186, // 109: mnemos.v1.TimelineEpisode.at:type_name -> google.protobuf.Timestamp
-	183, // 110: mnemos.v1.TimelineEpisode.metadata:type_name -> mnemos.v1.TimelineEpisode.MetadataEntry
-	186, // 111: mnemos.v1.TimelineRequest.from:type_name -> google.protobuf.Timestamp
-	186, // 112: mnemos.v1.TimelineRequest.to:type_name -> google.protobuf.Timestamp
-	122, // 113: mnemos.v1.TimelineResponse.episodes:type_name -> mnemos.v1.TimelineEpisode
-	186, // 114: mnemos.v1.MemorySignal.detected_at:type_name -> google.protobuf.Timestamp
-	186, // 115: mnemos.v1.MemorySignal.window_start:type_name -> google.protobuf.Timestamp
-	186, // 116: mnemos.v1.MemorySignal.window_end:type_name -> google.protobuf.Timestamp
-	125, // 117: mnemos.v1.SignalsResponse.signals:type_name -> mnemos.v1.MemorySignal
-	186, // 118: mnemos.v1.SearchRequest.as_of:type_name -> google.protobuf.Timestamp
-	186, // 119: mnemos.v1.SearchRequest.recorded_as_of:type_name -> google.protobuf.Timestamp
-	31,  // 120: mnemos.v1.SearchRequest.scope:type_name -> mnemos.v1.Context
-	131, // 121: mnemos.v1.SearchResponse.beliefs:type_name -> mnemos.v1.SearchBelief
-	12,  // 122: mnemos.v1.SearchResponse.dissonances:type_name -> mnemos.v1.Association
-	132, // 123: mnemos.v1.SearchResponse.verdicts:type_name -> mnemos.v1.SearchVerdict
-	186, // 124: mnemos.v1.Passage.at:type_name -> google.protobuf.Timestamp
-	184, // 125: mnemos.v1.Passage.metadata:type_name -> mnemos.v1.Passage.MetadataEntry
-	135, // 126: mnemos.v1.PassagesResponse.passages:type_name -> mnemos.v1.Passage
-	140, // 127: mnemos.v1.PredictiveErrorResponse.levels:type_name -> mnemos.v1.PredictiveErrorLevel
-	142, // 128: mnemos.v1.PredictiveErrorResponse.attributed:type_name -> mnemos.v1.AttributedSurprise
-	144, // 129: mnemos.v1.BrainHealthResponse.vitals:type_name -> mnemos.v1.Vital
-	145, // 130: mnemos.v1.BrainHealthResponse.pathologies:type_name -> mnemos.v1.Pathology
-	185, // 131: mnemos.v1.BrainHealthResponse.estimates:type_name -> mnemos.v1.BrainHealthResponse.EstimatesEntry
-	186, // 132: mnemos.v1.BrainHealthResponse.at:type_name -> google.protobuf.Timestamp
-	186, // 133: mnemos.v1.Expectation.horizon:type_name -> google.protobuf.Timestamp
-	186, // 134: mnemos.v1.Expectation.created_at:type_name -> google.protobuf.Timestamp
-	186, // 135: mnemos.v1.SetExpectationRequest.horizon:type_name -> google.protobuf.Timestamp
-	155, // 136: mnemos.v1.Reconciliation.revisions:type_name -> mnemos.v1.SurpriseRevision
-	154, // 137: mnemos.v1.ReconcileExpectationsResponse.reconciliations:type_name -> mnemos.v1.Reconciliation
-	186, // 138: mnemos.v1.RememberFactRequest.valid_from:type_name -> google.protobuf.Timestamp
-	186, // 139: mnemos.v1.ScanBeliefsRequest.valid_from:type_name -> google.protobuf.Timestamp
-	186, // 140: mnemos.v1.ScanBeliefsRequest.valid_until:type_name -> google.protobuf.Timestamp
-	83,  // 141: mnemos.v1.ScanBeliefsResponse.beliefs:type_name -> mnemos.v1.BeliefDetail
-	186, // 142: mnemos.v1.VerifyBeliefResponse.verified_at:type_name -> google.protobuf.Timestamp
-	186, // 143: mnemos.v1.BeliefVersion.written_at:type_name -> google.protobuf.Timestamp
-	177, // 144: mnemos.v1.BeliefHistoryResponse.versions:type_name -> mnemos.v1.BeliefVersion
-	146, // 145: mnemos.v1.BrainHealthResponse.EstimatesEntry.value:type_name -> mnemos.v1.VitalEstimate
-	1,   // 146: mnemos.v1.MnemosService.Health:input_type -> mnemos.v1.HealthRequest
-	4,   // 147: mnemos.v1.MnemosService.ListEpisodes:input_type -> mnemos.v1.ListEpisodesRequest
-	6,   // 148: mnemos.v1.MnemosService.AppendEpisodes:input_type -> mnemos.v1.AppendEpisodesRequest
-	9,   // 149: mnemos.v1.MnemosService.ListBeliefs:input_type -> mnemos.v1.ListBeliefsRequest
-	11,  // 150: mnemos.v1.MnemosService.AppendBeliefs:input_type -> mnemos.v1.AppendBeliefsRequest
-	13,  // 151: mnemos.v1.MnemosService.ListAssociations:input_type -> mnemos.v1.ListAssociationsRequest
-	15,  // 152: mnemos.v1.MnemosService.AppendAssociations:input_type -> mnemos.v1.AppendAssociationsRequest
-	17,  // 153: mnemos.v1.MnemosService.ListEmbeddings:input_type -> mnemos.v1.ListEmbeddingsRequest
-	19,  // 154: mnemos.v1.MnemosService.AppendEmbeddings:input_type -> mnemos.v1.AppendEmbeddingsRequest
-	21,  // 155: mnemos.v1.MnemosService.Metrics:input_type -> mnemos.v1.MetricsRequest
-	24,  // 156: mnemos.v1.MnemosService.ListActions:input_type -> mnemos.v1.ListActionsRequest
-	26,  // 157: mnemos.v1.MnemosService.AppendActions:input_type -> mnemos.v1.AppendActionsRequest
-	28,  // 158: mnemos.v1.MnemosService.ListOutcomes:input_type -> mnemos.v1.ListOutcomesRequest
-	30,  // 159: mnemos.v1.MnemosService.AppendOutcomes:input_type -> mnemos.v1.AppendOutcomesRequest
-	33,  // 160: mnemos.v1.MnemosService.ListSchemas:input_type -> mnemos.v1.ListSchemasRequest
-	35,  // 161: mnemos.v1.MnemosService.AppendSchemas:input_type -> mnemos.v1.AppendSchemasRequest
-	38,  // 162: mnemos.v1.MnemosService.ListDecisions:input_type -> mnemos.v1.ListDecisionsRequest
-	40,  // 163: mnemos.v1.MnemosService.AppendDecisions:input_type -> mnemos.v1.AppendDecisionsRequest
-	43,  // 164: mnemos.v1.MnemosService.ListReflexes:input_type -> mnemos.v1.ListReflexesRequest
-	45,  // 165: mnemos.v1.MnemosService.AppendReflexes:input_type -> mnemos.v1.AppendReflexesRequest
-	47,  // 166: mnemos.v1.MnemosService.ListGlobalSchemas:input_type -> mnemos.v1.ListGlobalSchemasRequest
-	50,  // 167: mnemos.v1.MnemosService.OpenIncident:input_type -> mnemos.v1.OpenIncidentRequest
-	51,  // 168: mnemos.v1.MnemosService.ListIncidents:input_type -> mnemos.v1.ListIncidentsRequest
-	53,  // 169: mnemos.v1.MnemosService.GetIncident:input_type -> mnemos.v1.GetIncidentRequest
-	54,  // 170: mnemos.v1.MnemosService.ResolveIncident:input_type -> mnemos.v1.ResolveIncidentRequest
-	55,  // 171: mnemos.v1.MnemosService.WhyWereWeWrong:input_type -> mnemos.v1.WhyWereWeWrongRequest
-	60,  // 172: mnemos.v1.MnemosService.ListEntityAssociations:input_type -> mnemos.v1.ListEntityAssociationsRequest
-	62,  // 173: mnemos.v1.MnemosService.AppendEntityAssociations:input_type -> mnemos.v1.AppendEntityAssociationsRequest
-	63,  // 174: mnemos.v1.MnemosService.WhoKnows:input_type -> mnemos.v1.WhoKnowsRequest
-	66,  // 175: mnemos.v1.MnemosService.KnowledgeGaps:input_type -> mnemos.v1.KnowledgeGapsRequest
-	69,  // 176: mnemos.v1.MnemosService.Calibration:input_type -> mnemos.v1.CalibrationRequest
-	73,  // 177: mnemos.v1.MnemosService.Hypercorrections:input_type -> mnemos.v1.HypercorrectionsRequest
-	76,  // 178: mnemos.v1.MnemosService.Recombinations:input_type -> mnemos.v1.RecombinationsRequest
-	79,  // 179: mnemos.v1.MnemosService.AnalogousBeliefs:input_type -> mnemos.v1.AnalogousBeliefsRequest
-	82,  // 180: mnemos.v1.MnemosService.GetBelief:input_type -> mnemos.v1.GetBeliefRequest
-	84,  // 181: mnemos.v1.MnemosService.SetBeliefLifecycle:input_type -> mnemos.v1.SetBeliefLifecycleRequest
-	86,  // 182: mnemos.v1.MnemosService.RetractEpisode:input_type -> mnemos.v1.RetractEpisodeRequest
-	93,  // 183: mnemos.v1.MnemosService.UnretractEpisode:input_type -> mnemos.v1.UnretractEpisodeRequest
-	101, // 184: mnemos.v1.MnemosService.ListEpisodeDependencies:input_type -> mnemos.v1.ListEpisodeDependenciesRequest
-	103, // 185: mnemos.v1.MnemosService.DeclareEpisodeDependency:input_type -> mnemos.v1.DeclareEpisodeDependencyRequest
-	104, // 186: mnemos.v1.MnemosService.RemoveEpisodeDependency:input_type -> mnemos.v1.RemoveEpisodeDependencyRequest
-	106, // 187: mnemos.v1.MnemosService.Classify:input_type -> mnemos.v1.ClassifyRequest
-	108, // 188: mnemos.v1.MnemosService.GetDecision:input_type -> mnemos.v1.GetDecisionRequest
-	109, // 189: mnemos.v1.MnemosService.Recall:input_type -> mnemos.v1.RecallRequest
-	116, // 190: mnemos.v1.MnemosService.GetBlocks:input_type -> mnemos.v1.GetBlocksRequest
-	118, // 191: mnemos.v1.MnemosService.SetBlock:input_type -> mnemos.v1.SetBlockRequest
-	120, // 192: mnemos.v1.MnemosService.Synthesize:input_type -> mnemos.v1.SynthesizeRequest
-	123, // 193: mnemos.v1.MnemosService.Timeline:input_type -> mnemos.v1.TimelineRequest
-	126, // 194: mnemos.v1.MnemosService.Signals:input_type -> mnemos.v1.SignalsRequest
-	128, // 195: mnemos.v1.MnemosService.ProcessText:input_type -> mnemos.v1.ProcessTextRequest
-	130, // 196: mnemos.v1.MnemosService.Search:input_type -> mnemos.v1.SearchRequest
-	134, // 197: mnemos.v1.MnemosService.Passages:input_type -> mnemos.v1.PassagesRequest
-	137, // 198: mnemos.v1.MnemosService.ContextBlock:input_type -> mnemos.v1.ContextBlockRequest
-	139, // 199: mnemos.v1.MnemosService.PredictiveError:input_type -> mnemos.v1.PredictiveErrorRequest
-	143, // 200: mnemos.v1.MnemosService.BrainHealth:input_type -> mnemos.v1.BrainHealthRequest
-	149, // 201: mnemos.v1.MnemosService.SetExpectation:input_type -> mnemos.v1.SetExpectationRequest
-	150, // 202: mnemos.v1.MnemosService.GetExpectation:input_type -> mnemos.v1.GetExpectationRequest
-	151, // 203: mnemos.v1.MnemosService.RecordObservation:input_type -> mnemos.v1.RecordObservationRequest
-	152, // 204: mnemos.v1.MnemosService.RecordDecisionObservation:input_type -> mnemos.v1.RecordDecisionObservationRequest
-	153, // 205: mnemos.v1.MnemosService.ReconcileExpectations:input_type -> mnemos.v1.ReconcileExpectationsRequest
-	157, // 206: mnemos.v1.MnemosService.RememberFact:input_type -> mnemos.v1.RememberFactRequest
-	159, // 207: mnemos.v1.MnemosService.ScanBeliefs:input_type -> mnemos.v1.ScanBeliefsRequest
-	161, // 208: mnemos.v1.MnemosService.DeprecateBelief:input_type -> mnemos.v1.DeprecateBeliefRequest
-	162, // 209: mnemos.v1.MnemosService.RestoreBelief:input_type -> mnemos.v1.RestoreBeliefRequest
-	166, // 210: mnemos.v1.MnemosService.UpdateBelief:input_type -> mnemos.v1.UpdateBeliefRequest
-	168, // 211: mnemos.v1.MnemosService.ResolveDissonance:input_type -> mnemos.v1.ResolveDissonanceRequest
-	164, // 212: mnemos.v1.MnemosService.EscalateBelief:input_type -> mnemos.v1.EscalateBeliefRequest
-	171, // 213: mnemos.v1.MnemosService.VerifyBelief:input_type -> mnemos.v1.VerifyBeliefRequest
-	173, // 214: mnemos.v1.MnemosService.RecordBeliefFeedback:input_type -> mnemos.v1.RecordBeliefFeedbackRequest
-	175, // 215: mnemos.v1.MnemosService.BeliefProvenance:input_type -> mnemos.v1.BeliefProvenanceRequest
-	176, // 216: mnemos.v1.MnemosService.BeliefHistory:input_type -> mnemos.v1.BeliefHistoryRequest
-	2,   // 217: mnemos.v1.MnemosService.Health:output_type -> mnemos.v1.HealthResponse
-	5,   // 218: mnemos.v1.MnemosService.ListEpisodes:output_type -> mnemos.v1.ListEpisodesResponse
-	20,  // 219: mnemos.v1.MnemosService.AppendEpisodes:output_type -> mnemos.v1.AppendResponse
-	10,  // 220: mnemos.v1.MnemosService.ListBeliefs:output_type -> mnemos.v1.ListBeliefsResponse
-	20,  // 221: mnemos.v1.MnemosService.AppendBeliefs:output_type -> mnemos.v1.AppendResponse
-	14,  // 222: mnemos.v1.MnemosService.ListAssociations:output_type -> mnemos.v1.ListAssociationsResponse
-	20,  // 223: mnemos.v1.MnemosService.AppendAssociations:output_type -> mnemos.v1.AppendResponse
-	18,  // 224: mnemos.v1.MnemosService.ListEmbeddings:output_type -> mnemos.v1.ListEmbeddingsResponse
-	20,  // 225: mnemos.v1.MnemosService.AppendEmbeddings:output_type -> mnemos.v1.AppendResponse
-	22,  // 226: mnemos.v1.MnemosService.Metrics:output_type -> mnemos.v1.MetricsResponse
-	25,  // 227: mnemos.v1.MnemosService.ListActions:output_type -> mnemos.v1.ListActionsResponse
-	20,  // 228: mnemos.v1.MnemosService.AppendActions:output_type -> mnemos.v1.AppendResponse
-	29,  // 229: mnemos.v1.MnemosService.ListOutcomes:output_type -> mnemos.v1.ListOutcomesResponse
-	20,  // 230: mnemos.v1.MnemosService.AppendOutcomes:output_type -> mnemos.v1.AppendResponse
-	34,  // 231: mnemos.v1.MnemosService.ListSchemas:output_type -> mnemos.v1.ListSchemasResponse
-	20,  // 232: mnemos.v1.MnemosService.AppendSchemas:output_type -> mnemos.v1.AppendResponse
-	39,  // 233: mnemos.v1.MnemosService.ListDecisions:output_type -> mnemos.v1.ListDecisionsResponse
-	20,  // 234: mnemos.v1.MnemosService.AppendDecisions:output_type -> mnemos.v1.AppendResponse
-	44,  // 235: mnemos.v1.MnemosService.ListReflexes:output_type -> mnemos.v1.ListReflexesResponse
-	20,  // 236: mnemos.v1.MnemosService.AppendReflexes:output_type -> mnemos.v1.AppendResponse
-	48,  // 237: mnemos.v1.MnemosService.ListGlobalSchemas:output_type -> mnemos.v1.ListGlobalSchemasResponse
-	49,  // 238: mnemos.v1.MnemosService.OpenIncident:output_type -> mnemos.v1.Incident
-	52,  // 239: mnemos.v1.MnemosService.ListIncidents:output_type -> mnemos.v1.ListIncidentsResponse
-	49,  // 240: mnemos.v1.MnemosService.GetIncident:output_type -> mnemos.v1.Incident
-	49,  // 241: mnemos.v1.MnemosService.ResolveIncident:output_type -> mnemos.v1.Incident
-	58,  // 242: mnemos.v1.MnemosService.WhyWereWeWrong:output_type -> mnemos.v1.WhyWereWeWrongResponse
-	61,  // 243: mnemos.v1.MnemosService.ListEntityAssociations:output_type -> mnemos.v1.ListEntityAssociationsResponse
-	20,  // 244: mnemos.v1.MnemosService.AppendEntityAssociations:output_type -> mnemos.v1.AppendResponse
-	65,  // 245: mnemos.v1.MnemosService.WhoKnows:output_type -> mnemos.v1.WhoKnowsResponse
-	68,  // 246: mnemos.v1.MnemosService.KnowledgeGaps:output_type -> mnemos.v1.KnowledgeGapsResponse
-	72,  // 247: mnemos.v1.MnemosService.Calibration:output_type -> mnemos.v1.CalibrationResponse
-	75,  // 248: mnemos.v1.MnemosService.Hypercorrections:output_type -> mnemos.v1.HypercorrectionsResponse
-	78,  // 249: mnemos.v1.MnemosService.Recombinations:output_type -> mnemos.v1.RecombinationsResponse
-	81,  // 250: mnemos.v1.MnemosService.AnalogousBeliefs:output_type -> mnemos.v1.AnalogousBeliefsResponse
-	83,  // 251: mnemos.v1.MnemosService.GetBelief:output_type -> mnemos.v1.BeliefDetail
-	85,  // 252: mnemos.v1.MnemosService.SetBeliefLifecycle:output_type -> mnemos.v1.SetBeliefLifecycleResponse
-	87,  // 253: mnemos.v1.MnemosService.RetractEpisode:output_type -> mnemos.v1.RetractEpisodeResponse
-	94,  // 254: mnemos.v1.MnemosService.UnretractEpisode:output_type -> mnemos.v1.UnretractEpisodeResponse
-	102, // 255: mnemos.v1.MnemosService.ListEpisodeDependencies:output_type -> mnemos.v1.ListEpisodeDependenciesResponse
-	105, // 256: mnemos.v1.MnemosService.DeclareEpisodeDependency:output_type -> mnemos.v1.EpisodeDependencyChange
-	105, // 257: mnemos.v1.MnemosService.RemoveEpisodeDependency:output_type -> mnemos.v1.EpisodeDependencyChange
-	107, // 258: mnemos.v1.MnemosService.Classify:output_type -> mnemos.v1.ClassifyResponse
-	36,  // 259: mnemos.v1.MnemosService.GetDecision:output_type -> mnemos.v1.Decision
-	114, // 260: mnemos.v1.MnemosService.Recall:output_type -> mnemos.v1.RecallResponse
-	117, // 261: mnemos.v1.MnemosService.GetBlocks:output_type -> mnemos.v1.GetBlocksResponse
-	119, // 262: mnemos.v1.MnemosService.SetBlock:output_type -> mnemos.v1.SetBlockResponse
-	121, // 263: mnemos.v1.MnemosService.Synthesize:output_type -> mnemos.v1.SynthesizeResponse
-	124, // 264: mnemos.v1.MnemosService.Timeline:output_type -> mnemos.v1.TimelineResponse
-	127, // 265: mnemos.v1.MnemosService.Signals:output_type -> mnemos.v1.SignalsResponse
-	129, // 266: mnemos.v1.MnemosService.ProcessText:output_type -> mnemos.v1.ProcessTextResponse
-	133, // 267: mnemos.v1.MnemosService.Search:output_type -> mnemos.v1.SearchResponse
-	136, // 268: mnemos.v1.MnemosService.Passages:output_type -> mnemos.v1.PassagesResponse
-	138, // 269: mnemos.v1.MnemosService.ContextBlock:output_type -> mnemos.v1.ContextBlockResponse
-	141, // 270: mnemos.v1.MnemosService.PredictiveError:output_type -> mnemos.v1.PredictiveErrorResponse
-	147, // 271: mnemos.v1.MnemosService.BrainHealth:output_type -> mnemos.v1.BrainHealthResponse
-	148, // 272: mnemos.v1.MnemosService.SetExpectation:output_type -> mnemos.v1.Expectation
-	148, // 273: mnemos.v1.MnemosService.GetExpectation:output_type -> mnemos.v1.Expectation
-	148, // 274: mnemos.v1.MnemosService.RecordObservation:output_type -> mnemos.v1.Expectation
-	148, // 275: mnemos.v1.MnemosService.RecordDecisionObservation:output_type -> mnemos.v1.Expectation
-	156, // 276: mnemos.v1.MnemosService.ReconcileExpectations:output_type -> mnemos.v1.ReconcileExpectationsResponse
-	158, // 277: mnemos.v1.MnemosService.RememberFact:output_type -> mnemos.v1.RememberFactResponse
-	160, // 278: mnemos.v1.MnemosService.ScanBeliefs:output_type -> mnemos.v1.ScanBeliefsResponse
-	165, // 279: mnemos.v1.MnemosService.DeprecateBelief:output_type -> mnemos.v1.BeliefStatusChange
-	163, // 280: mnemos.v1.MnemosService.RestoreBelief:output_type -> mnemos.v1.BeliefRestoration
-	167, // 281: mnemos.v1.MnemosService.UpdateBelief:output_type -> mnemos.v1.BeliefRevision
-	169, // 282: mnemos.v1.MnemosService.ResolveDissonance:output_type -> mnemos.v1.ResolveDissonanceResponse
-	170, // 283: mnemos.v1.MnemosService.EscalateBelief:output_type -> mnemos.v1.BeliefEscalation
-	172, // 284: mnemos.v1.MnemosService.VerifyBelief:output_type -> mnemos.v1.VerifyBeliefResponse
-	174, // 285: mnemos.v1.MnemosService.RecordBeliefFeedback:output_type -> mnemos.v1.BeliefFeedback
-	57,  // 286: mnemos.v1.MnemosService.BeliefProvenance:output_type -> mnemos.v1.BeliefProvenance
-	178, // 287: mnemos.v1.MnemosService.BeliefHistory:output_type -> mnemos.v1.BeliefHistoryResponse
-	217, // [217:288] is the sub-list for method output_type
-	146, // [146:217] is the sub-list for method input_type
-	146, // [146:146] is the sub-list for extension type_name
-	146, // [146:146] is the sub-list for extension extendee
-	0,   // [0:146] is the sub-list for field type_name
+	196, // 43: mnemos.v1.Decision.chosen_at:type_name -> google.protobuf.Timestamp
+	196, // 44: mnemos.v1.Decision.created_at:type_name -> google.protobuf.Timestamp
+	47,  // 45: mnemos.v1.Decision.expectation:type_name -> mnemos.v1.DecisionExpectation
+	43,  // 46: mnemos.v1.Decision.decided_by_stated_by:type_name -> mnemos.v1.DecisionWriter
+	43,  // 47: mnemos.v1.Decision.recorded_by:type_name -> mnemos.v1.DecisionWriter
+	196, // 48: mnemos.v1.Decision.recorded_at:type_name -> google.protobuf.Timestamp
+	43,  // 49: mnemos.v1.Decision.outcome_by:type_name -> mnemos.v1.DecisionWriter
+	196, // 50: mnemos.v1.Decision.outcome_at:type_name -> google.protobuf.Timestamp
+	37,  // 51: mnemos.v1.Decision.references:type_name -> mnemos.v1.DecisionReference
+	43,  // 52: mnemos.v1.DecisionReference.by:type_name -> mnemos.v1.DecisionWriter
+	196, // 53: mnemos.v1.DecisionReference.at:type_name -> google.protobuf.Timestamp
+	43,  // 54: mnemos.v1.DecisionReferenceChange.by:type_name -> mnemos.v1.DecisionWriter
+	196, // 55: mnemos.v1.DecisionReferenceChange.at:type_name -> google.protobuf.Timestamp
+	36,  // 56: mnemos.v1.LinkDecisionResponse.decision:type_name -> mnemos.v1.Decision
+	36,  // 57: mnemos.v1.UnlinkDecisionResponse.decision:type_name -> mnemos.v1.Decision
+	43,  // 58: mnemos.v1.DecisionVersion.by:type_name -> mnemos.v1.DecisionWriter
+	196, // 59: mnemos.v1.DecisionVersion.at:type_name -> google.protobuf.Timestamp
+	36,  // 60: mnemos.v1.DecisionVersion.state:type_name -> mnemos.v1.Decision
+	44,  // 61: mnemos.v1.GetDecisionHistoryResponse.versions:type_name -> mnemos.v1.DecisionVersion
+	38,  // 62: mnemos.v1.GetDecisionHistoryResponse.references:type_name -> mnemos.v1.DecisionReferenceChange
+	196, // 63: mnemos.v1.DecisionExpectation.horizon:type_name -> google.protobuf.Timestamp
+	0,   // 64: mnemos.v1.ListDecisionsRequest.pagination:type_name -> mnemos.v1.Pagination
+	36,  // 65: mnemos.v1.ListDecisionsResponse.decisions:type_name -> mnemos.v1.Decision
+	36,  // 66: mnemos.v1.AppendDecisionsRequest.decisions:type_name -> mnemos.v1.Decision
+	31,  // 67: mnemos.v1.Reflex.context:type_name -> mnemos.v1.Context
+	51,  // 68: mnemos.v1.Reflex.steps:type_name -> mnemos.v1.ReflexStep
+	196, // 69: mnemos.v1.Reflex.derived_at:type_name -> google.protobuf.Timestamp
+	196, // 70: mnemos.v1.Reflex.last_verified:type_name -> google.protobuf.Timestamp
+	0,   // 71: mnemos.v1.ListReflexesRequest.pagination:type_name -> mnemos.v1.Pagination
+	52,  // 72: mnemos.v1.ListReflexesResponse.reflexes:type_name -> mnemos.v1.Reflex
+	52,  // 73: mnemos.v1.AppendReflexesRequest.reflexes:type_name -> mnemos.v1.Reflex
+	31,  // 74: mnemos.v1.GlobalSchema.context:type_name -> mnemos.v1.Context
+	196, // 75: mnemos.v1.GlobalSchema.promoted_at:type_name -> google.protobuf.Timestamp
+	0,   // 76: mnemos.v1.ListGlobalSchemasRequest.pagination:type_name -> mnemos.v1.Pagination
+	56,  // 77: mnemos.v1.ListGlobalSchemasResponse.global_schemas:type_name -> mnemos.v1.GlobalSchema
+	196, // 78: mnemos.v1.Incident.opened_at:type_name -> google.protobuf.Timestamp
+	196, // 79: mnemos.v1.Incident.resolved_at:type_name -> google.protobuf.Timestamp
+	0,   // 80: mnemos.v1.ListIncidentsRequest.pagination:type_name -> mnemos.v1.Pagination
+	59,  // 81: mnemos.v1.ListIncidentsResponse.incidents:type_name -> mnemos.v1.Incident
+	66,  // 82: mnemos.v1.BeliefProvenance.signals:type_name -> mnemos.v1.ProvenanceSignal
+	59,  // 83: mnemos.v1.WhyWereWeWrongResponse.incident:type_name -> mnemos.v1.Incident
+	67,  // 84: mnemos.v1.WhyWereWeWrongResponse.root_belief:type_name -> mnemos.v1.BeliefProvenance
+	36,  // 85: mnemos.v1.WhyWereWeWrongResponse.affected_decisions:type_name -> mnemos.v1.Decision
+	196, // 86: mnemos.v1.EntityAssociation.created_at:type_name -> google.protobuf.Timestamp
+	0,   // 87: mnemos.v1.ListEntityAssociationsRequest.pagination:type_name -> mnemos.v1.Pagination
+	69,  // 88: mnemos.v1.ListEntityAssociationsResponse.edges:type_name -> mnemos.v1.EntityAssociation
+	69,  // 89: mnemos.v1.AppendEntityAssociationsRequest.edges:type_name -> mnemos.v1.EntityAssociation
+	74,  // 90: mnemos.v1.WhoKnowsResponse.experts:type_name -> mnemos.v1.Expert
+	77,  // 91: mnemos.v1.KnowledgeGapsResponse.gaps:type_name -> mnemos.v1.Gap
+	80,  // 92: mnemos.v1.CalibrationResponse.buckets:type_name -> mnemos.v1.CalibrationBucket
+	81,  // 93: mnemos.v1.CalibrationResponse.sources:type_name -> mnemos.v1.CalibrationSource
+	196, // 94: mnemos.v1.Hypercorrection.detected_at:type_name -> google.protobuf.Timestamp
+	84,  // 95: mnemos.v1.HypercorrectionsResponse.hypercorrections:type_name -> mnemos.v1.Hypercorrection
+	87,  // 96: mnemos.v1.RecombinationsResponse.recombinations:type_name -> mnemos.v1.Recombination
+	90,  // 97: mnemos.v1.AnalogousBeliefsResponse.analogous:type_name -> mnemos.v1.Analogy
+	196, // 98: mnemos.v1.BeliefDetail.valid_from:type_name -> google.protobuf.Timestamp
+	196, // 99: mnemos.v1.BeliefDetail.valid_until:type_name -> google.protobuf.Timestamp
+	196, // 100: mnemos.v1.BeliefDetail.recorded_at:type_name -> google.protobuf.Timestamp
+	196, // 101: mnemos.v1.RetractEpisodeResponse.retracted_at:type_name -> google.protobuf.Timestamp
+	98,  // 102: mnemos.v1.RetractEpisodeResponse.impact:type_name -> mnemos.v1.RetractionImpact
+	101, // 103: mnemos.v1.RetractionImpact.rescored_beliefs:type_name -> mnemos.v1.RescoredBelief
+	102, // 104: mnemos.v1.RetractionImpact.decisions:type_name -> mnemos.v1.RetractionDecisionExposure
+	99,  // 105: mnemos.v1.RetractionImpact.dependent_episodes:type_name -> mnemos.v1.EpisodeDependencyHop
+	100, // 106: mnemos.v1.RetractionImpact.belief_paths:type_name -> mnemos.v1.RetractionBeliefPath
+	196, // 107: mnemos.v1.UnretractEpisodeResponse.unretracted_at:type_name -> google.protobuf.Timestamp
+	196, // 108: mnemos.v1.UnretractEpisodeResponse.retracted_at:type_name -> google.protobuf.Timestamp
+	105, // 109: mnemos.v1.UnretractEpisodeResponse.impact:type_name -> mnemos.v1.UnretractionImpact
+	106, // 110: mnemos.v1.UnretractionImpact.restored_beliefs:type_name -> mnemos.v1.RestoredBelief
+	107, // 111: mnemos.v1.UnretractionImpact.skipped_beliefs:type_name -> mnemos.v1.SkippedBelief
+	108, // 112: mnemos.v1.UnretractionImpact.relinked_beliefs:type_name -> mnemos.v1.RelinkedBelief
+	196, // 113: mnemos.v1.EpisodeDependency.created_at:type_name -> google.protobuf.Timestamp
+	196, // 114: mnemos.v1.EpisodeDependency.removed_at:type_name -> google.protobuf.Timestamp
+	196, // 115: mnemos.v1.PendingCitation.created_at:type_name -> google.protobuf.Timestamp
+	109, // 116: mnemos.v1.ListEpisodeDependenciesResponse.depends_on:type_name -> mnemos.v1.EpisodeDependency
+	109, // 117: mnemos.v1.ListEpisodeDependenciesResponse.dependents:type_name -> mnemos.v1.EpisodeDependency
+	110, // 118: mnemos.v1.ListEpisodeDependenciesResponse.pending_citations:type_name -> mnemos.v1.PendingCitation
+	109, // 119: mnemos.v1.EpisodeDependencyChange.dependency:type_name -> mnemos.v1.EpisodeDependency
+	120, // 120: mnemos.v1.RecallResponse.results:type_name -> mnemos.v1.RecallResult
+	121, // 121: mnemos.v1.RecallResponse.sufficiency:type_name -> mnemos.v1.RecallSufficiency
+	122, // 122: mnemos.v1.RecallResponse.effort:type_name -> mnemos.v1.RecallEffort
+	123, // 123: mnemos.v1.RecallResponse.conflicts:type_name -> mnemos.v1.RecallConflict
+	196, // 124: mnemos.v1.MemoryBlock.updated_at:type_name -> google.protobuf.Timestamp
+	125, // 125: mnemos.v1.GetBlocksResponse.blocks:type_name -> mnemos.v1.MemoryBlock
+	196, // 126: mnemos.v1.TimelineEpisode.at:type_name -> google.protobuf.Timestamp
+	193, // 127: mnemos.v1.TimelineEpisode.metadata:type_name -> mnemos.v1.TimelineEpisode.MetadataEntry
+	196, // 128: mnemos.v1.TimelineRequest.from:type_name -> google.protobuf.Timestamp
+	196, // 129: mnemos.v1.TimelineRequest.to:type_name -> google.protobuf.Timestamp
+	132, // 130: mnemos.v1.TimelineResponse.episodes:type_name -> mnemos.v1.TimelineEpisode
+	196, // 131: mnemos.v1.MemorySignal.detected_at:type_name -> google.protobuf.Timestamp
+	196, // 132: mnemos.v1.MemorySignal.window_start:type_name -> google.protobuf.Timestamp
+	196, // 133: mnemos.v1.MemorySignal.window_end:type_name -> google.protobuf.Timestamp
+	135, // 134: mnemos.v1.SignalsResponse.signals:type_name -> mnemos.v1.MemorySignal
+	196, // 135: mnemos.v1.SearchRequest.as_of:type_name -> google.protobuf.Timestamp
+	196, // 136: mnemos.v1.SearchRequest.recorded_as_of:type_name -> google.protobuf.Timestamp
+	31,  // 137: mnemos.v1.SearchRequest.scope:type_name -> mnemos.v1.Context
+	141, // 138: mnemos.v1.SearchResponse.beliefs:type_name -> mnemos.v1.SearchBelief
+	12,  // 139: mnemos.v1.SearchResponse.dissonances:type_name -> mnemos.v1.Association
+	142, // 140: mnemos.v1.SearchResponse.verdicts:type_name -> mnemos.v1.SearchVerdict
+	196, // 141: mnemos.v1.Passage.at:type_name -> google.protobuf.Timestamp
+	194, // 142: mnemos.v1.Passage.metadata:type_name -> mnemos.v1.Passage.MetadataEntry
+	145, // 143: mnemos.v1.PassagesResponse.passages:type_name -> mnemos.v1.Passage
+	150, // 144: mnemos.v1.PredictiveErrorResponse.levels:type_name -> mnemos.v1.PredictiveErrorLevel
+	152, // 145: mnemos.v1.PredictiveErrorResponse.attributed:type_name -> mnemos.v1.AttributedSurprise
+	154, // 146: mnemos.v1.BrainHealthResponse.vitals:type_name -> mnemos.v1.Vital
+	155, // 147: mnemos.v1.BrainHealthResponse.pathologies:type_name -> mnemos.v1.Pathology
+	195, // 148: mnemos.v1.BrainHealthResponse.estimates:type_name -> mnemos.v1.BrainHealthResponse.EstimatesEntry
+	196, // 149: mnemos.v1.BrainHealthResponse.at:type_name -> google.protobuf.Timestamp
+	196, // 150: mnemos.v1.Expectation.horizon:type_name -> google.protobuf.Timestamp
+	196, // 151: mnemos.v1.Expectation.created_at:type_name -> google.protobuf.Timestamp
+	196, // 152: mnemos.v1.SetExpectationRequest.horizon:type_name -> google.protobuf.Timestamp
+	165, // 153: mnemos.v1.Reconciliation.revisions:type_name -> mnemos.v1.SurpriseRevision
+	164, // 154: mnemos.v1.ReconcileExpectationsResponse.reconciliations:type_name -> mnemos.v1.Reconciliation
+	196, // 155: mnemos.v1.RememberFactRequest.valid_from:type_name -> google.protobuf.Timestamp
+	196, // 156: mnemos.v1.ScanBeliefsRequest.valid_from:type_name -> google.protobuf.Timestamp
+	196, // 157: mnemos.v1.ScanBeliefsRequest.valid_until:type_name -> google.protobuf.Timestamp
+	93,  // 158: mnemos.v1.ScanBeliefsResponse.beliefs:type_name -> mnemos.v1.BeliefDetail
+	196, // 159: mnemos.v1.VerifyBeliefResponse.verified_at:type_name -> google.protobuf.Timestamp
+	196, // 160: mnemos.v1.BeliefVersion.written_at:type_name -> google.protobuf.Timestamp
+	187, // 161: mnemos.v1.BeliefHistoryResponse.versions:type_name -> mnemos.v1.BeliefVersion
+	156, // 162: mnemos.v1.BrainHealthResponse.EstimatesEntry.value:type_name -> mnemos.v1.VitalEstimate
+	1,   // 163: mnemos.v1.MnemosService.Health:input_type -> mnemos.v1.HealthRequest
+	4,   // 164: mnemos.v1.MnemosService.ListEpisodes:input_type -> mnemos.v1.ListEpisodesRequest
+	6,   // 165: mnemos.v1.MnemosService.AppendEpisodes:input_type -> mnemos.v1.AppendEpisodesRequest
+	9,   // 166: mnemos.v1.MnemosService.ListBeliefs:input_type -> mnemos.v1.ListBeliefsRequest
+	11,  // 167: mnemos.v1.MnemosService.AppendBeliefs:input_type -> mnemos.v1.AppendBeliefsRequest
+	13,  // 168: mnemos.v1.MnemosService.ListAssociations:input_type -> mnemos.v1.ListAssociationsRequest
+	15,  // 169: mnemos.v1.MnemosService.AppendAssociations:input_type -> mnemos.v1.AppendAssociationsRequest
+	17,  // 170: mnemos.v1.MnemosService.ListEmbeddings:input_type -> mnemos.v1.ListEmbeddingsRequest
+	19,  // 171: mnemos.v1.MnemosService.AppendEmbeddings:input_type -> mnemos.v1.AppendEmbeddingsRequest
+	21,  // 172: mnemos.v1.MnemosService.Metrics:input_type -> mnemos.v1.MetricsRequest
+	24,  // 173: mnemos.v1.MnemosService.ListActions:input_type -> mnemos.v1.ListActionsRequest
+	26,  // 174: mnemos.v1.MnemosService.AppendActions:input_type -> mnemos.v1.AppendActionsRequest
+	28,  // 175: mnemos.v1.MnemosService.ListOutcomes:input_type -> mnemos.v1.ListOutcomesRequest
+	30,  // 176: mnemos.v1.MnemosService.AppendOutcomes:input_type -> mnemos.v1.AppendOutcomesRequest
+	33,  // 177: mnemos.v1.MnemosService.ListSchemas:input_type -> mnemos.v1.ListSchemasRequest
+	35,  // 178: mnemos.v1.MnemosService.AppendSchemas:input_type -> mnemos.v1.AppendSchemasRequest
+	48,  // 179: mnemos.v1.MnemosService.ListDecisions:input_type -> mnemos.v1.ListDecisionsRequest
+	50,  // 180: mnemos.v1.MnemosService.AppendDecisions:input_type -> mnemos.v1.AppendDecisionsRequest
+	53,  // 181: mnemos.v1.MnemosService.ListReflexes:input_type -> mnemos.v1.ListReflexesRequest
+	55,  // 182: mnemos.v1.MnemosService.AppendReflexes:input_type -> mnemos.v1.AppendReflexesRequest
+	57,  // 183: mnemos.v1.MnemosService.ListGlobalSchemas:input_type -> mnemos.v1.ListGlobalSchemasRequest
+	60,  // 184: mnemos.v1.MnemosService.OpenIncident:input_type -> mnemos.v1.OpenIncidentRequest
+	61,  // 185: mnemos.v1.MnemosService.ListIncidents:input_type -> mnemos.v1.ListIncidentsRequest
+	63,  // 186: mnemos.v1.MnemosService.GetIncident:input_type -> mnemos.v1.GetIncidentRequest
+	64,  // 187: mnemos.v1.MnemosService.ResolveIncident:input_type -> mnemos.v1.ResolveIncidentRequest
+	65,  // 188: mnemos.v1.MnemosService.WhyWereWeWrong:input_type -> mnemos.v1.WhyWereWeWrongRequest
+	70,  // 189: mnemos.v1.MnemosService.ListEntityAssociations:input_type -> mnemos.v1.ListEntityAssociationsRequest
+	72,  // 190: mnemos.v1.MnemosService.AppendEntityAssociations:input_type -> mnemos.v1.AppendEntityAssociationsRequest
+	73,  // 191: mnemos.v1.MnemosService.WhoKnows:input_type -> mnemos.v1.WhoKnowsRequest
+	76,  // 192: mnemos.v1.MnemosService.KnowledgeGaps:input_type -> mnemos.v1.KnowledgeGapsRequest
+	79,  // 193: mnemos.v1.MnemosService.Calibration:input_type -> mnemos.v1.CalibrationRequest
+	83,  // 194: mnemos.v1.MnemosService.Hypercorrections:input_type -> mnemos.v1.HypercorrectionsRequest
+	86,  // 195: mnemos.v1.MnemosService.Recombinations:input_type -> mnemos.v1.RecombinationsRequest
+	89,  // 196: mnemos.v1.MnemosService.AnalogousBeliefs:input_type -> mnemos.v1.AnalogousBeliefsRequest
+	92,  // 197: mnemos.v1.MnemosService.GetBelief:input_type -> mnemos.v1.GetBeliefRequest
+	94,  // 198: mnemos.v1.MnemosService.SetBeliefLifecycle:input_type -> mnemos.v1.SetBeliefLifecycleRequest
+	96,  // 199: mnemos.v1.MnemosService.RetractEpisode:input_type -> mnemos.v1.RetractEpisodeRequest
+	103, // 200: mnemos.v1.MnemosService.UnretractEpisode:input_type -> mnemos.v1.UnretractEpisodeRequest
+	111, // 201: mnemos.v1.MnemosService.ListEpisodeDependencies:input_type -> mnemos.v1.ListEpisodeDependenciesRequest
+	113, // 202: mnemos.v1.MnemosService.DeclareEpisodeDependency:input_type -> mnemos.v1.DeclareEpisodeDependencyRequest
+	114, // 203: mnemos.v1.MnemosService.RemoveEpisodeDependency:input_type -> mnemos.v1.RemoveEpisodeDependencyRequest
+	116, // 204: mnemos.v1.MnemosService.Classify:input_type -> mnemos.v1.ClassifyRequest
+	118, // 205: mnemos.v1.MnemosService.GetDecision:input_type -> mnemos.v1.GetDecisionRequest
+	45,  // 206: mnemos.v1.MnemosService.GetDecisionHistory:input_type -> mnemos.v1.GetDecisionHistoryRequest
+	39,  // 207: mnemos.v1.MnemosService.LinkDecision:input_type -> mnemos.v1.LinkDecisionRequest
+	41,  // 208: mnemos.v1.MnemosService.UnlinkDecision:input_type -> mnemos.v1.UnlinkDecisionRequest
+	119, // 209: mnemos.v1.MnemosService.Recall:input_type -> mnemos.v1.RecallRequest
+	126, // 210: mnemos.v1.MnemosService.GetBlocks:input_type -> mnemos.v1.GetBlocksRequest
+	128, // 211: mnemos.v1.MnemosService.SetBlock:input_type -> mnemos.v1.SetBlockRequest
+	130, // 212: mnemos.v1.MnemosService.Synthesize:input_type -> mnemos.v1.SynthesizeRequest
+	133, // 213: mnemos.v1.MnemosService.Timeline:input_type -> mnemos.v1.TimelineRequest
+	136, // 214: mnemos.v1.MnemosService.Signals:input_type -> mnemos.v1.SignalsRequest
+	138, // 215: mnemos.v1.MnemosService.ProcessText:input_type -> mnemos.v1.ProcessTextRequest
+	140, // 216: mnemos.v1.MnemosService.Search:input_type -> mnemos.v1.SearchRequest
+	144, // 217: mnemos.v1.MnemosService.Passages:input_type -> mnemos.v1.PassagesRequest
+	147, // 218: mnemos.v1.MnemosService.ContextBlock:input_type -> mnemos.v1.ContextBlockRequest
+	149, // 219: mnemos.v1.MnemosService.PredictiveError:input_type -> mnemos.v1.PredictiveErrorRequest
+	153, // 220: mnemos.v1.MnemosService.BrainHealth:input_type -> mnemos.v1.BrainHealthRequest
+	159, // 221: mnemos.v1.MnemosService.SetExpectation:input_type -> mnemos.v1.SetExpectationRequest
+	160, // 222: mnemos.v1.MnemosService.GetExpectation:input_type -> mnemos.v1.GetExpectationRequest
+	161, // 223: mnemos.v1.MnemosService.RecordObservation:input_type -> mnemos.v1.RecordObservationRequest
+	162, // 224: mnemos.v1.MnemosService.RecordDecisionObservation:input_type -> mnemos.v1.RecordDecisionObservationRequest
+	163, // 225: mnemos.v1.MnemosService.ReconcileExpectations:input_type -> mnemos.v1.ReconcileExpectationsRequest
+	167, // 226: mnemos.v1.MnemosService.RememberFact:input_type -> mnemos.v1.RememberFactRequest
+	169, // 227: mnemos.v1.MnemosService.ScanBeliefs:input_type -> mnemos.v1.ScanBeliefsRequest
+	171, // 228: mnemos.v1.MnemosService.DeprecateBelief:input_type -> mnemos.v1.DeprecateBeliefRequest
+	172, // 229: mnemos.v1.MnemosService.RestoreBelief:input_type -> mnemos.v1.RestoreBeliefRequest
+	176, // 230: mnemos.v1.MnemosService.UpdateBelief:input_type -> mnemos.v1.UpdateBeliefRequest
+	178, // 231: mnemos.v1.MnemosService.ResolveDissonance:input_type -> mnemos.v1.ResolveDissonanceRequest
+	174, // 232: mnemos.v1.MnemosService.EscalateBelief:input_type -> mnemos.v1.EscalateBeliefRequest
+	181, // 233: mnemos.v1.MnemosService.VerifyBelief:input_type -> mnemos.v1.VerifyBeliefRequest
+	183, // 234: mnemos.v1.MnemosService.RecordBeliefFeedback:input_type -> mnemos.v1.RecordBeliefFeedbackRequest
+	185, // 235: mnemos.v1.MnemosService.BeliefProvenance:input_type -> mnemos.v1.BeliefProvenanceRequest
+	186, // 236: mnemos.v1.MnemosService.BeliefHistory:input_type -> mnemos.v1.BeliefHistoryRequest
+	2,   // 237: mnemos.v1.MnemosService.Health:output_type -> mnemos.v1.HealthResponse
+	5,   // 238: mnemos.v1.MnemosService.ListEpisodes:output_type -> mnemos.v1.ListEpisodesResponse
+	20,  // 239: mnemos.v1.MnemosService.AppendEpisodes:output_type -> mnemos.v1.AppendResponse
+	10,  // 240: mnemos.v1.MnemosService.ListBeliefs:output_type -> mnemos.v1.ListBeliefsResponse
+	20,  // 241: mnemos.v1.MnemosService.AppendBeliefs:output_type -> mnemos.v1.AppendResponse
+	14,  // 242: mnemos.v1.MnemosService.ListAssociations:output_type -> mnemos.v1.ListAssociationsResponse
+	20,  // 243: mnemos.v1.MnemosService.AppendAssociations:output_type -> mnemos.v1.AppendResponse
+	18,  // 244: mnemos.v1.MnemosService.ListEmbeddings:output_type -> mnemos.v1.ListEmbeddingsResponse
+	20,  // 245: mnemos.v1.MnemosService.AppendEmbeddings:output_type -> mnemos.v1.AppendResponse
+	22,  // 246: mnemos.v1.MnemosService.Metrics:output_type -> mnemos.v1.MetricsResponse
+	25,  // 247: mnemos.v1.MnemosService.ListActions:output_type -> mnemos.v1.ListActionsResponse
+	20,  // 248: mnemos.v1.MnemosService.AppendActions:output_type -> mnemos.v1.AppendResponse
+	29,  // 249: mnemos.v1.MnemosService.ListOutcomes:output_type -> mnemos.v1.ListOutcomesResponse
+	20,  // 250: mnemos.v1.MnemosService.AppendOutcomes:output_type -> mnemos.v1.AppendResponse
+	34,  // 251: mnemos.v1.MnemosService.ListSchemas:output_type -> mnemos.v1.ListSchemasResponse
+	20,  // 252: mnemos.v1.MnemosService.AppendSchemas:output_type -> mnemos.v1.AppendResponse
+	49,  // 253: mnemos.v1.MnemosService.ListDecisions:output_type -> mnemos.v1.ListDecisionsResponse
+	20,  // 254: mnemos.v1.MnemosService.AppendDecisions:output_type -> mnemos.v1.AppendResponse
+	54,  // 255: mnemos.v1.MnemosService.ListReflexes:output_type -> mnemos.v1.ListReflexesResponse
+	20,  // 256: mnemos.v1.MnemosService.AppendReflexes:output_type -> mnemos.v1.AppendResponse
+	58,  // 257: mnemos.v1.MnemosService.ListGlobalSchemas:output_type -> mnemos.v1.ListGlobalSchemasResponse
+	59,  // 258: mnemos.v1.MnemosService.OpenIncident:output_type -> mnemos.v1.Incident
+	62,  // 259: mnemos.v1.MnemosService.ListIncidents:output_type -> mnemos.v1.ListIncidentsResponse
+	59,  // 260: mnemos.v1.MnemosService.GetIncident:output_type -> mnemos.v1.Incident
+	59,  // 261: mnemos.v1.MnemosService.ResolveIncident:output_type -> mnemos.v1.Incident
+	68,  // 262: mnemos.v1.MnemosService.WhyWereWeWrong:output_type -> mnemos.v1.WhyWereWeWrongResponse
+	71,  // 263: mnemos.v1.MnemosService.ListEntityAssociations:output_type -> mnemos.v1.ListEntityAssociationsResponse
+	20,  // 264: mnemos.v1.MnemosService.AppendEntityAssociations:output_type -> mnemos.v1.AppendResponse
+	75,  // 265: mnemos.v1.MnemosService.WhoKnows:output_type -> mnemos.v1.WhoKnowsResponse
+	78,  // 266: mnemos.v1.MnemosService.KnowledgeGaps:output_type -> mnemos.v1.KnowledgeGapsResponse
+	82,  // 267: mnemos.v1.MnemosService.Calibration:output_type -> mnemos.v1.CalibrationResponse
+	85,  // 268: mnemos.v1.MnemosService.Hypercorrections:output_type -> mnemos.v1.HypercorrectionsResponse
+	88,  // 269: mnemos.v1.MnemosService.Recombinations:output_type -> mnemos.v1.RecombinationsResponse
+	91,  // 270: mnemos.v1.MnemosService.AnalogousBeliefs:output_type -> mnemos.v1.AnalogousBeliefsResponse
+	93,  // 271: mnemos.v1.MnemosService.GetBelief:output_type -> mnemos.v1.BeliefDetail
+	95,  // 272: mnemos.v1.MnemosService.SetBeliefLifecycle:output_type -> mnemos.v1.SetBeliefLifecycleResponse
+	97,  // 273: mnemos.v1.MnemosService.RetractEpisode:output_type -> mnemos.v1.RetractEpisodeResponse
+	104, // 274: mnemos.v1.MnemosService.UnretractEpisode:output_type -> mnemos.v1.UnretractEpisodeResponse
+	112, // 275: mnemos.v1.MnemosService.ListEpisodeDependencies:output_type -> mnemos.v1.ListEpisodeDependenciesResponse
+	115, // 276: mnemos.v1.MnemosService.DeclareEpisodeDependency:output_type -> mnemos.v1.EpisodeDependencyChange
+	115, // 277: mnemos.v1.MnemosService.RemoveEpisodeDependency:output_type -> mnemos.v1.EpisodeDependencyChange
+	117, // 278: mnemos.v1.MnemosService.Classify:output_type -> mnemos.v1.ClassifyResponse
+	36,  // 279: mnemos.v1.MnemosService.GetDecision:output_type -> mnemos.v1.Decision
+	46,  // 280: mnemos.v1.MnemosService.GetDecisionHistory:output_type -> mnemos.v1.GetDecisionHistoryResponse
+	40,  // 281: mnemos.v1.MnemosService.LinkDecision:output_type -> mnemos.v1.LinkDecisionResponse
+	42,  // 282: mnemos.v1.MnemosService.UnlinkDecision:output_type -> mnemos.v1.UnlinkDecisionResponse
+	124, // 283: mnemos.v1.MnemosService.Recall:output_type -> mnemos.v1.RecallResponse
+	127, // 284: mnemos.v1.MnemosService.GetBlocks:output_type -> mnemos.v1.GetBlocksResponse
+	129, // 285: mnemos.v1.MnemosService.SetBlock:output_type -> mnemos.v1.SetBlockResponse
+	131, // 286: mnemos.v1.MnemosService.Synthesize:output_type -> mnemos.v1.SynthesizeResponse
+	134, // 287: mnemos.v1.MnemosService.Timeline:output_type -> mnemos.v1.TimelineResponse
+	137, // 288: mnemos.v1.MnemosService.Signals:output_type -> mnemos.v1.SignalsResponse
+	139, // 289: mnemos.v1.MnemosService.ProcessText:output_type -> mnemos.v1.ProcessTextResponse
+	143, // 290: mnemos.v1.MnemosService.Search:output_type -> mnemos.v1.SearchResponse
+	146, // 291: mnemos.v1.MnemosService.Passages:output_type -> mnemos.v1.PassagesResponse
+	148, // 292: mnemos.v1.MnemosService.ContextBlock:output_type -> mnemos.v1.ContextBlockResponse
+	151, // 293: mnemos.v1.MnemosService.PredictiveError:output_type -> mnemos.v1.PredictiveErrorResponse
+	157, // 294: mnemos.v1.MnemosService.BrainHealth:output_type -> mnemos.v1.BrainHealthResponse
+	158, // 295: mnemos.v1.MnemosService.SetExpectation:output_type -> mnemos.v1.Expectation
+	158, // 296: mnemos.v1.MnemosService.GetExpectation:output_type -> mnemos.v1.Expectation
+	158, // 297: mnemos.v1.MnemosService.RecordObservation:output_type -> mnemos.v1.Expectation
+	158, // 298: mnemos.v1.MnemosService.RecordDecisionObservation:output_type -> mnemos.v1.Expectation
+	166, // 299: mnemos.v1.MnemosService.ReconcileExpectations:output_type -> mnemos.v1.ReconcileExpectationsResponse
+	168, // 300: mnemos.v1.MnemosService.RememberFact:output_type -> mnemos.v1.RememberFactResponse
+	170, // 301: mnemos.v1.MnemosService.ScanBeliefs:output_type -> mnemos.v1.ScanBeliefsResponse
+	175, // 302: mnemos.v1.MnemosService.DeprecateBelief:output_type -> mnemos.v1.BeliefStatusChange
+	173, // 303: mnemos.v1.MnemosService.RestoreBelief:output_type -> mnemos.v1.BeliefRestoration
+	177, // 304: mnemos.v1.MnemosService.UpdateBelief:output_type -> mnemos.v1.BeliefRevision
+	179, // 305: mnemos.v1.MnemosService.ResolveDissonance:output_type -> mnemos.v1.ResolveDissonanceResponse
+	180, // 306: mnemos.v1.MnemosService.EscalateBelief:output_type -> mnemos.v1.BeliefEscalation
+	182, // 307: mnemos.v1.MnemosService.VerifyBelief:output_type -> mnemos.v1.VerifyBeliefResponse
+	184, // 308: mnemos.v1.MnemosService.RecordBeliefFeedback:output_type -> mnemos.v1.BeliefFeedback
+	67,  // 309: mnemos.v1.MnemosService.BeliefProvenance:output_type -> mnemos.v1.BeliefProvenance
+	188, // 310: mnemos.v1.MnemosService.BeliefHistory:output_type -> mnemos.v1.BeliefHistoryResponse
+	237, // [237:311] is the sub-list for method output_type
+	163, // [163:237] is the sub-list for method input_type
+	163, // [163:163] is the sub-list for extension type_name
+	163, // [163:163] is the sub-list for extension extendee
+	0,   // [0:163] is the sub-list for field type_name
 }
 
 func init() { file_mnemos_v1_mnemos_proto_init() }
@@ -13575,15 +14367,15 @@ func file_mnemos_v1_mnemos_proto_init() {
 	if File_mnemos_v1_mnemos_proto != nil {
 		return
 	}
-	file_mnemos_v1_mnemos_proto_msgTypes[37].OneofWrappers = []any{}
-	file_mnemos_v1_mnemos_proto_msgTypes[128].OneofWrappers = []any{}
+	file_mnemos_v1_mnemos_proto_msgTypes[47].OneofWrappers = []any{}
+	file_mnemos_v1_mnemos_proto_msgTypes[138].OneofWrappers = []any{}
 	type x struct{}
 	out := protoimpl.TypeBuilder{
 		File: protoimpl.DescBuilder{
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_mnemos_v1_mnemos_proto_rawDesc), len(file_mnemos_v1_mnemos_proto_rawDesc)),
 			NumEnums:      0,
-			NumMessages:   186,
+			NumMessages:   196,
 			NumExtensions: 0,
 			NumServices:   1,
 		},

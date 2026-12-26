@@ -202,11 +202,89 @@ type Decision struct {
 	// expected to produce, resting on Beliefs (ADR 0049). It requires at least
 	// one belief. Reads return it with what arrived since.
 	Expectation *ExpectedOutcome
+	// Service, Env and Team say where the decision applies (optional).
+	Service, Env, Team string
 	// ChosenAt is when the decision was made; defaults to now when zero.
 	ChosenAt time.Time
 	// CreatedBy / CreatedAt are stamped by the store (read-only on write).
 	CreatedBy string
 	CreatedAt time.Time
+	// DecidedBy is who made the decision, as its recorder states it:
+	// "person:<name>" or "agent:<name>". Leave it empty when you do not know;
+	// reads then return "unknown". Mnemos never fills it from the recorder
+	// (ADR 0052).
+	DecidedBy string
+	// Origin is who recorded and settled the decision. Reads set it.
+	Origin DecisionOrigin
+	// References are the task, pull request, commit or ADR the decision belongs
+	// to (ADR 0051), at most 32. On write, Kind and Ref are read and added to
+	// those already there; [Memory.UnlinkDecision] takes one away.
+	References []DecisionReference
+}
+
+// DecisionReference is one piece of work a decision belongs to. Mnemos stores it
+// and never opens it, and it changes no trust.
+type DecisionReference struct {
+	// Kind is "task", "pull_request", "commit" or "adr".
+	Kind string
+	// Ref is the exact form: owner/repo#number for a task or pull request,
+	// owner/repo@<full SHA> for a commit, owner/repo:path for an ADR.
+	Ref string
+	// Origin is "given", or "suggested" when Mnemos found it in the text and
+	// nobody has confirmed it. Reads set it, and By and At.
+	Origin string
+	By     DecisionWriter
+	At     time.Time
+}
+
+// DecisionReferenceChange is one change to a decision's references.
+type DecisionReferenceChange struct {
+	// Change is "given", "suggested", "accepted" or "removed".
+	Change    string
+	Kind, Ref string
+	By        DecisionWriter
+	At        time.Time
+}
+
+// DecisionOrigin is what a decision's versions say about how it came about
+// (ADR 0052). A zero time is unknown.
+type DecisionOrigin struct {
+	RecordedBy DecisionWriter
+	RecordedAt time.Time
+	// StatedBy is who stated DecidedBy, nil when nobody is named.
+	StatedBy *DecisionWriter
+	// OutcomeBy is who attached the outcome, nil without one.
+	OutcomeBy *DecisionWriter
+	OutcomeAt time.Time
+	// Versions counts the states the decision has had, this one included.
+	Versions int
+}
+
+// DecisionWriter is who made a change, as far as Mnemos could see. It is a
+// record and not a proof.
+type DecisionWriter struct {
+	// Kind is "person", "agent", "configured_user" (a user id from the
+	// settings, which does not show who was typing) or "unknown".
+	Kind string
+	ID   string
+	// Session is the agent's session, where it is known.
+	Session string
+	// ForUser is the user whose token or setting an agent used.
+	ForUser string
+}
+
+// DecisionVersion is a decision as it was after one change.
+type DecisionVersion struct {
+	Version int // 1, 2, 3 …
+	// Change is "recorded", "revised", "outcome_attached" or "imported": a
+	// state that a mnemos without versions left.
+	Change string
+	By     DecisionWriter
+	// At is zero when nobody knows.
+	At time.Time
+	// State is the decision after the change, without Origin and Expectation.
+	// It is nil when a later Mnemos wrote it in a form this one cannot read.
+	State *Decision
 }
 
 // Item is a single piece of knowledge to remember. Type and Content are
@@ -1456,6 +1534,29 @@ type Memory interface {
 
 	// GetDecision returns the decision with the given id, or a not-found error.
 	GetDecision(ctx context.Context, id string) (Decision, error)
+
+	// DecisionHistory returns every state the decision has had, oldest first and
+	// the current one last, with who made each change and when (ADR 0052). An
+	// unknown id is a not-found error.
+	DecisionHistory(ctx context.Context, id string) ([]DecisionVersion, error)
+
+	// LinkDecision links a stored decision to references in the form
+	// "kind=ref", such as "pull_request=owner/repo#12". Nothing is linked when
+	// one of them is refused; one that is already there changes nothing.
+	LinkDecision(ctx context.Context, id string, refs ...string) error
+
+	// UnlinkDecision takes a reference away. [Memory.DecisionReferenceHistory]
+	// keeps that it was there.
+	UnlinkDecision(ctx context.Context, id, ref string) error
+
+	// DecisionReferenceHistory returns every change to a decision's references,
+	// oldest first.
+	DecisionReferenceHistory(ctx context.Context, id string) ([]DecisionReferenceChange, error)
+
+	// ListDecisionsByReference returns the decisions linked to ref: "kind=ref",
+	// or "owner/repo#number" for a task or a pull request. A suggestion that
+	// nobody confirmed counts only when suggested is true.
+	ListDecisionsByReference(ctx context.Context, ref string, suggested bool, limit int) ([]Decision, error)
 
 	// ListDecisions returns recorded decisions (capped at limit; 0 = no cap) —
 	// the read side of the decision audit trail.

@@ -117,6 +117,23 @@ func (r DecisionRepository) ListVersions(_ context.Context, decisionID string) (
 	return out, nil
 }
 
+// ListStoredVersions returns the versions stored for each of the decisions.
+func (r DecisionRepository) ListStoredVersions(_ context.Context, decisionIDs []string) (map[string][]domain.DecisionVersion, error) {
+	r.state.mu.RLock()
+	defer r.state.mu.RUnlock()
+	out := make(map[string][]domain.DecisionVersion, len(decisionIDs))
+	for _, id := range decisionIDs {
+		versions := slices.Clone(r.state.decisionVersions[id])
+		for i := range versions {
+			versions[i].State = cloneDecision(versions[i].State)
+		}
+		if len(versions) > 0 {
+			out[id] = versions
+		}
+	}
+	return out, nil
+}
+
 // GetByID returns the decision plus its beliefs.
 func (r DecisionRepository) GetByID(_ context.Context, id string) (domain.Decision, error) {
 	r.state.mu.RLock()
@@ -161,6 +178,45 @@ func (r DecisionRepository) CountAll(_ context.Context) (int64, error) {
 	return int64(len(r.state.decisions)), nil
 }
 
+// Delete removes a decision and everything that names it, and adds the line that
+// says so.
+func (r DecisionRepository) Delete(_ context.Context, id string, by domain.WrittenBy) (domain.DeletedText, error) {
+	r.state.mu.Lock()
+	defer r.state.mu.Unlock()
+	if _, ok := r.state.decisions[id]; !ok {
+		return "", fmt.Errorf("decision %s %w", id, domain.ErrDecisionNotFound)
+	}
+	delete(r.state.decisions, id)
+	delete(r.state.decisionBeliefs, id)
+	delete(r.state.decisionVersions, id)
+	delete(r.state.decisionRefs, id)
+	delete(r.state.decisionRefHistory, id)
+	r.state.decisionOrder = slices.DeleteFunc(r.state.decisionOrder, func(other string) bool { return other == id })
+	delete(r.state.expectations, domain.DecisionExpectationKey(id))
+	delete(r.state.embeddings, embeddingKey{EntityID: id, EntityType: domain.RelEntityDecision})
+	for key, relID := range r.state.entityRelKey {
+		edge := r.state.entityRels[relID]
+		if (edge.FromType == domain.RelEntityDecision && edge.FromID == id) || (edge.ToType == domain.RelEntityDecision && edge.ToID == id) {
+			delete(r.state.entityRels, relID)
+			delete(r.state.entityRelKey, key)
+			r.state.entityRelOrder = slices.DeleteFunc(r.state.entityRelOrder, func(other string) bool { return other == relID })
+		}
+	}
+	for incidentID, incident := range r.state.incidents {
+		incident.DecisionIDs = slices.DeleteFunc(slices.Clone(incident.DecisionIDs), func(other string) bool { return other == id })
+		r.state.incidents[incidentID] = incident
+	}
+	r.state.decisionDeletions = append(r.state.decisionDeletions, domain.DecisionDeletion{By: by.OrUnknown(), At: clock.Now().UTC()})
+	return domain.DeletedTextGone, nil
+}
+
+// ListDeletions returns the lines Delete wrote, oldest first.
+func (r DecisionRepository) ListDeletions(_ context.Context) ([]domain.DecisionDeletion, error) {
+	r.state.mu.RLock()
+	defer r.state.mu.RUnlock()
+	return slices.Clone(r.state.decisionDeletions), nil
+}
+
 // DeleteAll wipes decisions + decision_beliefs.
 func (r DecisionRepository) DeleteAll(_ context.Context) error {
 	r.state.mu.Lock()
@@ -169,6 +225,8 @@ func (r DecisionRepository) DeleteAll(_ context.Context) error {
 	r.state.decisionOrder = nil
 	r.state.decisionBeliefs = map[string]map[string]struct{}{}
 	r.state.decisionVersions = map[string][]domain.DecisionVersion{}
+	r.state.decisionRefs = map[string][]domain.DecisionReference{}
+	r.state.decisionRefHistory = map[string][]domain.DecisionReferenceChange{}
 	return nil
 }
 

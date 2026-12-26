@@ -43,6 +43,7 @@ type Conn struct {
 	Outcomes      ports.OutcomeRepository
 	Lessons       ports.LessonRepository
 	Decisions     ports.DecisionRepository
+	DecisionRefs  ports.DecisionReferenceRepository
 	Playbooks     ports.PlaybookRepository
 	EntityRels    ports.EntityRelationshipRepository
 	Incidents     ports.IncidentRepository

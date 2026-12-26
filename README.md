@@ -297,10 +297,27 @@ Record real operational changes and their observed results so the synthesis laye
 
 | Command | Description |
 |---------|-------------|
-| `mnemos decision record --statement "..." --risk <low\|medium\|high\|critical> [--belief cl_id]... [--alternative "..."]... [--expect <number> [--tolerance <number>] [--horizon <date>]]` | Record an agent decision with its belief evidence and, if you like, the outcome you expect by a date |
-| `mnemos decision list [--risk X] [--overdue]` / `mnemos decision show <id>` | Audit recorded decisions; `--overdue` lists those whose date has passed without a result |
+| `mnemos decision record --statement "..." --risk <low\|medium\|high\|critical> [--belief cl_id]... [--alternative "..."]... [--expect <number> [--tolerance <number>] [--horizon <date>]] [--decided-by person:<name>\|agent:<name>] [--service X] [--ref <kind>=<reference>]... [--env X] [--team X] [--id <id>]` | Record an agent decision with its belief evidence and, if you like, the outcome you expect by a date, who made it and where it applies. With the `--id` of an existing decision, record it again: a wrong value is corrected this way and stays readable in the history |
+| `mnemos decision list [--risk X] [--overdue] [--ref owner/repo#12 [--suggested]]` / `mnemos decision show <id>` | Audit recorded decisions; `--overdue` lists those whose date has passed without a result, `--ref` those that belong to a task, pull request, commit or ADR |
+| `mnemos decision link <id> <kind>=<reference>...` / `mnemos decision unlink <id> <kind>=<reference>` | Link a decision to the work it belongs to, or take a link away |
+| `mnemos decision history <id>` | Every version of a decision, oldest first, with who made each change and when |
+| `mnemos decision delete <id> [--yes]` | Delete a decision with all its versions |
 | `mnemos decision observe <decision-id> <number>` | Record the value that arrived for a decision's expected outcome |
 | `mnemos decision attach-outcome <decision-id> <outcome-id>` | Wire an outcome onto a previously recorded decision |
+
+**Who is behind a decision.** Mnemos keeps two things apart:
+
+- **Who made it** is what the recorder states with `--decided-by`. Without it, the decision reads `unknown`. Mnemos never fills it in from the recorder: an agent that writes down your decision did not make it.
+- **What it belongs to** is a reference in one exact form: `task=owner/repo#1`, `pull_request=owner/repo#2`, `commit=owner/repo@<full SHA>` or `adr=owner/repo:path`. A short form such as `#1` is refused, because it does not say where. A decision holds up to 32. Mnemos stores a reference and never opens it, and it changes no trust. `decision history` also shows links that were taken away.
+- **Who recorded or changed it** is what Mnemos sees: a person or an agent by their token, an agent by its MCP client or by the signs it leaves on the command line. A user id from `MNEMOS_USER_ID` or `--as` reads `configured_user`, because every agent started from that shell has it too. This is a record, not a proof.
+
+**Removing a decision.** A wrong value is corrected by recording the decision again, and stays readable in the history. Text that must not stay, such as a password or a name, needs `mnemos decision delete <id>`. It removes the decision, its versions, its expected outcome and search vector, and its id from associations and incidents. What remains:
+
+- the beliefs, actions, outcomes and episodes it was linked to. A belief's history can still name the decision's id, never its text. What beliefs gained or lost through the decision goes with the next consolidation;
+- one line that says a decision was deleted, by whom and when, without its id: `mnemos decision history --deletions`;
+- everything outside the database: backups, exports, copies, logs, and what was already sent to a model. So change a password that was recorded; deleting it is not enough.
+
+In a SQLite or local libSQL brain, the text is overwritten in the database file and its log is emptied. If another program is reading at that moment, the command says that the log still holds it. Two cases it cannot reach: copies that a version before this one left in free space of the file, which go when the file is rewritten (`sqlite3 <file> VACUUM`), and Postgres and MySQL, which free deleted rows themselves with their next vacuum or purge.
 
 ### Markdown round-trip + history (v0.13+)
 
@@ -356,7 +373,8 @@ by default (see "Authentication" below).
 | `/v1/context` | GET POST | JWT | Render the Context Block for a run |
 | `/v1/recall` | GET | JWT | Advanced recall (`?mode=sufficiency\|effort\|context\|conflicts\|iterative`) |
 | `/v1/classify` | GET | JWT | Novelty verdict for a candidate statement (`?text`) |
-| `/v1/decisions`, `/v1/decisions/{id}` | GET | JWT | Browse recorded decisions |
+| `/v1/decisions`, `/v1/decisions/{id}` | GET | JWT | Browse recorded decisions, with who decided, recorded and settled them |
+| `/v1/decisions/{id}/history` | GET | JWT | Every version of a decision, with who made each change and when |
 | `/v1/blocks` | GET POST | JWT (`claims:write` on POST) | Working-memory blocks |
 | `/v1/actions` | POST | JWT `claims:write` | Record an action; `/v1/actions/{id}/outcome` records its result |
 | `/v1/synthesize` | POST | JWT `claims:write` | Derive schemas + reflexes |

@@ -23,6 +23,9 @@ notable changes.
 - When Ollama lacks the model, the warning says so and how to get it, instead of pointing to an
   API key and account credit. Progress messages name the provider in use.
 - `mnemos quality --human` prints text, not JSON.
+- `mnemos reset`, `delete-claim` and `delete-event` without `--yes` deleted nothing but reported
+  success when a script or an agent started them without a terminal. Now they fail and say that
+  `--yes` is needed.
 
 ### Changed for clients
 
@@ -45,6 +48,28 @@ notable changes.
   wrote it and when: a person or an agent by token, an agent by its MCP client or by the signs
   it leaves on the command line, a user id as configured, or unknown. A request cannot state
   it. An older mnemos can go on using the same brain; what it changes has an unknown author.
+- **See who decided, who recorded it and what a decision said before (#638).** Every read of a
+  decision shows who made it, who recorded it and when, who attached its outcome and when, and
+  how many versions it has. `mnemos decision history <id>`, the MCP tool `decision_history`,
+  `GET /v1/decisions/{id}/history`, gRPC `GetDecisionHistory` and the Go library and client
+  return every version. What mnemos does not know reads `unknown`.
+- `--decided-by person:<name>` or `agent:<name>` states who made a decision, on MCP, REST, gRPC
+  and in Go too. mnemos never fills it from who recorded the decision.
+- **`mnemos decision delete <id>` (#638)** removes one decision with all its versions, its
+  expected outcome, its search vector and its id in associations and incidents. It asks first,
+  and there is no such tool on MCP. One line stays, without id or text: that a decision was
+  deleted, by whom and when (`mnemos decision history --deletions`). In a SQLite brain the text
+  is overwritten in the file too. Backups, exports, copies and logs are not reached, so change a
+  password that was recorded.
+- `mnemos decision record` takes `--service`, `--env` and `--team`, and so do MCP, REST and the
+  Go library. Their reads return all three.
+- **Link a decision to the work it belongs to (#633).** `mnemos decision record --ref
+  pull_request=owner/repo#12` names a task, pull request, commit or ADR, `mnemos decision link`
+  and `unlink` change it later, and `mnemos decision list --ref owner/repo#12` finds the
+  decisions again. The same on MCP, REST, gRPC and in Go. Only exact forms are accepted, up to 32
+  for a decision. Each link keeps who made it and when, and a removed one stays in the history.
+  mnemos never opens what a link names, and a link changes no trust. Libraries that implement
+  `mnemos.Memory` themselves need four new methods.
 - **Decisions whose result is overdue (#633).** `mnemos decision list --overdue` lists decisions
   whose date has passed with neither an observed value nor an outcome. The same on MCP
   (`query_decisions` with `overdue`), REST (`GET /v1/decisions?overdue=true`), gRPC and the Go

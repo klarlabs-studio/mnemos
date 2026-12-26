@@ -595,6 +595,53 @@ CREATE TABLE IF NOT EXISTS decision_versions (
   CONSTRAINT fk_dv_decision FOREIGN KEY (decision_id) REFERENCES decisions(id) ON DELETE CASCADE
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
+-- One line for each deleted decision: that it happened, by whom and when. It
+-- names neither the decision nor its text (ADR 0052, section 9).
+CREATE TABLE IF NOT EXISTS decision_deletions (
+  id         BIGINT       NOT NULL AUTO_INCREMENT,
+  by_kind    VARCHAR(32)  NOT NULL,
+  by_id      VARCHAR(190) NOT NULL,
+  by_session VARCHAR(190) NOT NULL,
+  for_user   VARCHAR(190) NOT NULL,
+  deleted_at DATETIME(6)  NOT NULL,
+  PRIMARY KEY (id)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+-- Which task, pull request, commit or ADR a decision belongs to (ADR 0051), and
+-- every change to that. origin is given or suggested; change is given, suggested,
+-- accepted or removed.
+-- ref compares by its bytes: a path keeps its case.
+CREATE TABLE IF NOT EXISTS decision_refs (
+  decision_id VARCHAR(190) NOT NULL,
+  kind        VARCHAR(32)  NOT NULL,
+  ref         VARCHAR(512) CHARACTER SET utf8mb4 COLLATE utf8mb4_bin NOT NULL,
+  origin      VARCHAR(32)  NOT NULL,
+  by_kind     VARCHAR(32)  NOT NULL,
+  by_id       VARCHAR(190) NOT NULL,
+  by_session  VARCHAR(190) NOT NULL,
+  for_user    VARCHAR(190) NOT NULL,
+  created_at  DATETIME(6)  NOT NULL,
+  PRIMARY KEY (decision_id, kind, ref),
+  KEY idx_decision_refs_ref (ref),
+  CONSTRAINT fk_dr_decision FOREIGN KEY (decision_id) REFERENCES decisions(id) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+CREATE TABLE IF NOT EXISTS decision_ref_history (
+  id          BIGINT       NOT NULL AUTO_INCREMENT,
+  decision_id VARCHAR(190) NOT NULL,
+  kind        VARCHAR(32)  NOT NULL,
+  ref         VARCHAR(512) CHARACTER SET utf8mb4 COLLATE utf8mb4_bin NOT NULL,
+  `change`    VARCHAR(32)  NOT NULL,
+  by_kind     VARCHAR(32)  NOT NULL,
+  by_id       VARCHAR(190) NOT NULL,
+  by_session  VARCHAR(190) NOT NULL,
+  for_user    VARCHAR(190) NOT NULL,
+  changed_at  DATETIME(6)  NOT NULL,
+  PRIMARY KEY (id),
+  KEY idx_decision_ref_history_decision (decision_id),
+  CONSTRAINT fk_drh_decision FOREIGN KEY (decision_id) REFERENCES decisions(id) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
 CREATE TABLE IF NOT EXISTS playbooks (
   id            VARCHAR(190) NOT NULL,
   `trigger`     VARCHAR(190) NOT NULL,

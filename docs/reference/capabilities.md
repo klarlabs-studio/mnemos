@@ -15,7 +15,7 @@ Every operation Mnemos exposes, and how each transport provides it. A cell is ei
 | http-lite | the root `http` package, a core subset |
 | client | `go.klarlabs.de/mnemos/client` |
 
-82 capabilities, 0 acknowledged gaps.
+85 capabilities, 0 acknowledged gaps.
 
 | Capability | Effect | go | rest | grpc | mcp | mcp-lite | http-lite | client |
 |---|---|:-:|:-:|:-:|:-:|:-:|:-:|:-:|
@@ -84,6 +84,9 @@ Every operation Mnemos exposes, and how each transport provides it. A cell is ei
 | [`reflex.append`](#reflexappend) | write | — | ✓ | ✓ | — | — | — | ✓ |
 | [`decision.record`](#decisionrecord) | write | ✓ | ✓ | ✓ | ✓ | — | — | ✓ |
 | [`decision.get`](#decisionget) | read | ✓ | ✓ | ✓ | ✓ | — | — | ✓ |
+| [`decision.history`](#decisionhistory) | read | ✓ | ✓ | ✓ | ✓ | — | — | ✓ |
+| [`decision.link`](#decisionlink) | write | ✓ | ✓ | ✓ | ✓ | — | — | ✓ |
+| [`decision.unlink`](#decisionunlink) | write | ✓ | ✓ | ✓ | ✓ | — | — | ✓ |
 | [`decision.list`](#decisionlist) | read | ✓ | ✓ | ✓ | ✓ | — | — | ✓ |
 | [`blocks.read`](#blocksread) | read | ✓ | ✓ | ✓ | ✓ | — | — | ✓ |
 | [`blocks.write`](#blockswrite) | write | ✓ | ✓ | ✓ | ✓ | — | — | ✓ |
@@ -1068,21 +1071,71 @@ Read one decision record (read).
 | http-lite | _the lite adapters expose only the core Store port: remember, remember_claim/event, recall, get, scan, timeline_ |
 | client | `GetDecision` |
 
+> Every binding, and decision.list, also returns who made the decision as stated, who recorded it and when, who attached its outcome and when, and the number of versions (ADR 0052, internal/decisionread).
+
+### decision.history
+
+Every state a decision has had, with who made each change and when (read).
+
+| Transport | Binding |
+|---|---|
+| go | `DecisionHistory`, `DecisionReferenceHistory` |
+| rest | `GET /v1/decisions/{id}/history` |
+| grpc | `GetDecisionHistory` |
+| mcp | `decision_history` |
+| mcp-lite | _the lite adapters expose only the core Store port: remember, remember_claim/event, recall, get, scan, timeline_ |
+| http-lite | _the lite adapters expose only the core Store port: remember, remember_claim/event, recall, get, scan, timeline_ |
+| client | `GetDecisionHistory`, `GetDecisionReferenceHistory` |
+
+> Reads the versions as the store keeps them (ADR 0052). A state written by a later mnemos in a form this one cannot read is listed with its author and time, without its content. Deleting a decision is a command only (mnemos decision delete, which asks first), on no transport: an agent must not remove its own traces with a tool made for people (ADR 0052, section 8).
+
+### decision.link
+
+Link a decision to the task, pull request, commit or ADR it belongs to (write).
+
+| Transport | Binding |
+|---|---|
+| go | `LinkDecision` |
+| rest | `POST /v1/decisions/{id}/references` |
+| grpc | `LinkDecision` |
+| mcp | `link_decision` |
+| mcp-lite | _the lite adapters expose only the core Store port: remember, remember_claim/event, recall, get, scan, timeline_ |
+| http-lite | _the lite adapters expose only the core Store port: remember, remember_claim/event, recall, get, scan, timeline_ |
+| client | `LinkDecision` |
+
+> decision.record takes references too. Only exact forms are accepted, at most 32 per decision, and all or none are linked. A reference is data: nothing opens it, and it changes no trust (ADR 0051).
+
+### decision.unlink
+
+Take a link away from a decision (write).
+
+| Transport | Binding |
+|---|---|
+| go | `UnlinkDecision` |
+| rest | `DELETE /v1/decisions/{id}/references` |
+| grpc | `UnlinkDecision` |
+| mcp | `unlink_decision` |
+| mcp-lite | _the lite adapters expose only the core Store port: remember, remember_claim/event, recall, get, scan, timeline_ |
+| http-lite | _the lite adapters expose only the core Store port: remember, remember_claim/event, recall, get, scan, timeline_ |
+| client | `UnlinkDecision` |
+
+> decision.history still shows the link, who removed it and when.
+
 ### decision.list
 
 List decision records (read).
 
 | Transport | Binding |
 |---|---|
-| go | `ListDecisions`, `ListOverdueDecisions` |
+| go | `ListDecisions`, `ListOverdueDecisions`, `ListDecisionsByReference` |
 | rest | `GET /v1/decisions` |
 | grpc | `ListDecisions` |
 | mcp | `query_decisions` |
 | mcp-lite | _the lite adapters expose only the core Store port: remember, remember_claim/event, recall, get, scan, timeline_ |
 | http-lite | _the lite adapters expose only the core Store port: remember, remember_claim/event, recall, get, scan, timeline_ |
-| client | `ListDecisions`, `ListOverdueDecisions` |
+| client | `ListDecisions`, `ListOverdueDecisions`, `ListDecisionsByReference` |
 
-> Overdue decisions only: a method of its own in Go and the client, the overdue argument on REST, gRPC and MCP. MCP list_decisions is belief.decision_claims, not this.
+> Overdue decisions only: a method of its own in Go and the client, the overdue argument on REST, gRPC and MCP. The same holds for the decisions linked to a task, pull request, commit or ADR (ref on REST, reference on gRPC and MCP); links nobody confirmed count only on request (ADR 0051). MCP list_decisions is belief.decision_claims, not this.
 
 ### blocks.read
 

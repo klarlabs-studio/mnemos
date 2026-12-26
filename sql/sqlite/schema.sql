@@ -526,6 +526,52 @@ CREATE TABLE IF NOT EXISTS decision_versions (
   FOREIGN KEY (decision_id) REFERENCES decisions(id) ON DELETE CASCADE
 );
 
+-- One line for each deleted decision: that it happened, by whom and when. It
+-- names neither the decision nor its text (ADR 0052, section 9).
+CREATE TABLE IF NOT EXISTS decision_deletions (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  by_kind TEXT NOT NULL,
+  by_id TEXT NOT NULL,
+  by_session TEXT NOT NULL,
+  for_user TEXT NOT NULL,
+  deleted_at TEXT NOT NULL
+);
+
+-- Which task, pull request, commit or ADR a decision belongs to (ADR 0051), and
+-- every change to that. origin is given or suggested; change is given, suggested,
+-- accepted or removed.
+CREATE TABLE IF NOT EXISTS decision_refs (
+  decision_id TEXT NOT NULL,
+  kind TEXT NOT NULL,
+  ref TEXT NOT NULL,
+  origin TEXT NOT NULL,
+  by_kind TEXT NOT NULL,
+  by_id TEXT NOT NULL,
+  by_session TEXT NOT NULL,
+  for_user TEXT NOT NULL,
+  created_at TEXT NOT NULL,
+  PRIMARY KEY (decision_id, kind, ref),
+  FOREIGN KEY (decision_id) REFERENCES decisions(id) ON DELETE CASCADE
+);
+
+CREATE INDEX IF NOT EXISTS idx_decision_refs_ref ON decision_refs(ref);
+
+CREATE TABLE IF NOT EXISTS decision_ref_history (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  decision_id TEXT NOT NULL,
+  kind TEXT NOT NULL,
+  ref TEXT NOT NULL,
+  change TEXT NOT NULL,
+  by_kind TEXT NOT NULL,
+  by_id TEXT NOT NULL,
+  by_session TEXT NOT NULL,
+  for_user TEXT NOT NULL,
+  changed_at TEXT NOT NULL,
+  FOREIGN KEY (decision_id) REFERENCES decisions(id) ON DELETE CASCADE
+);
+
+CREATE INDEX IF NOT EXISTS idx_decision_ref_history_decision ON decision_ref_history(decision_id);
+
 CREATE TABLE IF NOT EXISTS playbooks (
   id TEXT PRIMARY KEY,
   trigger TEXT NOT NULL,

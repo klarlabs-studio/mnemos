@@ -971,10 +971,43 @@ type DecisionRepository interface {
 	// ListVersions returns every state the decision has had, oldest first and
 	// the current one last. A decision that is not stored is an error.
 	ListVersions(ctx context.Context, decisionID string) ([]domain.DecisionVersion, error)
+	// ListStoredVersions returns the versions stored for each of the decisions,
+	// oldest first, in one read for many. Unlike ListVersions it does not look
+	// at the current state, which the last version may not account for.
+	ListStoredVersions(ctx context.Context, decisionIDs []string) (map[string][]domain.DecisionVersion, error)
+	// Delete removes one decision with all its versions and everything that
+	// holds its text or names it: links to beliefs, expected outcome, search
+	// vector, associations and its id in incidents. In the same transaction it
+	// adds a line that says by whom and when. A decision that is not stored is
+	// an error. Beliefs, actions and outcomes stay. It says where the database
+	// itself can still hold the text.
+	Delete(ctx context.Context, id string, by domain.WrittenBy) (domain.DeletedText, error)
+	// ListDeletions returns the lines Delete wrote, oldest first.
+	ListDeletions(ctx context.Context) ([]domain.DecisionDeletion, error)
 	CountAll(ctx context.Context) (int64, error)
 	DeleteAll(ctx context.Context) error
 	AppendBeliefs(ctx context.Context, decisionID string, claimIDs []string) error
 	ListBeliefs(ctx context.Context, decisionID string) ([]string, error)
+}
+
+// DecisionReferenceRepository keeps which task, pull request, commit or ADR a
+// decision belongs to (ADR 0051). A reference is data: it changes no trust, and
+// nothing opens what it names.
+type DecisionReferenceRepository interface {
+	// Add links refs to a decision by the rules of [domain.AddReferences] and
+	// writes a line per change into the history. A decision that is not stored
+	// is an error, and so is one reference too many; then nothing is added.
+	Add(ctx context.Context, decisionID string, refs []domain.Reference, origin domain.ReferenceOrigin, by domain.WrittenBy) error
+	// Remove takes a reference away; the history keeps that it was there. One
+	// that is not there is a [domain.ErrReferenceNotFound].
+	Remove(ctx context.Context, decisionID string, ref domain.Reference, by domain.WrittenBy) error
+	// List returns the references of each decision, oldest first.
+	List(ctx context.Context, decisionIDs []string) (map[string][]domain.DecisionReference, error)
+	// History returns every change to a decision's references, oldest first.
+	History(ctx context.Context, decisionID string) ([]domain.DecisionReferenceChange, error)
+	// DecisionsWith returns the ids of the decisions that carry any of refs. A
+	// suggestion counts only when suggested is true.
+	DecisionsWith(ctx context.Context, refs []domain.Reference, suggested bool) ([]string, error)
 }
 
 // PlaybookRepository persists synthesised playbooks and their link

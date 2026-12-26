@@ -29,6 +29,7 @@ import (
 	"go.klarlabs.de/mnemos/internal/decisionread"
 	"go.klarlabs.de/mnemos/internal/domain"
 	"go.klarlabs.de/mnemos/internal/embedding"
+	"go.klarlabs.de/mnemos/internal/govwrite"
 	"go.klarlabs.de/mnemos/internal/kernel"
 	"go.klarlabs.de/mnemos/internal/llm"
 	"go.klarlabs.de/mnemos/internal/pipeline"
@@ -224,9 +225,22 @@ func (m *memory) RecordDecision(ctx context.Context, d Decision) (string, error)
 		}
 		exp = &checked
 	}
+	raws := make([]string, 0, len(d.References))
+	for _, r := range d.References {
+		raws = append(raws, r.Kind+"="+r.Ref)
+	}
+	refs, err := govwrite.CheckReferences(ctx, m.conn, d.ID, raws)
+	if err != nil {
+		return "", fmt.Errorf("mnemos: RecordDecision: %w", err)
+	}
 	out, err := dispatchWrite[recordDecisionOutput](ctx, m, actionRecordDecision, recordDecisionInput{Decision: d})
 	if err != nil {
 		return "", err
+	}
+	if len(refs) > 0 {
+		if _, err := dispatchWrite[string](ctx, m, actionLinkDecision, linkDecisionInput{DecisionID: out.DecisionID, Add: refs}); err != nil {
+			return out.DecisionID, fmt.Errorf("mnemos: RecordDecision: decision %s recorded, references not: %w", out.DecisionID, err)
+		}
 	}
 	if exp != nil {
 		if _, err := dispatchWrite[domain.Expectation](ctx, m, actionSetExpectation, *exp); err != nil {
@@ -260,11 +274,55 @@ func (m *memory) GetDecision(ctx context.Context, id string) (Decision, error) {
 	if err != nil {
 		return Decision{}, fmt.Errorf("mnemos: GetDecision: %w", err)
 	}
-	read, err := decisionread.WithExpectations(ctx, m.conn, []domain.Decision{d}, clock.Now().UTC(), nil)
+	read, err := decisionread.Read(ctx, m.conn, []domain.Decision{d}, clock.Now().UTC(), nil)
 	if err != nil {
 		return Decision{}, fmt.Errorf("mnemos: GetDecision: %w", err)
 	}
 	return toPublicDecisions(read)[0], nil
+}
+
+// DecisionHistory implements [Memory.DecisionHistory].
+func (m *memory) DecisionHistory(ctx context.Context, id string) ([]DecisionVersion, error) {
+	if strings.TrimSpace(id) == "" {
+		return nil, errors.New("mnemos: DecisionHistory: id is required")
+	}
+	versions, err := m.conn.Decisions.ListVersions(ctx, id)
+	if err != nil {
+		return nil, fmt.Errorf("mnemos: DecisionHistory: %w", err)
+	}
+	out := make([]DecisionVersion, 0, len(versions))
+	for _, v := range versions {
+		read := DecisionVersion{Version: v.Version, Change: string(v.Change), By: toDecisionWriter(decisionread.WriterOf(v.By)), At: v.At}
+		if !v.Unreadable {
+			state := toPublicDecision(v.State)
+			read.State = &state
+		}
+		out = append(out, read)
+	}
+	return out, nil
+}
+
+func toDecisionWriter(by decisionread.Writer) DecisionWriter {
+	return DecisionWriter(by)
+}
+
+func toDecisionOrigin(d decisionread.Decision) DecisionOrigin {
+	o := DecisionOrigin{RecordedBy: toDecisionWriter(d.RecordedBy), Versions: d.Versions}
+	if d.RecordedAt != nil {
+		o.RecordedAt = *d.RecordedAt
+	}
+	if d.StatedBy != nil {
+		by := toDecisionWriter(*d.StatedBy)
+		o.StatedBy = &by
+	}
+	if d.OutcomeBy != nil {
+		by := toDecisionWriter(*d.OutcomeBy)
+		o.OutcomeBy = &by
+	}
+	if d.OutcomeAt != nil {
+		o.OutcomeAt = *d.OutcomeAt
+	}
+	return o
 }
 
 // ListDecisions returns recorded decisions (most-recent first), capped at
@@ -274,7 +332,7 @@ func (m *memory) ListDecisions(ctx context.Context, limit int) ([]Decision, erro
 	if err != nil {
 		return nil, fmt.Errorf("mnemos: ListDecisions: %w", err)
 	}
-	read, err := decisionread.WithExpectations(ctx, m.conn, capped(all, limit), clock.Now().UTC(), nil)
+	read, err := decisionread.Read(ctx, m.conn, capped(all, limit), clock.Now().UTC(), nil)
 	if err != nil {
 		return nil, fmt.Errorf("mnemos: ListDecisions: %w", err)
 	}
@@ -306,6 +364,10 @@ func toPublicDecisions(read []decisionread.Decision) []Decision {
 	out := make([]Decision, 0, len(read))
 	for _, r := range read {
 		d := toPublicDecision(r.Decision)
+		d.Origin = toDecisionOrigin(r)
+		for _, ref := range r.References {
+			d.References = append(d.References, DecisionReference{Kind: ref.Kind, Ref: ref.Ref, Origin: ref.Origin, By: toDecisionWriter(ref.By), At: ref.At})
+		}
 		if e := r.Expectation; e != nil {
 			d.Expectation = &ExpectedOutcome{Predicted: e.Predicted, Tolerance: e.Tolerance, Observed: e.Observed, Overdue: e.Overdue}
 			if e.Horizon != nil {
@@ -798,6 +860,10 @@ func toPublicDecision(d domain.Decision) Decision {
 		ChosenAt:     d.ChosenAt,
 		CreatedBy:    d.CreatedBy,
 		CreatedAt:    d.CreatedAt,
+		DecidedBy:    d.DecidedBy.String(),
+		Service:      d.Scope.Service,
+		Env:          d.Scope.Env,
+		Team:         d.Scope.Team,
 	}
 }
 

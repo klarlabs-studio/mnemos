@@ -250,6 +250,11 @@ type mcpRecordDecisionInput struct {
 	Alternatives []string `json:"alternatives,omitempty" jsonschema:"description=Plans considered but not chosen"`
 	OutcomeID    string   `json:"outcomeId,omitempty" jsonschema:"description=Optional Outcome id when the result is already known"`
 	ChosenAt     string   `json:"chosenAt,omitempty" jsonschema:"description=When the decision was made (RFC3339 / 'now', defaults to now)"`
+	DecidedBy    string   `json:"decidedBy,omitempty" jsonschema:"description=Who made the decision: person:<name> or agent:<name>. Give it only when you know; without it the decision reads unknown. Who records it is added by mnemos"`
+	Service      string   `json:"service,omitempty" jsonschema:"description=Service the decision applies to"`
+	Env          string   `json:"env,omitempty" jsonschema:"description=Environment the decision applies to"`
+	Team         string   `json:"team,omitempty" jsonschema:"description=Team the decision applies to"`
+	References   []string `json:"references,omitempty" jsonschema:"description=What the decision belongs to, each as kind=ref: task=owner/repo#1, pull_request=owner/repo#2, commit=owner/repo@<full SHA>, adr=owner/repo:path. A short form is refused"`
 	// Expectation is the outcome the decision is expected to produce, resting
 	// on Beliefs (ADR 0049). Shared with the REST body, so it has one type.
 	Expectation *decisionExpectationInput `json:"expectation,omitempty" jsonschema:"description=Optional expected outcome {predicted, tolerance, horizon}; rests on beliefs (at least one required). Observe it with record_observation decisionId; reconcile_expectations attributes its surprise to the beliefs and revises them"`
@@ -266,6 +271,8 @@ type mcpRecordDecisionOutput struct {
 type mcpQueryDecisionsInput struct {
 	RiskLevel string `json:"riskLevel,omitempty" jsonschema:"description=Filter to decisions matching this risk level"`
 	Overdue   bool   `json:"overdue,omitempty" jsonschema:"description=Only decisions whose expected outcome should be known by now and is not"`
+	Reference string `json:"reference,omitempty" jsonschema:"description=Only decisions linked to this work: owner/repo#1 for a task or pull request, or kind=ref"`
+	Suggested bool   `json:"suggested,omitempty" jsonschema:"description=With reference: also count links nobody has confirmed"`
 }
 
 type mcpQueryDecisionsOutput struct {
@@ -629,7 +636,7 @@ func handleMCP(args []string) {
 		})
 
 	srv.Tool("query_decisions").
-		Description("Return recorded decisions newest-first, optionally filtered by risk level, or only those whose expected outcome is overdue. Each decision carries its belief claim ids, alternatives, its expected outcome with the value that arrived, and (when attached) the linked Outcome.").
+		Description("Return recorded decisions newest-first, optionally filtered by risk level or by the task, pull request, commit or ADR they belong to, or only those whose expected outcome is overdue. Each decision carries its belief claim ids, alternatives, its expected outcome with the value that arrived, and (when attached) the linked Outcome.").
 		OutputSchema(mcpQueryDecisionsOutput{}).
 		Handler(func(ctx context.Context, input mcpQueryDecisionsInput) (mcpQueryDecisionsOutput, error) {
 			return mcpRunQueryDecisions(ctx, input)
@@ -940,7 +947,7 @@ func handleMCP(args []string) {
 		})
 
 	srv.Tool("get_decision").
-		Description("Fetch a single recorded decision by id.").
+		Description("Fetch a single recorded decision by id, with who made it (as stated), who recorded it and when, who attached its outcome, and how many versions it has.").
 		OutputSchema(mcpDecisionOutput{}).
 		Handler(func(ctx context.Context, input mcpGetDecisionInput) (mcpDecisionOutput, error) {
 			mem, err := getMem(ctx)
@@ -955,6 +962,39 @@ func handleMCP(args []string) {
 					"no decision with id " + input.ID)
 			}
 			return out, err
+		})
+
+	srv.Tool("link_decision").
+		Description("Link a recorded decision to the work it belongs to: a task, pull request, commit or ADR. Name each in its exact form; nothing is linked when one is refused. A link is a note for finding the decision again. It adds no evidence and changes no trust.").
+		OutputSchema(mcpDecisionOutput{}).
+		Handler(func(ctx context.Context, input mcpLinkDecisionInput) (mcpDecisionOutput, error) {
+			mem, err := getMem(ctx)
+			if err != nil {
+				return mcpDecisionOutput{}, err
+			}
+			return mcpChangeReferences(ctx, mem, input.ID, func(w *govwrite.Writer) error {
+				return govwrite.LinkByForm(ctx, w, input.ID, input.References)
+			})
+		})
+
+	srv.Tool("unlink_decision").
+		Description("Take a wrong link away from a decision. decision_history still shows that it was there, who removed it and when.").
+		OutputSchema(mcpDecisionOutput{}).
+		Handler(func(ctx context.Context, input mcpUnlinkDecisionInput) (mcpDecisionOutput, error) {
+			mem, err := getMem(ctx)
+			if err != nil {
+				return mcpDecisionOutput{}, err
+			}
+			return mcpChangeReferences(ctx, mem, input.ID, func(w *govwrite.Writer) error {
+				return govwrite.UnlinkByForm(ctx, w, input.ID, input.Reference)
+			})
+		})
+
+	srv.Tool("decision_history").
+		Description("Return every state a recorded decision has had, oldest first, with who made each change and when. Use it when a decision changed and you need what it said before.").
+		OutputSchema(decisionHistoryDTO{}).
+		Handler(func(ctx context.Context, input mcpDecisionHistoryInput) (decisionHistoryDTO, error) {
+			return mcpDecisionHistory(ctx, input)
 		})
 
 	srv.Tool("recall").
@@ -1881,8 +1921,14 @@ func mcpRunRecordDecision(ctx context.Context, actor string, input mcpRecordDeci
 	if err != nil {
 		return mcpRecordDecisionOutput{}, fmt.Errorf("generate decision id: %w", err)
 	}
+	decidedBy, err := domain.ParseDecidedBy(input.DecidedBy)
+	if err != nil {
+		return mcpRecordDecisionOutput{}, userInputError(err)
+	}
 	d := domain.Decision{
 		ID:           id,
+		DecidedBy:    decidedBy,
+		Scope:        domain.Scope{Service: input.Service, Env: input.Env, Team: input.Team},
 		Statement:    input.Statement,
 		Plan:         input.Plan,
 		Reasoning:    input.Reasoning,
@@ -1912,8 +1958,18 @@ func mcpRunRecordDecision(ctx context.Context, actor string, input mcpRecordDeci
 	if err != nil {
 		return mcpRecordDecisionOutput{}, err
 	}
+	refs, err := govwrite.CheckReferences(ctx, w.Conn(), d.ID, input.References)
+	if domain.IsReferenceInputError(err) {
+		return mcpRecordDecisionOutput{}, userInputError(err)
+	}
+	if err != nil {
+		return mcpRecordDecisionOutput{}, err
+	}
 	if _, err := w.Decision(ctx, d); err != nil {
 		return mcpRecordDecisionOutput{}, err
+	}
+	if err := w.LinkDecision(ctx, d.ID, refs); err != nil {
+		return mcpRecordDecisionOutput{}, fmt.Errorf("decision %s recorded, references not: %w", d.ID, err)
 	}
 	out := mcpRecordDecisionOutput{ID: d.ID, Statement: d.Statement, RiskLevel: string(d.RiskLevel)}
 	if expReq != nil {
@@ -1974,7 +2030,16 @@ func mcpRunQueryDecisions(ctx context.Context, input mcpQueryDecisionsInput) (mc
 	if err != nil {
 		return mcpQueryDecisionsOutput{}, err
 	}
-	read := decisionread.WithExpectations
+	if input.Reference != "" {
+		ds, err = decisionread.WithReference(ctx, conn, ds, input.Reference, input.Suggested)
+		if domain.IsReferenceInputError(err) {
+			return mcpQueryDecisionsOutput{}, userInputError(err)
+		}
+		if err != nil {
+			return mcpQueryDecisionsOutput{}, err
+		}
+	}
+	read := decisionread.Read
 	if input.Overdue {
 		read = decisionread.Overdue
 	}
