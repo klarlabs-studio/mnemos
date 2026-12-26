@@ -73,11 +73,13 @@ func TestDecisionVersions_AcrossBackends(t *testing.T) {
 				ID: "dc-v", Statement: "ship on friday", Plan: "p", Reasoning: "r", RiskLevel: domain.RiskLevelHigh,
 				Beliefs: []string{"cl-v1"}, Alternatives: []string{"wait"}, OutcomeID: "oc-1",
 				Scope: domain.Scope{Service: "checkout", Env: "production", Team: "payments"}, ChosenAt: at, CreatedBy: "usr-1",
+				DecidedBy: domain.DecidedBy{Kind: domain.WriterPerson, Name: "Felix"},
 			}
 			// Without outcome and scope, which stay; with another belief, which is added.
 			second := domain.Decision{ID: "dc-v", Statement: "ship on monday", RiskLevel: domain.RiskLevelLow, Beliefs: []string{"cl-v2"}, ChosenAt: at.Add(time.Hour), CreatedBy: "usr-2"}
 			third := second
 			third.Scope = domain.Scope{Service: "search"}
+			third.DecidedBy = domain.DecidedBy{Kind: domain.WriterAgent, Name: "codex"}
 			for _, step := range []struct {
 				d  domain.Decision
 				by domain.WrittenBy
@@ -108,15 +110,15 @@ func TestDecisionVersions_AcrossBackends(t *testing.T) {
 			if !versions[0].State.SameContent(first) {
 				t.Errorf("first state: %+v", versions[0].State)
 			}
-			if s := versions[1].State; s.Statement != "ship on monday" || s.OutcomeID != "oc-1" || s.Scope != first.Scope {
-				t.Errorf("empty outcome or scope was not kept: %+v", s)
+			if s := versions[1].State; s.Statement != "ship on monday" || s.OutcomeID != "oc-1" || s.Scope != first.Scope || s.DecidedBy != first.DecidedBy {
+				t.Errorf("empty outcome, scope or decided by was not kept: %+v", s)
 			}
 
 			got, err := b.conn.Decisions.GetByID(ctx, "dc-v")
 			if err != nil {
 				t.Fatal(err)
 			}
-			if got.OutcomeID != "oc-2" || got.Scope != third.Scope || !reflect.DeepEqual(got.Beliefs, []string{"cl-v1", "cl-v2"}) {
+			if got.OutcomeID != "oc-2" || got.Scope != third.Scope || got.DecidedBy != third.DecidedBy || !reflect.DeepEqual(got.Beliefs, []string{"cl-v1", "cl-v2"}) {
 				t.Errorf("current state: %+v", got)
 			}
 			if !got.ChosenAt.Equal(at) || got.CreatedBy != "usr-1" || got.CreatedAt.Before(started) {

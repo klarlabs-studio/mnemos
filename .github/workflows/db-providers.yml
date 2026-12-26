@@ -16,6 +16,8 @@ on:
       - "sqlc.yaml"
       - "go.mod"
       - "go.sum"
+      - "internal/domain/decision*.go"
+      - "scripts/test-older-release.sh"
       - ".github/workflows/db-providers.yml"
   pull_request:
     branches: [main]
@@ -26,6 +28,8 @@ on:
       - "sqlc.yaml"
       - "go.mod"
       - "go.sum"
+      - "internal/domain/decision*.go"
+      - "scripts/test-older-release.sh"
       - ".github/workflows/db-providers.yml"
 
 permissions:
@@ -91,6 +95,10 @@ jobs:
       # bypass — the default `mnemos` role above is a superuser, so the
       # isolation tests skip there. Create a NON-superuser role and re-run just
       # the cross-tenant isolation tests as it, so RLS is genuinely exercised.
+      # An older mnemos may go on using a brain a newer one has opened.
+      - name: Share one SQLite brain with an older release
+        run: scripts/test-older-release.sh
+
       - name: Create non-superuser role for RLS isolation
         env:
           PGPASSWORD: mnemos

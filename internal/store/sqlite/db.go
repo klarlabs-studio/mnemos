@@ -996,6 +996,8 @@ var expectedColumns = []addMissingColumn{
 	// v12 — decision audit trail: refuted beliefs + failed outcome link.
 	{"decisions", "refuted_beliefs_json", "TEXT NOT NULL DEFAULT '[]'"},
 	{"decisions", "failed_outcome_id", "TEXT NOT NULL DEFAULT ''"},
+	{"decisions", "decided_by_kind", "TEXT NOT NULL DEFAULT ''"},
+	{"decisions", "decided_by", "TEXT NOT NULL DEFAULT ''"},
 	// v18 - schema subject class (ADR 0012): 'individual' | 'class' | ''
 	// (unknown). Only class-level schemas may promote to the global brain.
 	{"lessons", "subject_class", "TEXT NOT NULL DEFAULT ''"},

@@ -184,6 +184,8 @@ type Decision struct {
 	ScopeTeam          string `json:"scope_team"`
 	RefutedBeliefsJson string `json:"refuted_beliefs_json"`
 	FailedOutcomeID    string `json:"failed_outcome_id"`
+	DecidedByKind      string `json:"decided_by_kind"`
+	DecidedBy          string `json:"decided_by"`
 }
 
 type DecisionBelief struct {

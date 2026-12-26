@@ -131,6 +131,8 @@ func saveDecision(ctx context.Context, q *sqlcgen.Queries, d domain.Decision) er
 		ScopeTeam:          d.Scope.Team,
 		RefutedBeliefsJson: string(refuted),
 		FailedOutcomeID:    d.FailedOutcomeID,
+		DecidedByKind:      string(d.DecidedBy.Kind),
+		DecidedBy:          d.DecidedBy.Name,
 	}); err != nil {
 		return fmt.Errorf("save decision: %w", err)
 	}
@@ -382,5 +384,6 @@ func mapSQLDecision(row sqlcgen.Decision) (domain.Decision, error) {
 		},
 		RefutedBeliefs:  refuted,
 		FailedOutcomeID: row.FailedOutcomeID,
+		DecidedBy:       domain.DecidedBy{Kind: domain.WriterKind(row.DecidedByKind), Name: row.DecidedBy},
 	}, nil
 }

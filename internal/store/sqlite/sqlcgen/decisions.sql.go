@@ -105,7 +105,7 @@ func (q *Queries) DeleteDecisionBeliefs(ctx context.Context, decisionID string) 
 }
 
 const getDecisionByID = `-- name: GetDecisionByID :one
-SELECT id, statement, plan, reasoning, risk_level, alternatives_json, outcome_id, chosen_at, created_by, created_at, scope_service, scope_env, scope_team, refuted_beliefs_json, failed_outcome_id
+SELECT id, statement, plan, reasoning, risk_level, alternatives_json, outcome_id, chosen_at, created_by, created_at, scope_service, scope_env, scope_team, refuted_beliefs_json, failed_outcome_id, decided_by_kind, decided_by
 FROM decisions
 WHERE id = ?
 `
@@ -129,6 +129,8 @@ func (q *Queries) GetDecisionByID(ctx context.Context, id string) (Decision, err
 		&i.ScopeTeam,
 		&i.RefutedBeliefsJson,
 		&i.FailedOutcomeID,
+		&i.DecidedByKind,
+		&i.DecidedBy,
 	)
 	return i, err
 }
@@ -159,7 +161,7 @@ func (q *Queries) GetLatestDecisionVersion(ctx context.Context, decisionID strin
 }
 
 const listAllDecisions = `-- name: ListAllDecisions :many
-SELECT id, statement, plan, reasoning, risk_level, alternatives_json, outcome_id, chosen_at, created_by, created_at, scope_service, scope_env, scope_team, refuted_beliefs_json, failed_outcome_id
+SELECT id, statement, plan, reasoning, risk_level, alternatives_json, outcome_id, chosen_at, created_by, created_at, scope_service, scope_env, scope_team, refuted_beliefs_json, failed_outcome_id, decided_by_kind, decided_by
 FROM decisions
 ORDER BY chosen_at DESC
 `
@@ -189,6 +191,8 @@ func (q *Queries) ListAllDecisions(ctx context.Context) ([]Decision, error) {
 			&i.ScopeTeam,
 			&i.RefutedBeliefsJson,
 			&i.FailedOutcomeID,
+			&i.DecidedByKind,
+			&i.DecidedBy,
 		); err != nil {
 			return nil, err
 		}
@@ -273,7 +277,7 @@ func (q *Queries) ListDecisionVersions(ctx context.Context, decisionID string) (
 }
 
 const listDecisionsByRiskLevel = `-- name: ListDecisionsByRiskLevel :many
-SELECT id, statement, plan, reasoning, risk_level, alternatives_json, outcome_id, chosen_at, created_by, created_at, scope_service, scope_env, scope_team, refuted_beliefs_json, failed_outcome_id
+SELECT id, statement, plan, reasoning, risk_level, alternatives_json, outcome_id, chosen_at, created_by, created_at, scope_service, scope_env, scope_team, refuted_beliefs_json, failed_outcome_id, decided_by_kind, decided_by
 FROM decisions
 WHERE risk_level = ?
 ORDER BY chosen_at DESC
@@ -304,6 +308,8 @@ func (q *Queries) ListDecisionsByRiskLevel(ctx context.Context, riskLevel string
 			&i.ScopeTeam,
 			&i.RefutedBeliefsJson,
 			&i.FailedOutcomeID,
+			&i.DecidedByKind,
+			&i.DecidedBy,
 		); err != nil {
 			return nil, err
 		}
@@ -319,8 +325,8 @@ func (q *Queries) ListDecisionsByRiskLevel(ctx context.Context, riskLevel string
 }
 
 const saveDecision = `-- name: SaveDecision :exec
-INSERT INTO decisions (id, statement, plan, reasoning, risk_level, alternatives_json, outcome_id, chosen_at, created_by, created_at, scope_service, scope_env, scope_team, refuted_beliefs_json, failed_outcome_id)
-VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+INSERT INTO decisions (id, statement, plan, reasoning, risk_level, alternatives_json, outcome_id, chosen_at, created_by, created_at, scope_service, scope_env, scope_team, refuted_beliefs_json, failed_outcome_id, decided_by_kind, decided_by)
+VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
 ON CONFLICT(id) DO UPDATE SET
   statement = excluded.statement,
   plan = excluded.plan,
@@ -332,7 +338,9 @@ ON CONFLICT(id) DO UPDATE SET
   scope_env = excluded.scope_env,
   scope_team = excluded.scope_team,
   refuted_beliefs_json = excluded.refuted_beliefs_json,
-  failed_outcome_id = excluded.failed_outcome_id
+  failed_outcome_id = excluded.failed_outcome_id,
+  decided_by_kind = excluded.decided_by_kind,
+  decided_by = excluded.decided_by
 `
 
 type SaveDecisionParams struct {
@@ -351,6 +359,8 @@ type SaveDecisionParams struct {
 	ScopeTeam          string `json:"scope_team"`
 	RefutedBeliefsJson string `json:"refuted_beliefs_json"`
 	FailedOutcomeID    string `json:"failed_outcome_id"`
+	DecidedByKind      string `json:"decided_by_kind"`
+	DecidedBy          string `json:"decided_by"`
 }
 
 // WARNING (sqlc v1.30.0 bug): do NOT place a comment line between a `-- name:`
@@ -379,6 +389,8 @@ func (q *Queries) SaveDecision(ctx context.Context, arg SaveDecisionParams) erro
 		arg.ScopeTeam,
 		arg.RefutedBeliefsJson,
 		arg.FailedOutcomeID,
+		arg.DecidedByKind,
+		arg.DecidedBy,
 	)
 	return err
 }

@@ -8,8 +8,8 @@
 -- created_by and created_at never change here (the original decision moment is
 -- the load-bearing fact).
 -- name: SaveDecision :exec
-INSERT INTO decisions (id, statement, plan, reasoning, risk_level, alternatives_json, outcome_id, chosen_at, created_by, created_at, scope_service, scope_env, scope_team, refuted_beliefs_json, failed_outcome_id)
-VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+INSERT INTO decisions (id, statement, plan, reasoning, risk_level, alternatives_json, outcome_id, chosen_at, created_by, created_at, scope_service, scope_env, scope_team, refuted_beliefs_json, failed_outcome_id, decided_by_kind, decided_by)
+VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
 ON CONFLICT(id) DO UPDATE SET
   statement = excluded.statement,
   plan = excluded.plan,
@@ -21,20 +21,22 @@ ON CONFLICT(id) DO UPDATE SET
   scope_env = excluded.scope_env,
   scope_team = excluded.scope_team,
   refuted_beliefs_json = excluded.refuted_beliefs_json,
-  failed_outcome_id = excluded.failed_outcome_id;
+  failed_outcome_id = excluded.failed_outcome_id,
+  decided_by_kind = excluded.decided_by_kind,
+  decided_by = excluded.decided_by;
 
 -- name: GetDecisionByID :one
-SELECT id, statement, plan, reasoning, risk_level, alternatives_json, outcome_id, chosen_at, created_by, created_at, scope_service, scope_env, scope_team, refuted_beliefs_json, failed_outcome_id
+SELECT id, statement, plan, reasoning, risk_level, alternatives_json, outcome_id, chosen_at, created_by, created_at, scope_service, scope_env, scope_team, refuted_beliefs_json, failed_outcome_id, decided_by_kind, decided_by
 FROM decisions
 WHERE id = ?;
 
 -- name: ListAllDecisions :many
-SELECT id, statement, plan, reasoning, risk_level, alternatives_json, outcome_id, chosen_at, created_by, created_at, scope_service, scope_env, scope_team, refuted_beliefs_json, failed_outcome_id
+SELECT id, statement, plan, reasoning, risk_level, alternatives_json, outcome_id, chosen_at, created_by, created_at, scope_service, scope_env, scope_team, refuted_beliefs_json, failed_outcome_id, decided_by_kind, decided_by
 FROM decisions
 ORDER BY chosen_at DESC;
 
 -- name: ListDecisionsByRiskLevel :many
-SELECT id, statement, plan, reasoning, risk_level, alternatives_json, outcome_id, chosen_at, created_by, created_at, scope_service, scope_env, scope_team, refuted_beliefs_json, failed_outcome_id
+SELECT id, statement, plan, reasoning, risk_level, alternatives_json, outcome_id, chosen_at, created_by, created_at, scope_service, scope_env, scope_team, refuted_beliefs_json, failed_outcome_id, decided_by_kind, decided_by
 FROM decisions
 WHERE risk_level = ?
 ORDER BY chosen_at DESC;

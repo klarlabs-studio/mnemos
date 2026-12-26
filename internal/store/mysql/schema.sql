@@ -631,6 +631,8 @@ ALTER TABLE decisions ADD COLUMN IF NOT EXISTS scope_env              VARCHAR(64
 ALTER TABLE decisions ADD COLUMN IF NOT EXISTS scope_team             VARCHAR(190) NOT NULL DEFAULT '';
 ALTER TABLE decisions ADD COLUMN IF NOT EXISTS refuted_beliefs_json   TEXT         NOT NULL DEFAULT ('[]');
 ALTER TABLE decisions ADD COLUMN IF NOT EXISTS failed_outcome_id      VARCHAR(190) NOT NULL DEFAULT '';
+ALTER TABLE decisions ADD COLUMN IF NOT EXISTS decided_by_kind        VARCHAR(32) NOT NULL DEFAULT '';
+ALTER TABLE decisions ADD COLUMN IF NOT EXISTS decided_by             VARCHAR(255) NOT NULL DEFAULT '';
 
 CREATE TABLE IF NOT EXISTS lesson_versions (
   version_id   BIGINT       NOT NULL AUTO_INCREMENT,

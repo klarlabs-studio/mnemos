@@ -600,6 +600,8 @@ CREATE INDEX IF NOT EXISTS idx_playbook_lessons_lesson_id ON playbook_lessons(le
  ALTER TABLE decisions ADD COLUMN IF NOT EXISTS scope_team             text NOT NULL DEFAULT '';
  ALTER TABLE decisions ADD COLUMN IF NOT EXISTS refuted_beliefs_json   text NOT NULL DEFAULT '[]';
  ALTER TABLE decisions ADD COLUMN IF NOT EXISTS failed_outcome_id      text NOT NULL DEFAULT '';
+ ALTER TABLE decisions ADD COLUMN IF NOT EXISTS decided_by_kind        text NOT NULL DEFAULT '';
+ ALTER TABLE decisions ADD COLUMN IF NOT EXISTS decided_by             text NOT NULL DEFAULT '';
 
 CREATE TABLE IF NOT EXISTS lesson_versions (
   version_id   bigserial   PRIMARY KEY,

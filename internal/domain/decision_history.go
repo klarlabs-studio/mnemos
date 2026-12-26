@@ -5,7 +5,10 @@ import (
 	"errors"
 	"fmt"
 	"slices"
+	"strings"
 	"time"
+	"unicode"
+	"unicode/utf8"
 )
 
 // ErrDecisionNotFound is returned for an id no decision has.
@@ -48,6 +51,54 @@ func (by WrittenBy) OrUnknown() WrittenBy {
 	return by
 }
 
+// DecidedBy names who made a decision, as stated. The zero value is unknown.
+type DecidedBy struct {
+	Kind WriterKind // person or agent, empty when unknown
+	Name string
+}
+
+// IsZero reports whether nobody was named.
+func (by DecidedBy) IsZero() bool { return by == DecidedBy{} }
+
+// String returns the form ParseDecidedBy reads, or "unknown".
+func (by DecidedBy) String() string {
+	if by.IsZero() {
+		return string(WriterUnknown)
+	}
+	return string(by.Kind) + ":" + by.Name
+}
+
+// maxDecidedByName is what every store can hold.
+const maxDecidedByName = 200
+
+// ParseDecidedBy reads "person:<name>" or "agent:<name>". Empty is unknown.
+func ParseDecidedBy(raw string) (DecidedBy, error) {
+	raw = strings.TrimSpace(raw)
+	if raw == "" {
+		return DecidedBy{}, nil
+	}
+	kind, name, _ := strings.Cut(raw, ":")
+	by := DecidedBy{Kind: WriterKind(strings.TrimSpace(kind)), Name: strings.TrimSpace(name)}
+	if err := by.Validate(); err != nil {
+		return DecidedBy{}, err
+	}
+	return by, nil
+}
+
+// Validate accepts a named person or agent, or nobody.
+func (by DecidedBy) Validate() error {
+	if by.IsZero() {
+		return nil
+	}
+	if (by.Kind != WriterPerson && by.Kind != WriterAgent) || by.Name == "" {
+		return errors.New("decided by must be person:<name> or agent:<name>")
+	}
+	if utf8.RuneCountInString(by.Name) > maxDecidedByName || strings.ContainsFunc(by.Name, unicode.IsControl) {
+		return fmt.Errorf("the name in decided by must be one line of at most %d characters", maxDecidedByName)
+	}
+	return nil
+}
+
 // DecisionChange is what a version of a decision came from.
 type DecisionChange string
 
@@ -79,7 +130,7 @@ type DecisionVersion struct {
 // the id of d (ADR 0052, section 5). Every store follows it:
 //
 //   - statement, plan, reasoning, risk and alternatives are replaced;
-//   - outcome and scope are replaced when given and kept when empty;
+//   - outcome, scope and decided by are replaced when given and kept when empty;
 //   - beliefs are added, never removed;
 //   - the time of the choice, the first recorder and the time of recording stay.
 func (d Decision) RecordedAgain(next Decision) Decision {
@@ -97,6 +148,9 @@ func (d Decision) RecordedAgain(next Decision) Decision {
 	if next.Scope.IsEmpty() {
 		out.Scope = d.Scope
 	}
+	if next.DecidedBy.IsZero() {
+		out.DecidedBy = d.DecidedBy
+	}
 	out.Beliefs = union(d.Beliefs, next.Beliefs)
 	return out
 }
@@ -107,7 +161,7 @@ func (d Decision) SameContent(other Decision) bool {
 	return d.ID == other.ID && d.Statement == other.Statement && d.Plan == other.Plan &&
 		d.Reasoning == other.Reasoning && d.RiskLevel == other.RiskLevel &&
 		d.OutcomeID == other.OutcomeID && d.FailedOutcomeID == other.FailedOutcomeID &&
-		d.Scope == other.Scope &&
+		d.Scope == other.Scope && d.DecidedBy == other.DecidedBy &&
 		slices.Equal(d.Alternatives, other.Alternatives) &&
 		slices.Equal(union(d.Beliefs, nil), union(other.Beliefs, nil)) &&
 		slices.Equal(union(d.RefutedBeliefs, nil), union(other.RefutedBeliefs, nil))
@@ -188,6 +242,8 @@ type decisionPayload struct {
 	Service         string    `json:"service,omitempty"`
 	Env             string    `json:"env,omitempty"`
 	Team            string    `json:"team,omitempty"`
+	DecidedByKind   string    `json:"decided_by_kind,omitempty"`
+	DecidedBy       string    `json:"decided_by,omitempty"`
 	ChosenAt        time.Time `json:"chosen_at"`
 	CreatedBy       string    `json:"created_by,omitempty"`
 	CreatedAt       time.Time `json:"created_at"`
@@ -200,6 +256,7 @@ func EncodeDecisionState(d Decision) (string, error) {
 		RiskLevel: string(d.RiskLevel), Beliefs: d.Beliefs, Alternatives: d.Alternatives, OutcomeID: d.OutcomeID,
 		RefutedBeliefs: d.RefutedBeliefs, FailedOutcomeID: d.FailedOutcomeID,
 		Service: d.Scope.Service, Env: d.Scope.Env, Team: d.Scope.Team,
+		DecidedByKind: string(d.DecidedBy.Kind), DecidedBy: d.DecidedBy.Name,
 		ChosenAt: d.ChosenAt.UTC(), CreatedBy: d.CreatedBy, CreatedAt: d.CreatedAt.UTC(),
 	})
 	if err != nil {
@@ -222,7 +279,8 @@ func DecodeDecisionState(raw string) (Decision, error) {
 		ID: p.ID, Statement: p.Statement, Plan: p.Plan, Reasoning: p.Reasoning, RiskLevel: RiskLevel(p.RiskLevel),
 		Beliefs: p.Beliefs, Alternatives: p.Alternatives, OutcomeID: p.OutcomeID,
 		RefutedBeliefs: p.RefutedBeliefs, FailedOutcomeID: p.FailedOutcomeID,
-		Scope:    Scope{Service: p.Service, Env: p.Env, Team: p.Team},
-		ChosenAt: p.ChosenAt, CreatedBy: p.CreatedBy, CreatedAt: p.CreatedAt,
+		Scope:     Scope{Service: p.Service, Env: p.Env, Team: p.Team},
+		DecidedBy: DecidedBy{Kind: WriterKind(p.DecidedByKind), Name: p.DecidedBy},
+		ChosenAt:  p.ChosenAt, CreatedBy: p.CreatedBy, CreatedAt: p.CreatedAt,
 	}, nil
 }

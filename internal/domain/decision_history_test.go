@@ -13,8 +13,9 @@ func fullDecision() Decision {
 		ID: "dc-1", Statement: "ship on friday", Plan: "p", Reasoning: "r", RiskLevel: RiskLevelHigh,
 		Beliefs: []string{"cl-a", "cl-b"}, Alternatives: []string{"wait", "skip"}, OutcomeID: "oc-1",
 		RefutedBeliefs: []string{"cl-b"}, FailedOutcomeID: "oc-1",
-		Scope:    Scope{Service: "checkout", Env: "production", Team: "payments"},
-		ChosenAt: at, CreatedBy: "usr-1", CreatedAt: at.Add(time.Minute),
+		Scope:     Scope{Service: "checkout", Env: "production", Team: "payments"},
+		DecidedBy: DecidedBy{Kind: WriterPerson, Name: "Felix"},
+		ChosenAt:  at, CreatedBy: "usr-1", CreatedAt: at.Add(time.Minute),
 	}
 }
 
@@ -32,9 +33,12 @@ func TestDecision_RecordedAgain(t *testing.T) {
 	})
 	t.Run("given fields replace them", func(t *testing.T) {
 		scope := Scope{Service: "search"}
-		got := first.RecordedAgain(Decision{ID: "dc-1", Statement: "s", RiskLevel: RiskLevelLow, OutcomeID: "oc-2", Scope: scope, Beliefs: []string{"cl-c", "cl-a"}})
+		got := first.RecordedAgain(Decision{ID: "dc-1", Statement: "s", RiskLevel: RiskLevelLow, OutcomeID: "oc-2", Scope: scope, DecidedBy: DecidedBy{Kind: WriterAgent, Name: "codex"}, Beliefs: []string{"cl-c", "cl-a"}})
 		if got.OutcomeID != "oc-2" || got.Scope != scope {
 			t.Errorf("outcome %q, scope %+v", got.OutcomeID, got.Scope)
+		}
+		if got.DecidedBy.String() != "agent:codex" {
+			t.Errorf("decided by %v", got.DecidedBy)
 		}
 		if want := []string{"cl-a", "cl-b", "cl-c"}; !reflect.DeepEqual(got.Beliefs, want) {
 			t.Errorf("beliefs %v, want %v", got.Beliefs, want)
@@ -83,5 +87,35 @@ func TestDecisionState_KeepsEveryField(t *testing.T) {
 	}
 	if _, err := DecodeDecisionState(strings.Replace(raw, `"format":1`, `"format":2`, 1)); err == nil {
 		t.Error("a later format was read as this one")
+	}
+}
+
+func TestParseDecidedBy(t *testing.T) {
+	for raw, want := range map[string]DecidedBy{
+		"":                     {},
+		"person:Felix":         {Kind: WriterPerson, Name: "Felix"},
+		" agent : codex ":      {Kind: WriterAgent, Name: "codex"},
+		"person:Ann: the lead": {Kind: WriterPerson, Name: "Ann: the lead"},
+	} {
+		if got, err := ParseDecidedBy(raw); err != nil || got != want {
+			t.Errorf("%q: got %+v, %v", raw, got, err)
+		}
+	}
+	for _, raw := range []string{"Felix", "person:", "person", ":Felix", "unknown:x", "configured_user:usr_1", "person:a\nb", "person:" + strings.Repeat("x", 201)} {
+		if got, err := ParseDecidedBy(raw); err == nil {
+			t.Errorf("%q was read as %+v", raw, got)
+		}
+	}
+	if got := (DecidedBy{}).String(); got != "unknown" {
+		t.Errorf("nobody is shown as %q", got)
+	}
+}
+
+// The recorder is never taken for the one who decided (ADR 0052, section 3).
+func TestDecision_DecidedByIsNeverFilledIn(t *testing.T) {
+	d := Decision{ID: "dc-1", Statement: "s", RiskLevel: RiskLevelLow, CreatedBy: "usr-1", ChosenAt: time.Now()}
+	versions := DecisionVersionsFor(nil, nil, d, DecisionRecorded, WrittenBy{Kind: WriterPerson, ID: "usr-1"}, time.Now())
+	if len(versions) != 1 || !versions[0].State.DecidedBy.IsZero() {
+		t.Errorf("got %+v", versions)
 	}
 }

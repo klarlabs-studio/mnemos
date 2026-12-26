@@ -491,7 +491,9 @@ CREATE TABLE IF NOT EXISTS decisions (
   scope_env TEXT NOT NULL DEFAULT '',
   scope_team TEXT NOT NULL DEFAULT '',
   refuted_beliefs_json TEXT NOT NULL DEFAULT '[]',
-  failed_outcome_id TEXT NOT NULL DEFAULT ''
+  failed_outcome_id TEXT NOT NULL DEFAULT '',
+  decided_by_kind TEXT NOT NULL DEFAULT '',
+  decided_by TEXT NOT NULL DEFAULT ''
 );
 
 CREATE INDEX IF NOT EXISTS idx_decisions_chosen_at ON decisions(chosen_at);

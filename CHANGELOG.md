@@ -29,8 +29,20 @@ notable changes.
 - "What happened with X" is now answered from any stored fact that names X, where it used to
   be `insufficient_evidence`. The same goes for "tell me about X" and "what do we know about X".
 
+- Recording a decision again under its id keeps the service, environment and team it had
+  when none is given, and replaces all three when one is. Until now a new value was
+  dropped without a word. An empty outcome no longer clears the stored one. To correct a
+  wrong value, record the decision again with the right one.
+- Attaching an outcome to a decision that does not exist is an error. It used to report
+  success and store nothing.
+
 ### Added
 
+- **Every version of a decision is kept (#638).** Recording a decision again, or attaching
+  another outcome, used to overwrite what was there. Now each state stays stored with who
+  wrote it and when: a person or an agent by token, an agent by its MCP client or by the signs
+  it leaves on the command line, a user id as configured, or unknown. A request cannot state
+  it. An older mnemos can go on using the same brain; what it changes has an unknown author.
 - **Decisions whose result is overdue (#633).** `mnemos decision list --overdue` lists decisions
   whose date has passed with neither an observed value nor an outcome. The same on MCP
   (`query_decisions` with `overdue`), REST (`GET /v1/decisions?overdue=true`), gRPC and the Go

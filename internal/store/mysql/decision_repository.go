@@ -112,8 +112,8 @@ func (r DecisionRepository) save(ctx context.Context, q decisionQuerier, d domai
 		return fmt.Errorf("marshal decision refuted_beliefs: %w", err)
 	}
 	if _, err := q.ExecContext(ctx, `
-INSERT INTO decisions (id, statement, plan, reasoning, risk_level, alternatives_json, outcome_id, chosen_at, created_by, created_at, scope_service, scope_env, scope_team, refuted_beliefs_json, failed_outcome_id)
-VALUES (?, ?, ?, ?, ?, CAST(? AS JSON), ?, ?, ?, ?, ?, ?, ?, CAST(? AS JSON), ?)
+INSERT INTO decisions (id, statement, plan, reasoning, risk_level, alternatives_json, outcome_id, chosen_at, created_by, created_at, scope_service, scope_env, scope_team, refuted_beliefs_json, failed_outcome_id, decided_by_kind, decided_by)
+VALUES (?, ?, ?, ?, ?, CAST(? AS JSON), ?, ?, ?, ?, ?, ?, ?, CAST(? AS JSON), ?, ?, ?)
 ON DUPLICATE KEY UPDATE
   statement = VALUES(statement),
   plan = VALUES(plan),
@@ -125,10 +125,13 @@ ON DUPLICATE KEY UPDATE
   scope_env = VALUES(scope_env),
   scope_team = VALUES(scope_team),
   refuted_beliefs_json = VALUES(refuted_beliefs_json),
-  failed_outcome_id = VALUES(failed_outcome_id)`,
+  failed_outcome_id = VALUES(failed_outcome_id),
+  decided_by_kind = VALUES(decided_by_kind),
+  decided_by = VALUES(decided_by)`,
 		d.ID, d.Statement, d.Plan, d.Reasoning, string(d.RiskLevel), string(alts), d.OutcomeID,
 		d.ChosenAt.UTC(), d.CreatedBy, d.CreatedAt.UTC(),
 		d.Scope.Service, d.Scope.Env, d.Scope.Team, string(refuted), d.FailedOutcomeID,
+		string(d.DecidedBy.Kind), d.DecidedBy.Name,
 	); err != nil {
 		return fmt.Errorf("save decision: %w", err)
 	}
@@ -224,7 +227,7 @@ func (r DecisionRepository) GetByID(ctx context.Context, id string) (domain.Deci
 // get returns sql.ErrNoRows for an id that is not stored.
 func (r DecisionRepository) get(ctx context.Context, q decisionQuerier, id string) (domain.Decision, error) {
 	d, err := scanDecisionRow(q.QueryRowContext(ctx, `
-SELECT id, statement, plan, reasoning, risk_level, alternatives_json, outcome_id, chosen_at, created_by, created_at, scope_service, scope_env, scope_team, refuted_beliefs_json, failed_outcome_id
+SELECT id, statement, plan, reasoning, risk_level, alternatives_json, outcome_id, chosen_at, created_by, created_at, scope_service, scope_env, scope_team, refuted_beliefs_json, failed_outcome_id, decided_by_kind, decided_by
 FROM decisions WHERE id = ?`, id))
 	if err != nil {
 		return domain.Decision{}, err
@@ -236,7 +239,7 @@ FROM decisions WHERE id = ?`, id))
 // ListAll returns every decision newest-first.
 func (r DecisionRepository) ListAll(ctx context.Context) ([]domain.Decision, error) {
 	rows, err := r.db.QueryContext(ctx, `
-SELECT id, statement, plan, reasoning, risk_level, alternatives_json, outcome_id, chosen_at, created_by, created_at, scope_service, scope_env, scope_team, refuted_beliefs_json, failed_outcome_id
+SELECT id, statement, plan, reasoning, risk_level, alternatives_json, outcome_id, chosen_at, created_by, created_at, scope_service, scope_env, scope_team, refuted_beliefs_json, failed_outcome_id, decided_by_kind, decided_by
 FROM decisions ORDER BY chosen_at DESC`)
 	if err != nil {
 		return nil, fmt.Errorf("list all decisions: %w", err)
@@ -248,7 +251,7 @@ FROM decisions ORDER BY chosen_at DESC`)
 // ListByRiskLevel returns decisions filtered by risk level.
 func (r DecisionRepository) ListByRiskLevel(ctx context.Context, level string) ([]domain.Decision, error) {
 	rows, err := r.db.QueryContext(ctx, `
-SELECT id, statement, plan, reasoning, risk_level, alternatives_json, outcome_id, chosen_at, created_by, created_at, scope_service, scope_env, scope_team, refuted_beliefs_json, failed_outcome_id
+SELECT id, statement, plan, reasoning, risk_level, alternatives_json, outcome_id, chosen_at, created_by, created_at, scope_service, scope_env, scope_team, refuted_beliefs_json, failed_outcome_id, decided_by_kind, decided_by
 FROM decisions WHERE risk_level = ? ORDER BY chosen_at DESC`, level)
 	if err != nil {
 		return nil, fmt.Errorf("list decisions by risk_level: %w", err)
@@ -361,7 +364,7 @@ func scanDecisionRow(row *sql.Row) (domain.Decision, error) {
 		&d.ID, &d.Statement, &d.Plan, &d.Reasoning, &risk,
 		&altsRaw, &d.OutcomeID, &d.ChosenAt, &d.CreatedBy, &d.CreatedAt,
 		&d.Scope.Service, &d.Scope.Env, &d.Scope.Team,
-		&refutedRaw, &d.FailedOutcomeID,
+		&refutedRaw, &d.FailedOutcomeID, &d.DecidedBy.Kind, &d.DecidedBy.Name,
 	); err != nil {
 		return domain.Decision{}, err
 	}
@@ -382,7 +385,7 @@ func scanDecisionRows(rows *sql.Rows) (domain.Decision, error) {
 		&d.ID, &d.Statement, &d.Plan, &d.Reasoning, &risk,
 		&altsRaw, &d.OutcomeID, &d.ChosenAt, &d.CreatedBy, &d.CreatedAt,
 		&d.Scope.Service, &d.Scope.Env, &d.Scope.Team,
-		&refutedRaw, &d.FailedOutcomeID,
+		&refutedRaw, &d.FailedOutcomeID, &d.DecidedBy.Kind, &d.DecidedBy.Name,
 	); err != nil {
 		return domain.Decision{}, err
 	}

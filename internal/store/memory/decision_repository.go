@@ -65,6 +65,7 @@ func (r DecisionRepository) changeLocked(current *domain.Decision, after domain.
 		CreatedAt:       after.CreatedAt,
 		RefutedBeliefs:  slices.Clone(after.RefutedBeliefs),
 		FailedOutcomeID: after.FailedOutcomeID,
+		DecidedBy:       after.DecidedBy,
 	}
 	r.linkBeliefsLocked(after.ID, after.Beliefs)
 	for _, v := range versions {
@@ -235,6 +236,7 @@ type storedDecision struct {
 	CreatedAt       time.Time
 	RefutedBeliefs  []string
 	FailedOutcomeID string
+	DecidedBy       domain.DecidedBy
 }
 
 func (s storedDecision) toDomain() domain.Decision {
@@ -252,5 +254,6 @@ func (s storedDecision) toDomain() domain.Decision {
 		CreatedAt:       s.CreatedAt,
 		RefutedBeliefs:  append([]string(nil), s.RefutedBeliefs...),
 		FailedOutcomeID: s.FailedOutcomeID,
+		DecidedBy:       s.DecidedBy,
 	}
 }
