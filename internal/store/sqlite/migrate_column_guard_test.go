@@ -68,9 +68,9 @@ func TestMigrate_AddsAMissingColumnEvenAtTheCurrentSchemaVersion(t *testing.T) {
 // Every expectedColumns entry must survive the same treatment, so this cannot
 // regress for one column while passing for another.
 func TestMigrate_RestoresEveryExpectedColumnAtTheCurrentVersion(t *testing.T) {
+	checked := 0
 	for _, c := range expectedColumns {
-		path := filepath.Join(t.TempDir(), "legacy.db")
-		db, err := open(path)
+		db, err := open(emptyBrainPath(t))
 		if err != nil {
 			t.Fatalf("open: %v", err)
 		}
@@ -91,8 +91,13 @@ func TestMigrate_RestoresEveryExpectedColumnAtTheCurrentVersion(t *testing.T) {
 		if has, err := columnExists(db, c.table, c.column); err != nil || !has {
 			t.Errorf("%s.%s missing after migrate at the current schema version", c.table, c.column)
 		}
+		checked++
 		_ = db.Close()
 	}
+	if checked < len(expectedColumns)/2 {
+		t.Errorf("checked only %d of %d columns", checked, len(expectedColumns))
+	}
+	t.Logf("checked %d of %d columns", checked, len(expectedColumns))
 }
 
 // itoa avoids pulling strconv in for two call sites in a test.

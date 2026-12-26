@@ -6,6 +6,8 @@ import (
 	"os"
 	"path/filepath"
 	"testing"
+
+	"go.klarlabs.de/mnemos/internal/store/sqlite/sqlitetest"
 )
 
 // TestMain isolates the test binary from the developer's real environment.
@@ -35,6 +37,10 @@ import (
 // t.Setenv("MNEMOS_DB_URL", "") and point HOME / XDG_DATA_HOME at temp dirs,
 // so they keep testing the fallback without touching the real brain.
 func TestMain(m *testing.M) {
+	if os.Getenv(runCommandEnv) != "" {
+		main()
+		return
+	}
 	if os.Getenv("MNEMOS_JWT_SECRET") == "" {
 		secret := make([]byte, 32)
 		for i := range secret {
@@ -63,7 +69,8 @@ func TestMain(m *testing.M) {
 	// developer's real ~/.local/share/mnemos.
 	_ = os.Setenv("XDG_DATA_HOME", dataHome)
 
-	code := m.Run()
+	// New brains start as copies of one prepared brain.
+	code := sqlitetest.Main(m)
 
 	// os.Exit skips defers, so clean up explicitly.
 	if brainDir != "" {

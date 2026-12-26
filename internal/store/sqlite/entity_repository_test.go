@@ -2,14 +2,13 @@ package sqlite
 
 import (
 	"context"
-	"path/filepath"
 	"testing"
 
 	"go.klarlabs.de/mnemos/internal/domain"
 )
 
 func TestFindOrCreate_DedupsByNormalizedName(t *testing.T) {
-	db, err := open(filepath.Join(t.TempDir(), "ent.db"))
+	db, err := open(emptyBrainPath(t))
 	if err != nil {
 		t.Fatalf("open: %v", err)
 	}
@@ -39,7 +38,7 @@ func TestFindOrCreate_DedupsByNormalizedName(t *testing.T) {
 }
 
 func TestLinkClaimAndListClaimsForEntity(t *testing.T) {
-	db, err := open(filepath.Join(t.TempDir(), "ent.db"))
+	db, err := open(emptyBrainPath(t))
 	if err != nil {
 		t.Fatalf("open: %v", err)
 	}
@@ -77,7 +76,7 @@ func TestLinkClaimAndListClaimsForEntity(t *testing.T) {
 }
 
 func TestMerge_RedirectsClaimEntities(t *testing.T) {
-	db, err := open(filepath.Join(t.TempDir(), "ent.db"))
+	db, err := open(emptyBrainPath(t))
 	if err != nil {
 		t.Fatalf("open: %v", err)
 	}
@@ -123,7 +122,7 @@ func TestMerge_RedirectsClaimEntities(t *testing.T) {
 }
 
 func TestMerge_RejectsSelfMerge(t *testing.T) {
-	db, _ := open(filepath.Join(t.TempDir(), "ent.db"))
+	db, _ := open(emptyBrainPath(t))
 	t.Cleanup(func() { _ = db.Close() })
 	repo := NewEntityRepository(db)
 	if err := repo.Merge(context.Background(), "x", "x"); err != ErrEntityMergeSelf {
@@ -132,7 +131,7 @@ func TestMerge_RejectsSelfMerge(t *testing.T) {
 }
 
 func TestClaimIDsMissingEntityLinks(t *testing.T) {
-	db, _ := open(filepath.Join(t.TempDir(), "ent.db"))
+	db, _ := open(emptyBrainPath(t))
 	t.Cleanup(func() { _ = db.Close() })
 	ctx := context.Background()
 	now := nowRFC()

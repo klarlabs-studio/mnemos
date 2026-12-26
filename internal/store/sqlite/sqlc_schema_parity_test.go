@@ -87,7 +87,7 @@ func normaliseDDL(ddl string) string {
 // LIES about runtime is not.
 func TestReferenceSchema_ClaimsIndexesMatchRuntime(t *testing.T) {
 	reference := applyReferenceSchema(t)
-	runtime := openTestDB(t)
+	runtime := openFreshDB(t)
 	defer closeDB(runtime)
 
 	want := indexDefs(t, reference, "claims")

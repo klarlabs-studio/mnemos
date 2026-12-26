@@ -2,8 +2,6 @@ package sqlite
 
 import (
 	"context"
-	"database/sql"
-	"path/filepath"
 	"testing"
 	"time"
 
@@ -129,14 +127,4 @@ func TestEventRepositoryListByRunID(t *testing.T) {
 	if events[0].RunID != "run_1" || events[1].RunID != "run_1" {
 		t.Fatalf("ListByRunID() unexpected run ids: %q, %q", events[0].RunID, events[1].RunID)
 	}
-}
-
-func openTestDB(t *testing.T) *sql.DB {
-	t.Helper()
-	path := filepath.Join(t.TempDir(), "test.db")
-	db, err := open(path)
-	if err != nil {
-		t.Fatalf("open() error = %v", err)
-	}
-	return db
 }

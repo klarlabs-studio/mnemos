@@ -2,7 +2,6 @@ package sqlite
 
 import (
 	"context"
-	"path/filepath"
 	"testing"
 	"time"
 
@@ -20,7 +19,7 @@ func newTestIncident(id, title string) domain.Incident {
 }
 
 func TestIncidentRepository_UpsertAndGet(t *testing.T) {
-	db, err := open(filepath.Join(t.TempDir(), "inc.db"))
+	db, err := open(emptyBrainPath(t))
 	if err != nil {
 		t.Fatalf("open: %v", err)
 	}
@@ -52,7 +51,7 @@ func TestIncidentRepository_UpsertAndGet(t *testing.T) {
 }
 
 func TestIncidentRepository_GetByID_NotFound(t *testing.T) {
-	db, err := open(filepath.Join(t.TempDir(), "inc.db"))
+	db, err := open(emptyBrainPath(t))
 	if err != nil {
 		t.Fatalf("open: %v", err)
 	}
@@ -70,7 +69,7 @@ func TestIncidentRepository_GetByID_NotFound(t *testing.T) {
 }
 
 func TestIncidentRepository_ListAll(t *testing.T) {
-	db, err := open(filepath.Join(t.TempDir(), "inc.db"))
+	db, err := open(emptyBrainPath(t))
 	if err != nil {
 		t.Fatalf("open: %v", err)
 	}
@@ -94,7 +93,7 @@ func TestIncidentRepository_ListAll(t *testing.T) {
 }
 
 func TestIncidentRepository_ListBySeverity(t *testing.T) {
-	db, err := open(filepath.Join(t.TempDir(), "inc.db"))
+	db, err := open(emptyBrainPath(t))
 	if err != nil {
 		t.Fatalf("open: %v", err)
 	}
@@ -119,7 +118,7 @@ func TestIncidentRepository_ListBySeverity(t *testing.T) {
 }
 
 func TestIncidentRepository_ListByStatus(t *testing.T) {
-	db, err := open(filepath.Join(t.TempDir(), "inc.db"))
+	db, err := open(emptyBrainPath(t))
 	if err != nil {
 		t.Fatalf("open: %v", err)
 	}
@@ -152,7 +151,7 @@ func TestIncidentRepository_ListByStatus(t *testing.T) {
 }
 
 func TestIncidentRepository_Resolve(t *testing.T) {
-	db, err := open(filepath.Join(t.TempDir(), "inc.db"))
+	db, err := open(emptyBrainPath(t))
 	if err != nil {
 		t.Fatalf("open: %v", err)
 	}
@@ -173,7 +172,7 @@ func TestIncidentRepository_Resolve(t *testing.T) {
 }
 
 func TestIncidentRepository_AttachDecisionAndOutcome(t *testing.T) {
-	db, err := open(filepath.Join(t.TempDir(), "inc.db"))
+	db, err := open(emptyBrainPath(t))
 	if err != nil {
 		t.Fatalf("open: %v", err)
 	}
@@ -197,7 +196,7 @@ func TestIncidentRepository_AttachDecisionAndOutcome(t *testing.T) {
 }
 
 func TestIncidentRepository_SetPlaybook(t *testing.T) {
-	db, err := open(filepath.Join(t.TempDir(), "inc.db"))
+	db, err := open(emptyBrainPath(t))
 	if err != nil {
 		t.Fatalf("open: %v", err)
 	}
@@ -215,7 +214,7 @@ func TestIncidentRepository_SetPlaybook(t *testing.T) {
 }
 
 func TestIncidentRepository_CountAllAndDeleteAll(t *testing.T) {
-	db, err := open(filepath.Join(t.TempDir(), "inc.db"))
+	db, err := open(emptyBrainPath(t))
 	if err != nil {
 		t.Fatalf("open: %v", err)
 	}

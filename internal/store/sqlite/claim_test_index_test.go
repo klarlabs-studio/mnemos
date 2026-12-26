@@ -13,7 +13,7 @@ import (
 // scans every claim, so resolving one requirement's conflicting tests costs
 // more with every unrelated belief the brain learns.
 func TestClaims_TestRequirementRefLookup_UsesIndex(t *testing.T) {
-	db := openTestDB(t)
+	db := openFreshDB(t)
 	defer closeDB(db)
 
 	rows, err := db.Query(
@@ -50,7 +50,7 @@ func TestClaims_TestRequirementRefLookup_UsesIndex(t *testing.T) {
 // without bumping currentSchemaVersion would silently skip it forever, because
 // migrate() returns early once user_version has caught up.
 func TestMigrate_AddsTestRequirementIndexToExistingSchema(t *testing.T) {
-	db := openTestDB(t)
+	db := openFreshDB(t)
 	defer closeDB(db)
 
 	if _, err := db.Exec(`DROP INDEX IF EXISTS idx_claims_test_requirement_ref`); err != nil {
@@ -81,7 +81,7 @@ func TestMigrate_AddsTestRequirementIndexToExistingSchema(t *testing.T) {
 // End-to-end: the indexed lookup still returns the right rows in the right
 // order (freshest run first).
 func TestClaims_ListByTestRequirementRef_OrdersByLastRun(t *testing.T) {
-	db := openTestDB(t)
+	db := openFreshDB(t)
 	defer closeDB(db)
 	ctx := context.Background()
 	repo := NewClaimRepository(db)
