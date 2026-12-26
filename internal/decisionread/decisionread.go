@@ -50,7 +50,7 @@ func WithExpectations(ctx context.Context, conn *store.Conn, decisions []domain.
 		read := Decision{Decision: d}
 		e, ok := stored[d.ID]
 		if ok {
-			if ok, err = inRuns(ctx, conn, d.Beliefs, runs); err != nil {
+			if ok, err = InRuns(ctx, conn, d.Beliefs, runs); err != nil {
 				return nil, err
 			}
 		}
@@ -92,9 +92,9 @@ func Overdue(ctx context.Context, conn *store.Conn, decisions []domain.Decision,
 	return out, nil
 }
 
-// inRuns reports whether every belief lies in runs. No beliefs means there is
+// InRuns reports whether every belief lies in runs. No beliefs means there is
 // nothing to confine a restricted caller against, so the answer is no.
-func inRuns(ctx context.Context, conn *store.Conn, beliefs, runs []string) (bool, error) {
+func InRuns(ctx context.Context, conn *store.Conn, beliefs, runs []string) (bool, error) {
 	if len(runs) == 0 {
 		return true, nil
 	}

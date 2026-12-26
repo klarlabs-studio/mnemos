@@ -72,7 +72,7 @@ FROM %s WHERE claim_id = $1`, qualify(r.ns, "claim_expectations")), claimID).
 
 // ListByClaimIDs returns the expectations stored under claimIDs.
 func (r ExpectationRepository) ListByClaimIDs(ctx context.Context, claimIDs []string) ([]domain.Expectation, error) {
-	out, err := r.list(ctx, `WHERE claim_id = ANY($1) ORDER BY claim_id ASC`, claimIDs)
+	out, err := r.list(ctx, `WHERE claim_id = ANY($1) ORDER BY claim_id ASC`, pgArray(claimIDs))
 	if err != nil {
 		return nil, fmt.Errorf("list expectations by id: %w", err)
 	}

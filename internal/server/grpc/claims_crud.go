@@ -5,6 +5,7 @@ import (
 	"strings"
 
 	mnemos "go.klarlabs.de/mnemos"
+	"go.klarlabs.de/mnemos/internal/decisionread"
 	"go.klarlabs.de/mnemos/internal/domain"
 	mnemosv1 "go.klarlabs.de/mnemos/proto/gen/mnemos/v1"
 	"google.golang.org/grpc/codes"
@@ -113,6 +114,18 @@ func (s *Server) GetDecision(ctx context.Context, req *mnemosv1.GetDecisionReque
 	}
 	if !d.ChosenAt.IsZero() {
 		out.ChosenAt = timestamppb.New(d.ChosenAt)
+	}
+	if e := d.Expectation; e != nil {
+		visible, err := decisionread.InRuns(ctx, s.connFor(ctx), d.Beliefs, allowedRunsFromContext(ctx))
+		if err != nil {
+			return nil, status.Errorf(codes.Internal, "get decision: %v", err)
+		}
+		if visible {
+			out.Expectation = &mnemosv1.DecisionExpectation{
+				Predicted: e.Predicted, Tolerance: e.Tolerance, Horizon: timestampOrNil(e.Horizon),
+				Observed: e.Observed, Overdue: e.Overdue,
+			}
+		}
 	}
 	return out, nil
 }

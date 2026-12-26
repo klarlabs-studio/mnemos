@@ -5,12 +5,16 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
+	"slices"
 	"strings"
 	"time"
 
+	"go.klarlabs.de/mnemos"
+	"go.klarlabs.de/mnemos/internal/decisionread"
 	"go.klarlabs.de/mnemos/internal/domain"
 	"go.klarlabs.de/mnemos/internal/govwrite"
 	"go.klarlabs.de/mnemos/internal/runscope"
+	"go.klarlabs.de/mnemos/internal/store"
 )
 
 // Decision-tied expectations (ADR 0049) on the daemon transports. The checks
@@ -172,4 +176,81 @@ func writeDecisionExpectationError(w http.ResponseWriter, err error) {
 	default:
 		writeInternalError(w, "record decision observation", err)
 	}
+}
+
+// decisionOutcomeDTO is a decision's expected outcome on a read, for REST and
+// the get_decision MCP tool.
+type decisionOutcomeDTO struct {
+	Predicted float64  `json:"predicted"`
+	Tolerance float64  `json:"tolerance"`
+	Horizon   string   `json:"horizon,omitempty"`
+	Observed  *float64 `json:"observed,omitempty"`
+	Overdue   bool     `json:"overdue"`
+}
+
+func decisionOutcomeToDTO(e *mnemos.ExpectedOutcome) *decisionOutcomeDTO {
+	if e == nil {
+		return nil
+	}
+	return &decisionOutcomeDTO{
+		Predicted: e.Predicted, Tolerance: e.Tolerance, Horizon: rfc3339OrEmpty(e.Horizon),
+		Observed: e.Observed, Overdue: e.Overdue,
+	}
+}
+
+// listDecisionsFor lists decisions as the request's token may see them.
+func listDecisionsFor(ctx context.Context, mem mnemos.Memory, conn *store.Conn, overdue bool, limit int) ([]mnemos.Decision, error) {
+	if !overdue {
+		ds, err := mem.ListDecisions(ctx, limit)
+		if err != nil {
+			return nil, err
+		}
+		return hideOutcomesOutsideRuns(ctx, conn, ds)
+	}
+	ds, err := mem.ListOverdueDecisions(ctx, 0)
+	if err != nil {
+		return nil, err
+	}
+	if ds, err = hideOutcomesOutsideRuns(ctx, conn, ds); err != nil {
+		return nil, err
+	}
+	// That a decision is overdue is part of what stays hidden.
+	ds = slices.DeleteFunc(ds, func(d mnemos.Decision) bool { return d.Expectation == nil })
+	if limit > 0 && len(ds) > limit {
+		ds = ds[:limit]
+	}
+	return ds, nil
+}
+
+// hideOutcomesOutsideRuns removes the expected outcome from each decision that
+// rests on a belief outside the runs of the request's token.
+func hideOutcomesOutsideRuns(ctx context.Context, conn *store.Conn, ds []mnemos.Decision) ([]mnemos.Decision, error) {
+	runs := requestAllowedRuns(ctx)
+	if len(runs) == 0 {
+		return ds, nil
+	}
+	for i := range ds {
+		if ds[i].Expectation == nil {
+			continue
+		}
+		visible := false
+		if conn != nil {
+			var err error
+			if visible, err = decisionread.InRuns(ctx, conn, ds[i].Beliefs, runs); err != nil {
+				return nil, err
+			}
+		}
+		if !visible {
+			ds[i].Expectation = nil
+		}
+	}
+	return ds, nil
+}
+
+// connOf returns the writer's store, nil without a writer.
+func connOf(gw *govwrite.Writer) *store.Conn {
+	if gw == nil {
+		return nil
+	}
+	return gw.Conn()
 }

@@ -18,6 +18,7 @@ import (
 	"go.klarlabs.de/mcp/protocol"
 	mnemos "go.klarlabs.de/mnemos"
 	"go.klarlabs.de/mnemos/internal/beliefops"
+	"go.klarlabs.de/mnemos/internal/decisionread"
 	"go.klarlabs.de/mnemos/internal/domain"
 	"go.klarlabs.de/mnemos/internal/embedding"
 	"go.klarlabs.de/mnemos/internal/extract"
@@ -264,10 +265,11 @@ type mcpRecordDecisionOutput struct {
 
 type mcpQueryDecisionsInput struct {
 	RiskLevel string `json:"riskLevel,omitempty" jsonschema:"description=Filter to decisions matching this risk level"`
+	Overdue   bool   `json:"overdue,omitempty" jsonschema:"description=Only decisions whose expected outcome should be known by now and is not"`
 }
 
 type mcpQueryDecisionsOutput struct {
-	Decisions []domain.Decision `json:"decisions"`
+	Decisions []decisionread.Decision `json:"decisions"`
 }
 
 type mcpQueryPlaybookInput struct {
@@ -627,7 +629,7 @@ func handleMCP(args []string) {
 		})
 
 	srv.Tool("query_decisions").
-		Description("Return recorded decisions newest-first, optionally filtered by risk level. Each decision carries its belief claim ids, alternatives, and (when attached) the linked Outcome.").
+		Description("Return recorded decisions newest-first, optionally filtered by risk level, or only those whose expected outcome is overdue. Each decision carries its belief claim ids, alternatives, its expected outcome with the value that arrived, and (when attached) the linked Outcome.").
 		OutputSchema(mcpQueryDecisionsOutput{}).
 		Handler(func(ctx context.Context, input mcpQueryDecisionsInput) (mcpQueryDecisionsOutput, error) {
 			return mcpRunQueryDecisions(ctx, input)
@@ -1971,7 +1973,18 @@ func mcpRunQueryDecisions(ctx context.Context, input mcpQueryDecisionsInput) (mc
 	if err != nil {
 		return mcpQueryDecisionsOutput{}, err
 	}
-	return mcpQueryDecisionsOutput{Decisions: ds}, nil
+	read := decisionread.WithExpectations
+	if input.Overdue {
+		read = decisionread.Overdue
+	}
+	out, err := read(ctx, conn, ds, time.Now().UTC(), requestAllowedRuns(ctx))
+	if errors.Is(err, govwrite.ErrExpectationsUnsupported) {
+		return mcpQueryDecisionsOutput{}, userInputError(err)
+	}
+	if err != nil {
+		return mcpQueryDecisionsOutput{}, err
+	}
+	return mcpQueryDecisionsOutput{Decisions: out}, nil
 }
 
 func mcpRunQueryLessons(ctx context.Context, input mcpQueryLessonsInput) (mcpQueryLessonsOutput, error) {

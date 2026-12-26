@@ -582,8 +582,8 @@ message Decision {
   string                    created_by   = 11;
   google.protobuf.Timestamp created_at   = 12;
   // expectation is the outcome the decision is expected to produce, resting
-  // on beliefs (ADR 0049). Write-only: AppendDecisions stores it; reads leave
-  // it unset.
+  // on beliefs (ADR 0049). Reads return it with what arrived since; a token
+  // limited to certain runs sees it only when all those beliefs lie in them.
   DecisionExpectation       expectation  = 13;
 }
 
@@ -592,11 +592,20 @@ message DecisionExpectation {
   double                    predicted = 1;
   double                    tolerance = 2;
   google.protobuf.Timestamp horizon   = 3;
+  // observed is the value that arrived, unset before that. Set on reads only;
+  // record it with RecordDecisionObservation.
+  optional double           observed  = 4;
+  // overdue is true when horizon has passed and the decision has neither an
+  // observed value nor an outcome. Set on reads only.
+  bool                      overdue   = 5;
 }
 
 message ListDecisionsRequest {
   Pagination pagination = 1;
   string     risk_level = 2; // optional filter
+  // overdue limits the list to decisions whose expected outcome is overdue.
+  // Unimplemented on a store without expectations.
+  bool       overdue    = 3;
 }
 
 message ListDecisionsResponse {

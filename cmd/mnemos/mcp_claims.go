@@ -101,6 +101,8 @@ type mcpDecisionOutput struct {
 	Alternatives []string `json:"alternatives,omitempty"`
 	OutcomeID    string   `json:"outcome_id,omitempty"`
 	ChosenAt     string   `json:"chosen_at,omitempty"`
+	// Expectation is the outcome the decision was expected to produce.
+	Expectation *decisionOutcomeDTO `json:"expectation,omitempty"`
 }
 
 func mcpGetDecision(ctx context.Context, mem mnemos.Memory, in mcpGetDecisionInput) (mcpDecisionOutput, error) {
@@ -108,9 +110,22 @@ func mcpGetDecision(ctx context.Context, mem mnemos.Memory, in mcpGetDecisionInp
 	if err != nil {
 		return mcpDecisionOutput{}, err
 	}
+	if d.Expectation != nil && len(requestAllowedRuns(ctx)) > 0 {
+		conn, err := openConn(ctx)
+		if err != nil {
+			return mcpDecisionOutput{}, err
+		}
+		defer closeConn(conn)
+		visible, err := hideOutcomesOutsideRuns(ctx, conn, []mnemos.Decision{d})
+		if err != nil {
+			return mcpDecisionOutput{}, err
+		}
+		d = visible[0]
+	}
 	return mcpDecisionOutput{
 		ID: d.ID, Statement: d.Statement, Plan: d.Plan, Reasoning: d.Reasoning, RiskLevel: d.RiskLevel,
 		Beliefs: d.Beliefs, Alternatives: d.Alternatives, OutcomeID: d.OutcomeID, ChosenAt: rfc3339OrEmpty(d.ChosenAt),
+		Expectation: decisionOutcomeToDTO(d.Expectation),
 	}, nil
 }
 
