@@ -1569,6 +1569,7 @@ func printUsage() {
 	fmt.Println("                                       (--ref owner/repo#12 lists those of a task or pull request; --suggested adds unconfirmed links)")
 	fmt.Println("  decision link|unlink <id> <kind>=<reference>")
 	fmt.Println("                                       Link a decision to a task, pull_request, commit or adr, or take a link away")
+	fmt.Println("                                       (a link taken away stays in decision history; only decision delete removes it for good)")
 	fmt.Println("  decision observe <id> <n>            Record the value that arrived for an expected outcome")
 	fmt.Println("  decision show|attach-outcome         Show a decision, or attach an outcome to it")
 	fmt.Println("  decision history <id>                Show what a decision said before, who changed it and when")

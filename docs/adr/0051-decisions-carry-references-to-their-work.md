@@ -146,6 +146,11 @@ Who and when are shown with every reference on the CLI, MCP, REST, gRPC, in the
 Go client and in the export. `decision show` and its counterparts list the
 history too, so a removed link is visible where someone would look for it.
 
+*Clarified on 2026-12-26:* `decision show` and its counterparts list the current
+references. The history, with removed ones, is in `decision history` and its
+counterparts, next to the decision's versions (ADR 0052), which did not exist when
+this section was written.
+
 ### 7. Trust does not change
 
 A reference is not evidence. It adds nothing to a belief's trust, to

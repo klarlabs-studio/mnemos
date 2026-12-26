@@ -122,7 +122,7 @@ func decisionReferencesHandler(mem mnemos.Memory, id string, w http.ResponseWrit
 
 func handleDecisionLink(ctx context.Context, args []string, unlink bool) {
 	if unlink && len(args) != 2 {
-		exitWithMnemosError(false, NewUserError("usage: decision unlink <decision-id> <kind>=<reference>"))
+		exitWithMnemosError(false, NewUserError("usage: decision unlink <decision-id> <kind>=<reference>; the link stays in decision history, only decision delete removes it for good"))
 		return
 	}
 	if len(args) < 2 {
