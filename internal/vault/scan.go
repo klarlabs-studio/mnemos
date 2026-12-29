@@ -1,0 +1,248 @@
+// Package vault indexes a folder of Markdown notes and attachments that the
+// user owns: which files there are, and which link to which. The files are the
+// source of truth and are never written. Nothing here extracts claims, calls a
+// model or uses the network, and a link is navigation, not a statement.
+package vault
+
+import (
+	"crypto/sha256"
+	"encoding/hex"
+	"errors"
+	"fmt"
+	"io"
+	"io/fs"
+	"os"
+	"path"
+	"path/filepath"
+	"regexp"
+	"sort"
+	"strings"
+
+	"golang.org/x/text/unicode/norm"
+)
+
+// Reason says why a path was left out.
+type Reason string
+
+// The reasons a path is left out.
+const (
+	Hidden     Reason = "hidden"
+	SecretName Reason = "secret_name"
+	Symlink    Reason = "symlink"
+	NotRegular Reason = "not_regular"
+	TooLarge   Reason = "too_large"
+	Unreadable Reason = "unreadable"
+	Changed    Reason = "changed"
+	Vanished   Reason = "vanished"
+)
+
+// DefaultMaxSize is the largest file read.
+const DefaultMaxSize = 10 << 20
+
+// Skip is a path left out. For a link it is the link's own path, never the
+// target's.
+type Skip struct {
+	Path   string `json:"path"`
+	Reason Reason `json:"reason"`
+}
+
+// File is one file of the vault, read once: its revision and, for a note, its
+// links come from the same bytes.
+type File struct {
+	Path     string // vault-relative, "/" separated, NFC
+	Note     bool
+	Size     int64
+	Revision string // SHA-256 of the bytes
+	Body     []byte // notes only; never stored
+}
+
+// Scanned is what a vault holds.
+type Scanned struct {
+	Files   []File // by path
+	Skipped []Skip // by path
+}
+
+// Options bound a scan.
+type Options struct {
+	MaxSize int64 // 0 means DefaultMaxSize
+
+	// For tests: run between listing and opening, and between opening and reading.
+	beforeOpen, beforeRead func(rel string)
+}
+
+// CheckRoot returns the real path of a folder that may be a vault. The home
+// folder, anything above it and the file system's root are refused: indexing
+// them would read far more than anybody means.
+func CheckRoot(dir string) (string, error) {
+	abs, err := filepath.Abs(dir)
+	if err != nil {
+		return "", err
+	}
+	root, err := filepath.EvalSymlinks(abs)
+	if err != nil {
+		return "", err
+	}
+	info, err := os.Stat(root)
+	if err != nil {
+		return "", err
+	}
+	if !info.IsDir() {
+		return "", fmt.Errorf("%s is not a folder", dir)
+	}
+	if filepath.Dir(root) == root {
+		return "", errors.New("the root of the file system cannot be a vault")
+	}
+	home, err := os.UserHomeDir()
+	if err != nil {
+		return "", err
+	}
+	if real, err := filepath.EvalSymlinks(home); err == nil {
+		home = real
+	}
+	for p := filepath.Clean(home); ; p = filepath.Dir(p) {
+		if above, err := os.Stat(p); err == nil && os.SameFile(above, info) {
+			return "", fmt.Errorf("%s is your home folder or holds it; name a folder of notes", dir)
+		}
+		if filepath.Dir(p) == p {
+			return root, nil
+		}
+	}
+}
+
+// Scan reads the vault at dir without following any symbolic link.
+func Scan(dir string, opts Options) (Scanned, error) {
+	if opts.MaxSize == 0 {
+		opts.MaxSize = DefaultMaxSize
+	}
+	root, err := os.OpenRoot(dir)
+	if err != nil {
+		return Scanned{}, err
+	}
+	defer func() { _ = root.Close() }()
+	s := &scanner{opts: opts}
+	if err := s.folder(root, ""); err != nil {
+		return Scanned{}, err
+	}
+	sort.Slice(s.out.Files, func(i, j int) bool { return s.out.Files[i].Path < s.out.Files[j].Path })
+	sort.Slice(s.out.Skipped, func(i, j int) bool { return s.out.Skipped[i].Path < s.out.Skipped[j].Path })
+	return s.out, nil
+}
+
+type scanner struct {
+	opts Options
+	out  Scanned
+}
+
+func (s *scanner) skip(rel string, why Reason) {
+	s.out.Skipped = append(s.out.Skipped, Skip{Path: norm.NFC.String(rel), Reason: why})
+}
+
+// folder reads one folder through its own handle, so that a folder swapped for
+// a link afterwards cannot move what is read.
+func (s *scanner) folder(dir *os.Root, prefix string) error {
+	list, err := fs.ReadDir(dir.FS(), ".")
+	if err != nil {
+		return err
+	}
+	for _, entry := range list {
+		name := entry.Name()
+		rel := path.Join(prefix, name)
+		if why := skipByName(name); why != "" {
+			s.skip(rel, why)
+			continue
+		}
+		if s.opts.beforeOpen != nil {
+			s.opts.beforeOpen(rel)
+		}
+		listed, err := dir.Lstat(name)
+		switch {
+		case errors.Is(err, os.ErrNotExist):
+			s.skip(rel, Vanished)
+		case err != nil:
+			s.skip(rel, Unreadable)
+		case listed.Mode()&os.ModeSymlink != 0:
+			s.skip(rel, Symlink)
+		case listed.IsDir():
+			s.enter(dir, name, rel, listed)
+		case !listed.Mode().IsRegular():
+			s.skip(rel, NotRegular)
+		case listed.Size() > s.opts.MaxSize:
+			s.skip(rel, TooLarge)
+		default:
+			s.file(dir, name, rel, listed)
+		}
+	}
+	return nil
+}
+
+func (s *scanner) enter(dir *os.Root, name, rel string, listed fs.FileInfo) {
+	sub, err := dir.OpenRoot(name)
+	if err != nil {
+		s.skip(rel, Unreadable)
+		return
+	}
+	defer func() { _ = sub.Close() }()
+	// OpenRoot follows a link, so what was opened must be what was listed.
+	if opened, err := sub.Stat("."); err != nil || !os.SameFile(listed, opened) {
+		s.skip(rel, Changed)
+		return
+	}
+	if err := s.folder(sub, rel); err != nil {
+		s.skip(rel, Unreadable)
+	}
+}
+
+func (s *scanner) file(dir *os.Root, name, rel string, listed fs.FileInfo) {
+	f, err := dir.Open(name)
+	switch {
+	case errors.Is(err, os.ErrNotExist):
+		s.skip(rel, Vanished)
+		return
+	case err != nil:
+		s.skip(rel, Unreadable)
+		return
+	}
+	defer func() { _ = f.Close() }()
+	before, err := f.Stat()
+	if err != nil || !os.SameFile(listed, before) {
+		s.skip(rel, Changed)
+		return
+	}
+	if s.opts.beforeRead != nil {
+		s.opts.beforeRead(rel)
+	}
+	body, err := io.ReadAll(io.LimitReader(f, s.opts.MaxSize+1))
+	if err != nil {
+		s.skip(rel, Unreadable)
+		return
+	}
+	after, err := f.Stat()
+	if err != nil || int64(len(body)) != before.Size() || after.Size() != before.Size() || !after.ModTime().Equal(before.ModTime()) {
+		s.skip(rel, Changed)
+		return
+	}
+	sum := sha256.Sum256(body)
+	file := File{Path: norm.NFC.String(rel), Size: before.Size(), Revision: hex.EncodeToString(sum[:])}
+	if ext := strings.ToLower(path.Ext(name)); ext == ".md" || ext == ".markdown" {
+		file.Note, file.Body = true, body
+	}
+	s.out.Files = append(s.out.Files, file)
+}
+
+var privateKeyName = regexp.MustCompile(`^id_(rsa|dsa|ecdsa|ed25519)`)
+
+// skipByName leaves out hidden entries and names that usually hold secrets.
+func skipByName(name string) Reason {
+	if strings.HasPrefix(name, ".") {
+		return Hidden
+	}
+	low := strings.ToLower(name)
+	switch path.Ext(low) {
+	case ".env", ".pem", ".key", ".p12", ".kdbx":
+		return SecretName
+	}
+	if privateKeyName.MatchString(low) || strings.Contains(low, "credential") || strings.Contains(low, "secret") {
+		return SecretName
+	}
+	return ""
+}
