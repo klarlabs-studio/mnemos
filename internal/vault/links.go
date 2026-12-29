@@ -38,7 +38,8 @@ type Note struct {
 
 var (
 	wikiLink = regexp.MustCompile(`!?\[\[[^\[\]]*\]\]`)
-	mdLink   = regexp.MustCompile(`!?\[((?:[^\[\]]|!?\[(?:[^\[\]]|\[[^\[\]]*\])*\](?:\([^()]*\))?)*)\]\((<[^<>]*>|(?:[^()\s]|\((?:[^()\s]|\((?:[^()\s]|\([^()\s]*\))*\))*\))*)(?:\s+(?:"[^"]*"|'[^']*'|\([^()]*\)))?\)`)
+	mdLink   = regexp.MustCompile(`!?\[((?:[^\[\]]|!?\[(?:[^\[\]]|\[[^\[\]]*\])*\](?:\([^()]*\))?)*)\]\((<[^<>]*>|(?:\\[^\s]|[^()\\\s]|\((?:[^()\s]|\((?:[^()\s]|\([^()\s]*\))*\))*\))*)(?:\s+(?:"[^"]*"|'[^']*'|\([^()]*\)))?\)`)
+	escape   = regexp.MustCompile(`\\([!-/:-@\[-\x60{-~])`) // a backslash before punctuation
 	scheme   = regexp.MustCompile(`^[A-Za-z][A-Za-z0-9+.-]*:`)
 )
 
@@ -257,6 +258,7 @@ func blockLinks(l, plain string, line, start int) []Link {
 				continue
 			}
 			target, anchor, _ := strings.Cut(dest, "#")
+			target = escape.ReplaceAllString(target, "$1")
 			if decoded, err := url.PathUnescape(target); err == nil {
 				target = decoded
 			}
@@ -299,6 +301,7 @@ type Resolution struct {
 	Status     Status   `json:"status"`
 	Path       string   `json:"path,omitempty"`
 	Candidates []string `json:"candidates,omitempty"`
+	More       int      `json:"more_candidates,omitempty"` // beyond those listed
 }
 
 // Targets are the files links can name.
@@ -366,6 +369,14 @@ func among(found []string) Resolution {
 	case 1:
 		return Resolution{Status: Explicit, Path: found[0]}
 	default:
-		return Resolution{Status: Ambiguous, Candidates: found}
+		r := Resolution{Status: Ambiguous, Candidates: found}
+		if len(found) > maxCandidates {
+			r.Candidates, r.More = found[:maxCandidates], len(found)-maxCandidates
+		}
+		return r
 	}
 }
+
+// maxCandidates bounds what one ambiguous link lists: a note can repeat it
+// thousands of times.
+const maxCandidates = 10

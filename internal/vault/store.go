@@ -46,6 +46,10 @@ func (s *Store) prepare() error {
 	if err := os.MkdirAll(s.dir, 0o700); err != nil {
 		return err
 	}
+	// A link leads to a folder that is the user's to set up.
+	if info, err := os.Lstat(s.dir); err != nil || info.Mode()&os.ModeSymlink != 0 {
+		return err
+	}
 	return os.Chmod(s.dir, 0o700) //nolint:gosec // a folder needs the execute bit
 }
 
@@ -175,6 +179,11 @@ func (s *Store) Add(dir, name string) (Vault, error) {
 	if name = strings.TrimSpace(name); name == "" {
 		name = filepath.Base(root)
 	}
+	// The index must never lie inside what it indexes. Looked at before
+	// anything is written, the lock included.
+	if within(resolvedSoFar(s.dir), root) {
+		return Vault{}, fmt.Errorf("%s holds the folder where mnemos keeps its indexes", dir)
+	}
 	unlock, err := s.lock("vaults")
 	if err != nil {
 		return Vault{}, err
@@ -186,10 +195,6 @@ func (s *Store) Add(dir, name string) (Vault, error) {
 		return Vault{}, err
 	}
 	_ = folder.Close()
-	// The index must never lie inside what it indexes.
-	if store, err := filepath.EvalSymlinks(s.dir); err == nil && within(store, root) {
-		return Vault{}, fmt.Errorf("%s holds the folder where mnemos keeps its indexes", dir)
-	}
 	list, err := s.List()
 	if err != nil {
 		return Vault{}, err
@@ -213,6 +218,24 @@ func (s *Store) Add(dir, name string) (Vault, error) {
 	}
 	v := Vault{ID: "vlt_" + hex.EncodeToString(raw), Name: name, Root: root, Added: time.Now().UTC()}
 	return v, writeJSON(s.registryPath(), registry{Vaults: append(list, v)})
+}
+
+// resolvedSoFar is path with the links of the part that exists followed.
+func resolvedSoFar(path string) string {
+	if abs, err := filepath.Abs(path); err == nil {
+		path = abs
+	}
+	rest := ""
+	for {
+		if real, err := filepath.EvalSymlinks(path); err == nil {
+			return filepath.Join(real, rest)
+		}
+		parent := filepath.Dir(path)
+		if parent == path {
+			return filepath.Join(path, rest)
+		}
+		rest, path = filepath.Join(filepath.Base(path), rest), parent
+	}
 }
 
 func within(path, root string) bool {
@@ -254,7 +277,8 @@ func (s *Store) Remove(v Vault) error {
 	}
 	for _, p := range []string{s.indexPath(v), s.recordPath(v)} {
 		if err := os.Remove(p); err != nil && !errors.Is(err, os.ErrNotExist) {
-			return err
+			// Registered again, so that removing it can be tried again.
+			return errors.Join(err, writeJSON(s.registryPath(), registry{Vaults: list}))
 		}
 	}
 	return nil

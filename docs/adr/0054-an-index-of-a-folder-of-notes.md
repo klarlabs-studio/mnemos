@@ -43,6 +43,19 @@ which link to which. A link is not a statement about the world, and two notes wi
 - Secrets are recognised by name only. A secret written inside a note is not detected; the index does not store note text.
 - Case-only path differences are reported, not resolved.
 
+## Limits
+
+Left as they are in this first slice. None of them changes a note.
+
+- **Links that are not read:** reference-style links (`[a][ref]`), HTML links, bare and angle-bracket addresses, links in front matter.
+- **Rare spellings that are left out:** brackets nested more than once in a link label, parentheses nested more than three deep in a
+  destination, a destination with spaces outside `<…>`.
+- **Hard links** are read as ordinary files. Making one needs local access to the file system and to the target.
+- **A folder named as a link** is followed to where it leads, which `add` and `inspect` show.
+- **An `id:` moved from one note to another** between two runs looks the same as a moved file, so the identity goes with the `id:`.
+- **A folder above the vault that can be passed through but not listed** refuses the vault.
+- **A process killed between writing the record and the index** leaves the record one run ahead until the next `index`.
+
 ## Not chosen
 
 - **Tables in the brain:** every backend and every older version would have to follow a schema change for data that can be rebuilt.

@@ -556,3 +556,68 @@ func TestIndexReturnsTheSourcesOfItsOwnRun(t *testing.T) {
 		t.Errorf("sources = %+v", r.Sources)
 	}
 }
+
+func TestARemoveThatCannotDeleteCanBeRetried(t *testing.T) {
+	dir := t.TempDir()
+	write(t, dir, "a.md", "x")
+	s, v := newVault(t, dir)
+	index(t, s, v)
+	// A folder that is not empty in the record's place cannot be removed.
+	if err := os.Remove(s.recordPath(v)); err != nil {
+		t.Fatal(err)
+	}
+	write(t, s.recordPath(v), "keep", "x")
+	if err := s.Remove(v); err == nil {
+		t.Fatal("removed")
+	}
+	if _, err := s.Find(v.Name); err != nil {
+		t.Errorf("cannot be removed again: %v", err)
+	}
+}
+
+func TestEscapesInADestination(t *testing.T) {
+	got := targets(ParseNote([]byte(`[n](draft\).md) [m](a\(b.md) [k](c\d.md)` + "\n")))
+	if want := []string{"draft).md", "a(b.md", `c\d.md`}; !reflect.DeepEqual(got, want) {
+		t.Errorf("%q, want %q", got, want)
+	}
+}
+
+func TestARefusedAddWritesNothing(t *testing.T) {
+	dir := t.TempDir()
+	s := Open(filepath.Join(dir, "data", "vaults"))
+	if _, err := s.Add(dir, "x"); err == nil {
+		t.Fatal("added a folder that holds the store")
+	}
+	if entries, err := os.ReadDir(dir); err != nil || len(entries) != 0 {
+		t.Errorf("written into the folder: %v %v", entries, err)
+	}
+}
+
+func TestAnAmbiguousLinkKeepsAFewCandidates(t *testing.T) {
+	var files []string
+	for i := range 100 {
+		files = append(files, strconv.Itoa(i+100)+"/n.md")
+	}
+	r := NewTargets(files).Resolve("x.md", Link{Target: "n", Wiki: true})
+	if r.Status != Ambiguous || len(r.Candidates) != maxCandidates || r.More != 100-maxCandidates {
+		t.Errorf("%d candidates, %d more", len(r.Candidates), r.More)
+	}
+}
+
+func TestALinkedStoreFolderKeepsItsPermissions(t *testing.T) {
+	shared := t.TempDir()
+	if err := os.Chmod(shared, 0o750); err != nil { //nolint:gosec // the point of the test
+		t.Fatal(err)
+	}
+	linked := filepath.Join(t.TempDir(), "vaults")
+	if err := os.Symlink(shared, linked); err != nil {
+		t.Skip("no symbolic links here")
+	}
+	dir := t.TempDir()
+	if _, err := Open(linked).Add(dir, "x"); err != nil {
+		t.Fatal(err)
+	}
+	if info, err := os.Stat(shared); err != nil || info.Mode().Perm() != 0o750 {
+		t.Errorf("%v %v", info.Mode(), err)
+	}
+}

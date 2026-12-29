@@ -72,6 +72,8 @@ func runVault(args []string, f Flags, out io.Writer) error {
 	}
 	// A flag a command would ignore is refused: it was meant for something.
 	switch {
+	case a.vault != "" && len(a.rest) > 0 && (sub == "index" || sub == "check"):
+		return fmt.Errorf("name the vault once: vault %s <name> or --vault <name>, not both", sub)
 	case a.name != "" && sub != "add":
 		return errors.New("the --name flag belongs to vault add; to choose a vault use --vault")
 	case a.vault != "" && (sub == "add" || sub == "list" || sub == "inspect" || sub == "remove"):
@@ -289,6 +291,9 @@ func printEdge(p func(string, ...any), e vault.Edge) {
 	to := e.Path
 	if len(e.Candidates) > 0 {
 		to = strings.Join(e.Candidates, ", ")
+		if e.More > 0 {
+			to += fmt.Sprintf(" and %d more", e.More)
+		}
 	}
 	p("%s:%d  %s  %s %s", e.Source, e.Line, e.Target, string(e.Status), to)
 }

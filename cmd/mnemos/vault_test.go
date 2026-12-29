@@ -153,8 +153,8 @@ func TestVaultOutputAndArguments(t *testing.T) {
 	if _, err := vaultOut(t, Flags{Human: true}, "add", dir); err != nil {
 		t.Fatal(err)
 	}
-	for _, args := range [][]string{{"index", "--name", "missing"}, {"index", "--backlinks"}, {"list", "--vault", "x"}, {"add", dir, "--vault", "x"}, {"remove", "notes", "--name", "x"}} {
-		if _, err := vaultOut(t, Flags{Human: true}, args...); err == nil || !strings.Contains(err.Error(), "flag") {
+	for _, args := range [][]string{{"index", "notes", "--vault", "other"}, {"check", "notes", "--vault", "other"}, {"index", "--name", "missing"}, {"index", "--backlinks"}, {"list", "--vault", "x"}, {"add", dir, "--vault", "x"}, {"remove", "notes", "--name", "x"}} {
+		if _, err := vaultOut(t, Flags{Human: true}, args...); err == nil || (!strings.Contains(err.Error(), "flag") && !strings.Contains(err.Error(), "not both")) {
 			t.Errorf("%v: %v", args, err)
 		}
 	}
