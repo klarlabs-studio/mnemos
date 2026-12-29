@@ -36,7 +36,7 @@ func TestScanDoesNotWaitOnAPipeSwappedIn(t *testing.T) {
 				if len(got.Skipped) == 0 {
 					t.Error("the swapped path is not reported")
 				}
-			case <-time.After(5 * time.Second):
+			case <-time.After(parseLimit):
 				t.Fatal("the scan waits for somebody to write into the pipe")
 			}
 		})

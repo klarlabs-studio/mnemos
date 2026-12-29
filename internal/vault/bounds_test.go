@@ -3,6 +3,7 @@ package vault
 import (
 	"os"
 	"path/filepath"
+	"reflect"
 	"runtime"
 	"strconv"
 	"strings"
@@ -12,8 +13,8 @@ import (
 // The result of a scan must not hold the notes: a vault of any size is read.
 func TestAScanDoesNotKeepTheNotes(t *testing.T) {
 	dir := t.TempDir()
-	for i := range 30 {
-		write(t, dir, strconv.Itoa(i)+".md", "---\nid: n"+strconv.Itoa(i)+"\n---\n# T\n[[a|label]] [b](c.md#d)\n"+strings.Repeat("text\n", 200_000))
+	for i := range heldNotes {
+		write(t, dir, strconv.Itoa(i)+".md", "---\nid: n"+strconv.Itoa(i)+"\n---\n# T\n[[a|label]] [b](c.md#d)\n"+strings.Repeat(strings.Repeat("text ", 40)+"\n", 5_000))
 	}
 	live := func() uint64 {
 		runtime.GC()
@@ -27,11 +28,11 @@ func TestAScanDoesNotKeepTheNotes(t *testing.T) {
 		t.Fatal(err)
 	}
 	held := int64(live()-before) >> 20
-	if len(got.Files) != 30 || len(got.Files[0].Parsed.Links) != 2 {
+	if len(got.Files) != heldNotes || len(got.Files[0].Parsed.Links) != 2 {
 		t.Fatalf("%d files", len(got.Files))
 	}
 	if held > 8 {
-		t.Errorf("the result holds %d MiB of 30 MiB of notes", held)
+		t.Errorf("the result holds %d MiB of %d MiB of notes", held, heldNotes)
 	}
 	runtime.KeepAlive(got)
 }
@@ -163,7 +164,7 @@ func TestARecordOfANewerVersionIsLeftAlone(t *testing.T) {
 	before := read(t, s.indexPath(v))
 	write(t, dir, "b.md", "x")
 	_, errIndex := s.Index(v, Options{})
-	errMove := s.Move(v, [][2]string{{"a.md", "c.md"}})
+	_, errMove := s.Move(v, [][2]string{{"a.md", "c.md"}})
 	for _, err := range []error{errIndex, errMove} {
 		if err == nil || !strings.Contains(err.Error(), "newer") {
 			t.Errorf("err = %v", err)
@@ -177,4 +178,33 @@ func TestARecordOfANewerVersionIsLeftAlone(t *testing.T) {
 		t.Fatal(err)
 	}
 	index(t, s, v)
+}
+
+// An index run follows a note by its id:; recording the move afterwards is not
+// an error, and does not stop the other pairs.
+func TestAMoveTheIDAlreadyFollowed(t *testing.T) {
+	dir := t.TempDir()
+	write(t, dir, "a.md", "---\nid: A\n---\n")
+	write(t, dir, "b.md", "x")
+	s, v := newVault(t, dir)
+	index(t, s, v)
+	first := ids(t, s, v)
+	move(t, dir, "a.md", "a2.md")
+	index(t, s, v)
+	move(t, dir, "b.md", "b2.md")
+	already, err := s.Move(v, [][2]string{{"a.md", "a2.md"}, {"b.md", "b2.md"}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !reflect.DeepEqual(already, [][2]string{{"a.md", "a2.md"}}) {
+		t.Errorf("already = %v", already)
+	}
+	index(t, s, v)
+	now := ids(t, s, v)
+	if now["a2.md"] != first["a.md"] || now["b2.md"] != first["b.md"] {
+		t.Errorf("ids %v", now)
+	}
+	if _, err := s.Move(v, [][2]string{{"never.md", "b2.md"}}); err == nil {
+		t.Error("moved a path that was never indexed")
+	}
 }

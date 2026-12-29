@@ -171,31 +171,45 @@ func (r *record) assign(vaultID string, files []claim) map[string]string {
 }
 
 // move records that the files at the first path of each pair are now at the
-// second. The pairs apply at once, so two files can swap.
-func (r *record) move(pairs [][2]string) error {
+// second. The pairs apply at once, so two files can swap. It returns the pairs
+// there was nothing to record for: the new path is already known by its id:.
+func (r *record) move(pairs [][2]string) (already [][2]string, err error) {
 	r.init()
 	if len(pairs) == 0 {
-		return errors.New("nothing to move")
+		return nil, errors.New("nothing to move")
 	}
 	for i, p := range pairs {
 		for j, typed := range p {
 			clean, err := vaultPath(typed)
 			if err != nil {
-				return err
+				return nil, err
 			}
 			pairs[i][j] = clean
 		}
 	}
+	byID := map[string]bool{}
+	for _, id := range r.Explicit {
+		byID[id] = true
+	}
+	var open [][2]string
+	for _, p := range pairs {
+		if _, known := r.Paths[p[0]]; !known && byID[r.Paths[p[1]]] {
+			already = append(already, p)
+			continue
+		}
+		open = append(open, p)
+	}
+	pairs = open
 	before := r.all()
 	ids, targets := make([]string, len(pairs)), map[string]bool{}
 	sources := map[string]bool{}
 	for i, p := range pairs {
 		id, ok := r.Paths[p[0]]
 		if !ok {
-			return fmt.Errorf("%q was never indexed", p[0])
+			return nil, fmt.Errorf("%q was never indexed", p[0])
 		}
 		if sources[p[0]] || targets[p[1]] {
-			return fmt.Errorf("%q or %q is named twice", p[0], p[1])
+			return nil, fmt.Errorf("%q or %q is named twice", p[0], p[1])
 		}
 		ids[i], sources[p[0]], targets[p[1]] = id, true, true
 	}
@@ -218,5 +232,5 @@ func (r *record) move(pairs [][2]string) error {
 		}
 	}
 	r.retire(before)
-	return nil
+	return already, nil
 }

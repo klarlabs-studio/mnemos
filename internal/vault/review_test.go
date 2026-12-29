@@ -56,7 +56,7 @@ func TestTypedPathsAreReadLikeScannedOnes(t *testing.T) {
 	}
 	move(t, dir, "a.md", "d.md")
 	move(t, dir, "caf\u00e9.md", "bar\u00e9.md")
-	if err := s.Move(v, [][2]string{{"./a.md", "./d.md"}, {"cafe\u0301.md", "bare\u0301.md"}}); err != nil {
+	if _, err := s.Move(v, [][2]string{{"./a.md", "./d.md"}, {"cafe\u0301.md", "bare\u0301.md"}}); err != nil {
 		t.Fatal(err)
 	}
 	index(t, s, v)
@@ -65,7 +65,7 @@ func TestTypedPathsAreReadLikeScannedOnes(t *testing.T) {
 		t.Errorf("the moves did not keep the IDs: %v", now)
 	}
 	for _, bad := range []string{"", "..", "../x.md", "/etc/x.md"} {
-		if err := s.Move(v, [][2]string{{"d.md", bad}}); err == nil {
+		if _, err := s.Move(v, [][2]string{{"d.md", bad}}); err == nil {
 			t.Errorf("moved to %q", bad)
 		}
 	}
@@ -233,7 +233,7 @@ func TestARemovedVaultIsNotWrittenAgain(t *testing.T) {
 	if _, err := s.Index(v, Options{}); err == nil {
 		t.Error("indexed a removed vault")
 	}
-	if err := s.Move(v, [][2]string{{"a.md", "b.md"}}); err == nil {
+	if _, err := s.Move(v, [][2]string{{"a.md", "b.md"}}); err == nil {
 		t.Error("recorded a move for a removed vault")
 	}
 	if left, _ := filepath.Glob(filepath.Join(s.dir, v.ID+"*.[dj]*")); len(left) != 0 {
@@ -258,7 +258,7 @@ func TestAMoveRecordedAfterAnIDWasAdded(t *testing.T) {
 	move(t, dir, "b.md", "c.md")
 	write(t, dir, "c.md", "---\nid: L\n---\n")
 	index(t, s, v)
-	if err := s.Move(v, [][2]string{{"b.md", "c.md"}}); err != nil {
+	if _, err := s.Move(v, [][2]string{{"b.md", "c.md"}}); err != nil {
 		t.Fatal(err)
 	}
 	index(t, s, v)
@@ -356,7 +356,7 @@ func TestALongLineOfLinksIsReadAtOnce(t *testing.T) {
 	if len(links) != n || links[n-1].Column != 9*(n-1)+2 {
 		t.Fatalf("%d links, last column %d", len(links), links[len(links)-1].Column)
 	}
-	if d := time.Since(start); d > 5*time.Second {
+	if d := time.Since(start); d > parseLimit {
 		t.Errorf("took %v", d)
 	}
 }

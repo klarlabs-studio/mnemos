@@ -46,7 +46,7 @@ func TestPositionsSurviveFrontMatterCRLFAndCode(t *testing.T) {
 
 // A note is bounded in size, and no shape within that bound may stall the run.
 func TestDeepNestingIsReadInTime(t *testing.T) {
-	const size = MaxNoteSize
+	const size = parseSize
 	for name, unit := range map[string]string{
 		"quotes": "> ", "lists": "- ", "brackets": "[", "parens": "[a](", "stars": "*a ", "backticks": "` `` ",
 		"openers": "[[a", "html": "<a>", "definitions": "[r]: x\n", "quote lines": ">",

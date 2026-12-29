@@ -198,7 +198,7 @@ func TestRenameAndRebuild(t *testing.T) {
 		t.Error("equal content or a similar name gave an identity")
 	}
 	// Recorded afterwards, it keeps the old one.
-	if err := s.Move(v, [][2]string{{"b.md", "c.md"}}); err != nil {
+	if _, err := s.Move(v, [][2]string{{"b.md", "c.md"}}); err != nil {
 		t.Fatal(err)
 	}
 	// An explicit id moves with its file; an id gained in place keeps the ID.
@@ -207,7 +207,7 @@ func TestRenameAndRebuild(t *testing.T) {
 	// a.md moves, and a new a.md appears.
 	move(t, dir, "a.md", "moved/a.md")
 	write(t, dir, "a.md", "another a")
-	if err := s.Move(v, [][2]string{{"a.md", "moved/a.md"}}); err != nil {
+	if _, err := s.Move(v, [][2]string{{"a.md", "moved/a.md"}}); err != nil {
 		t.Fatal(err)
 	}
 	index(t, s, v)
@@ -247,7 +247,7 @@ func TestSwapAndChainOfMoves(t *testing.T) {
 	move(t, dir, "x.md", "tmp")
 	move(t, dir, "y.md", "x.md")
 	move(t, dir, "tmp", "y.md")
-	if err := s.Move(v, [][2]string{{"x.md", "y.md"}, {"y.md", "x.md"}}); err != nil {
+	if _, err := s.Move(v, [][2]string{{"x.md", "y.md"}, {"y.md", "x.md"}}); err != nil {
 		t.Fatal(err)
 	}
 	index(t, s, v)
@@ -256,11 +256,11 @@ func TestSwapAndChainOfMoves(t *testing.T) {
 		t.Error("swap")
 	}
 	move(t, dir, "x.md", "one.md")
-	if err := s.Move(v, [][2]string{{"x.md", "one.md"}}); err != nil {
+	if _, err := s.Move(v, [][2]string{{"x.md", "one.md"}}); err != nil {
 		t.Fatal(err)
 	}
 	move(t, dir, "one.md", "two.md")
-	if err := s.Move(v, [][2]string{{"one.md", "two.md"}}); err != nil {
+	if _, err := s.Move(v, [][2]string{{"one.md", "two.md"}}); err != nil {
 		t.Fatal(err)
 	}
 	write(t, dir, "x.md", "new x")
@@ -270,7 +270,7 @@ func TestSwapAndChainOfMoves(t *testing.T) {
 	if now["two.md"] != first["y.md"] || now["x.md"] == first["y.md"] || now["x.md"] == first["x.md"] || now["one.md"] == first["y.md"] {
 		t.Errorf("chain: %v", now)
 	}
-	if err := s.Move(v, [][2]string{{"never.md", "z.md"}}); err == nil {
+	if _, err := s.Move(v, [][2]string{{"never.md", "z.md"}}); err == nil {
 		t.Error("a move of a path never indexed is accepted")
 	}
 }

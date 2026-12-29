@@ -257,21 +257,21 @@ func (s *Store) registered(v Vault) error {
 }
 
 // Move records that files were renamed. It moves no file.
-func (s *Store) Move(v Vault, pairs [][2]string) error {
+func (s *Store) Move(v Vault, pairs [][2]string) (already [][2]string, err error) {
 	release, err := s.lock(v.ID)
 	if err != nil {
-		return err
+		return nil, err
 	}
 	defer release()
 	if err := s.registered(v); err != nil {
-		return err
+		return nil, err
 	}
 	rec, err := s.readRecord(v)
 	if err != nil {
-		return err
+		return nil, err
 	}
-	if err := rec.move(pairs); err != nil {
-		return err
+	if already, err = rec.move(pairs); err != nil {
+		return nil, err
 	}
-	return s.writeRecord(v, rec)
+	return already, s.writeRecord(v, rec)
 }

@@ -229,12 +229,26 @@ func runVault(args []string, f Flags, out io.Writer) error {
 		for i := 0; i < len(a.rest); i += 2 {
 			pairs = append(pairs, [2]string{a.rest[i], a.rest[i+1]})
 		}
-		if err := store.Move(v, pairs); err != nil {
+		already, err := store.Move(v, pairs)
+		if err != nil {
 			return err
 		}
-		return show(map[string]any{"moved": pairs}, func(p func(string, ...any)) {
-			for _, pair := range pairs {
+		known := map[[2]string]bool{}
+		for _, pair := range already {
+			known[pair] = true
+		}
+		var moved [][2]string
+		for _, pair := range pairs {
+			if !known[pair] {
+				moved = append(moved, pair)
+			}
+		}
+		return show(map[string]any{"moved": moved, "already_followed": already}, func(p func(string, ...any)) {
+			for _, pair := range moved {
 				p("recorded %s -> %s; run: mnemos vault index %s", pair[0], pair[1], v.Name)
+			}
+			for _, pair := range already {
+				p("nothing to record for %s -> %s: the new path is already known by its id:", pair[0], pair[1])
 			}
 		})
 	case "remove":
