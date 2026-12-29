@@ -5,8 +5,10 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"net/url"
 	"os"
 	"path"
+	"path/filepath"
 	"sort"
 	"strings"
 
@@ -69,7 +71,18 @@ func (s *Store) db(v Vault) (*sql.DB, error) {
 	if err := f.Close(); err != nil {
 		return nil, err
 	}
-	db, err := sql.Open("sqlite", s.indexPath(v))
+	return s.openDB(v)
+}
+
+// openDB opens an index that exists and never makes one, so a reader cannot
+// bring back the index of a vault that was just removed.
+func (s *Store) openDB(v Vault) (*sql.DB, error) {
+	name := filepath.ToSlash(s.indexPath(v))
+	if !strings.HasPrefix(name, "/") {
+		name = "/" + name // a Windows drive
+	}
+	address := url.URL{Scheme: "file", Path: name, RawQuery: "mode=rw"}
+	db, err := sql.Open("sqlite", address.String())
 	if err != nil {
 		return nil, err
 	}
@@ -113,7 +126,7 @@ func (s *Store) Index(v Vault, opts Options) (Report, error) {
 	if err != nil {
 		return report, err
 	}
-	opts.Parse = true
+	opts.Parse, opts.Resolved = true, true
 	scanned, err := Scan(root, opts)
 	if err != nil {
 		return report, err
@@ -337,7 +350,10 @@ func (s *Store) read(v Vault) (*sql.DB, error) {
 	if _, err := os.Stat(s.indexPath(v)); errors.Is(err, os.ErrNotExist) {
 		return nil, errNotIndexed
 	}
-	db, err := s.db(v)
+	if s.opening != nil {
+		s.opening()
+	}
+	db, err := s.openDB(v)
 	if err != nil {
 		return nil, err
 	}
@@ -349,10 +365,13 @@ func (s *Store) read(v Vault) (*sql.DB, error) {
 	if err != nil {
 		return nil, err
 	}
+	if s.DryRun {
+		return nil, errors.New("this index has to be built again, which --dry-run does not do; run: mnemos vault index")
+	}
 	if _, err := s.Index(v, Options{}); err != nil {
 		return nil, fmt.Errorf("build the index again: %w", err)
 	}
-	return s.db(v)
+	return s.openDB(v)
 }
 
 func formatOf(db *sql.DB) (version int, err error) {

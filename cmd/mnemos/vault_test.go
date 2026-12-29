@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"testing"
 )
@@ -21,11 +22,17 @@ func TestVaultCommands(t *testing.T) {
 	t.Setenv("HOME", home)
 	t.Setenv("XDG_DATA_HOME", filepath.Join(home, "data"))
 	dir := filepath.Join(home, "notes")
+	// Windows forbids control characters in file names; the link text still
+	// has them there.
+	evil := "evil\x1b[2J.md"
+	if runtime.GOOS == "windows" {
+		evil = "evil.md"
+	}
 	for name, body := range map[string]string{
-		"a.md":           "[[b]] [[c]]\n",
-		"b.md":           "x\n",
-		"evil\x1b[2J.md": "[[\x1b0;title\x07]]\n",
-		".secret.md":     "x\n",
+		"a.md":       "[[b]] [[c]]\n",
+		"b.md":       "x\n",
+		evil:         "[[\x1b0;title\x07]]\n",
+		".secret.md": "x\n",
 	} {
 		if err := os.MkdirAll(dir, 0o750); err != nil {
 			t.Fatal(err)

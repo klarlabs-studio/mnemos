@@ -76,7 +76,12 @@ type Options struct {
 	// Parse reads each note's properties and links while its bytes are at
 	// hand. The result never holds the bytes themselves.
 	Parse bool
-	parse func([]byte) Note // for tests
+	// Resolved says that the folder is named as CheckRoot returns it, so no
+	// part of its path may have become a link.
+	Resolved   bool
+	beforeRoot func()            // for tests
+	afterRoot  func()            // for tests
+	parse      func([]byte) Note // for tests
 
 	// For tests: run between the check and the open, and between opening and reading.
 	beforeOpen, beforeRead func(rel string)
@@ -126,11 +131,20 @@ func Scan(dir string, opts Options) (Scanned, error) {
 	if opts.MaxSize == 0 {
 		opts.MaxSize = DefaultMaxSize
 	}
+	if opts.beforeRoot != nil {
+		opts.beforeRoot()
+	}
 	root, err := os.OpenRoot(dir)
 	if err != nil {
 		return Scanned{}, err
 	}
 	defer func() { _ = root.Close() }()
+	if opts.afterRoot != nil {
+		opts.afterRoot()
+	}
+	if err := stillThere(root, dir, opts.Resolved); err != nil {
+		return Scanned{}, err
+	}
 	s := &scanner{opts: opts}
 	if err := s.folder(root, ""); err != nil {
 		return Scanned{}, err
@@ -317,4 +331,29 @@ func (s *scanner) parse(body []byte) (n Note, ok bool) {
 		return s.opts.parse(body), true
 	}
 	return ParseNote(body), true
+}
+
+// stillThere refuses a root that is not the folder its name leads to: it was
+// swapped for a link around the moment it was opened.
+func stillThere(root *os.Root, dir string, resolved bool) error {
+	opened, err := root.Stat(".")
+	if err != nil {
+		return err
+	}
+	named, err := os.Lstat(dir)
+	if err != nil {
+		return err
+	}
+	changed := !os.SameFile(opened, named)
+	if resolved && !changed {
+		now, err := filepath.EvalSymlinks(dir)
+		if err != nil {
+			return err
+		}
+		changed = now != dir
+	}
+	if changed {
+		return fmt.Errorf("%s was replaced while it was opened; nothing was read", dir)
+	}
+	return nil
 }

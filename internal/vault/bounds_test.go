@@ -208,3 +208,122 @@ func TestAMoveTheIDAlreadyFollowed(t *testing.T) {
 		t.Error("moved a path that was never indexed")
 	}
 }
+
+func TestARootSwappedForALinkBeforeItIsOpened(t *testing.T) {
+	outside := t.TempDir()
+	write(t, outside, "private.md", "x")
+	dir := filepath.Join(t.TempDir(), "notes")
+	write(t, dir, "a.md", "x")
+	root, err := CheckRoot(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for name, swapBack := range map[string]bool{"left swapped": false, "swapped back": true} {
+		t.Run(name, func(t *testing.T) {
+			restore := func() {
+				_ = os.Remove(root)
+				_ = os.Rename(root+".moved", root)
+			}
+			got, err := Scan(root, Options{
+				beforeRoot: func() {
+					if err := os.Rename(root, root+".moved"); err != nil {
+						t.Fatal(err)
+					}
+					if err := os.Symlink(outside, root); err != nil {
+						t.Fatal(err)
+					}
+				},
+				afterRoot: func() {
+					if swapBack {
+						restore()
+					}
+				},
+			})
+			defer restore()
+			if err == nil {
+				t.Errorf("read %v", paths(got.Files))
+			}
+		})
+	}
+}
+
+// A reader that started before a remove must not leave an index behind.
+func TestAReaderRacingRemoveLeavesNothing(t *testing.T) {
+	dir := t.TempDir()
+	write(t, dir, "a.md", "[[x]]")
+	s, v := newVault(t, dir)
+	index(t, s, v)
+	s.opening = func() {
+		s.opening = nil
+		if err := s.Remove(v); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if _, err := s.Check(v); err == nil {
+		t.Error("checked a removed vault")
+	}
+	if left, _ := filepath.Glob(filepath.Join(s.dir, v.ID+"*")); len(left) != 0 {
+		t.Errorf("left: %v", left)
+	}
+}
+
+// Folder names may hold what a database address would read as its own syntax.
+func TestAStoreInAFolderWithOddCharacters(t *testing.T) {
+	dir := t.TempDir()
+	write(t, dir, "a.md", "[[x]]")
+	s := Open(filepath.Join(t.TempDir(), "a ?b#c %41&d", "vaults"))
+	v, err := s.Add(dir, "v")
+	if err != nil {
+		t.Fatal(err)
+	}
+	index(t, s, v)
+	if got, err := s.Links(v, "a.md", false); err != nil || len(got) != 1 {
+		t.Errorf("%v %v", got, err)
+	}
+	if _, err := os.Stat(s.indexPath(v)); err != nil {
+		t.Error(err)
+	}
+}
+
+func TestADryReadBuildsNothing(t *testing.T) {
+	dir := t.TempDir()
+	write(t, dir, "a.md", "[[x]]")
+	s, v := newVault(t, dir)
+	index(t, s, v)
+	sqlDo(t, s, v, `PRAGMA user_version = 99`)
+	before, rec := read(t, s.indexPath(v)), read(t, s.recordPath(v))
+	s.DryRun = true
+	_, errLinks := s.Links(v, "a.md", false)
+	_, errCheck := s.Check(v)
+	for _, err := range []error{errLinks, errCheck} {
+		if err == nil || !strings.Contains(err.Error(), "dry-run") {
+			t.Errorf("err = %v", err)
+		}
+	}
+	if read(t, s.indexPath(v)) != before || read(t, s.recordPath(v)) != rec {
+		t.Error("a dry run wrote")
+	}
+}
+
+func TestAParentSwappedForALinkIsNotFollowed(t *testing.T) {
+	outside := t.TempDir()
+	write(t, outside, "notes/private.md", "x")
+	parent := filepath.Join(t.TempDir(), "p")
+	write(t, parent, "notes/a.md", "x")
+	root, err := CheckRoot(filepath.Join(parent, "notes"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	parent = filepath.Dir(root)
+	got, err := Scan(root, Options{Resolved: true, beforeRoot: func() {
+		if err := os.Rename(parent, parent+".moved"); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.Symlink(outside, parent); err != nil {
+			t.Fatal(err)
+		}
+	}})
+	if err == nil {
+		t.Errorf("read %v", paths(got.Files))
+	}
+}

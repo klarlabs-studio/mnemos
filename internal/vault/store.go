@@ -27,7 +27,11 @@ type Vault struct {
 
 // Store keeps the registry and, per vault, the index, the record and the lock,
 // all in one folder that only the user can read.
-type Store struct{ dir string }
+type Store struct {
+	dir     string
+	DryRun  bool   // nothing is written, also not to bring an index up to date
+	opening func() // for tests: between finding an index and opening it
+}
 
 // Open uses dir for the store. Nothing is created until something is written.
 func Open(dir string) *Store { return &Store{dir: dir} }

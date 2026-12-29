@@ -78,6 +78,7 @@ func runVault(args []string, f Flags, out io.Writer) error {
 		}
 	}
 	store := vault.Open(filepath.Join(filepath.Dir(globalDBPath()), "vaults"))
+	store.DryRun = f.DryRun
 	show := func(v any, text func(p func(string, ...any))) error {
 		if !f.Human {
 			return json.NewEncoder(out).Encode(v)
@@ -143,7 +144,7 @@ func runVault(args []string, f Flags, out io.Writer) error {
 		if err != nil {
 			return err
 		}
-		got, err := vault.Scan(root, vault.Options{})
+		got, err := vault.Scan(root, vault.Options{Resolved: true})
 		if err != nil {
 			return err
 		}
