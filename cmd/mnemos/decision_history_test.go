@@ -57,13 +57,18 @@ func TestDecisionHistory_SameOnEverySurface(t *testing.T) {
 		t.Fatal(err)
 	}
 	at := func(i int) string { return stored[i].At.Format(time.RFC3339) }
+	// dc-plain was recorded later, at times in the next second: its time is its own.
+	plain, err := f.conn.Decisions.ListVersions(ctx, "dc-plain")
+	if err != nil {
+		t.Fatal(err)
+	}
 	want := map[string]readDecision{
 		"dc-1": {
 			DecidedBy: "person:Felix", StatedBy: writerText("person", "usr_1", "", ""),
 			RecordedBy: writerText("agent", "claude-code", "s-1", "usr_1"), RecordedAt: at(0),
 			OutcomeBy: writerText("agent", "agt_2", "", ""), OutcomeAt: at(2), Service: "api", Versions: 3,
 		},
-		"dc-plain": {DecidedBy: "unknown", RecordedBy: "unknown|||", RecordedAt: at(0), Versions: 1},
+		"dc-plain": {DecidedBy: "unknown", RecordedBy: "unknown|||", RecordedAt: plain[0].At.Format(time.RFC3339), Versions: 1},
 	}
 	wantHistory := []string{
 		"1 recorded " + at(0) + " agent|claude-code|s-1|usr_1: use sqlite, unknown,  ",
