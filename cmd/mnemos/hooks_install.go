@@ -221,8 +221,8 @@ func installHooks(settingsPath, bin, dsn string, specs []hookSpec, inlineDSN boo
 		m.changed = true
 		m.note("%s hook: added", spec.Sub)
 	}
-	result.Notes = m.notes
 	if !m.changed {
+		result.Notes = m.notes
 		return result, nil
 	}
 
@@ -240,7 +240,8 @@ func installHooks(settingsPath, bin, dsn string, specs []hookSpec, inlineDSN boo
 	if err := writeSettings(settingsPath, top); err != nil {
 		return result, err
 	}
-	result.Changed = true
+	// Said only now: nothing has changed until the file is written.
+	result.Changed, result.Notes = true, m.notes
 	return result, nil
 }
 
@@ -325,14 +326,17 @@ func (m *hookMerge) group(event string, group json.RawMessage) (json.RawMessage,
 		if err != nil {
 			return nil, err
 		}
+		// Entries are one and the same only if they also fire on the same
+		// occasions.
+		key := matcherOf(members, m.specs[i]) + "\x00" + additions
 		if m.have[i] == nil {
 			m.have[i] = map[string]bool{}
-		} else if additions == "" || m.have[i][additions] {
+		} else if m.have[i][key] {
 			changed = true
 			m.note("%s hook: removed a second entry", sub)
 			continue
 		}
-		m.have[i][additions] = true
+		m.have[i][key] = true
 		m.notes = append(m.notes, notes...)
 		changed = changed || updated
 		kept, mine = append(kept, entry), append(mine, i)
@@ -387,12 +391,15 @@ func (m *hookMerge) entry(raw json.RawMessage, spec hookSpec) (out json.RawMessa
 		return nil
 	}
 	var have struct {
-		Command string   `json:"command"`
-		Timeout *float64 `json:"timeout"`
+		Command string          `json:"command"`
+		Timeout json.RawMessage `json:"timeout"`
 	}
 	if err := json.Unmarshal(raw, &have); err != nil {
 		return raw, "", false, nil, nil
 	}
+	var timeout float64
+	missing := len(have.Timeout) == 0 || string(have.Timeout) == "null"
+	number := !missing && json.Unmarshal(have.Timeout, &timeout) == nil
 	if want := buildHookCommand(m.bin, m.dsn, spec.Sub, m.inlineDSN); have.Command != want {
 		if err := set("command", want); err != nil {
 			return nil, "", false, nil, err
@@ -400,17 +407,25 @@ func (m *hookMerge) entry(raw json.RawMessage, spec hookSpec) (out json.RawMessa
 		say("command updated")
 	}
 	var theirs, names []string
+	own := float64(ownTimeouts[spec.Sub])
+	// The capture budget can be raised, and init has written a timeout that
+	// follows it: one of at least the default that no longer covers the budget
+	// is brought up.
+	outgrown := number && spec.Sub == "capture" && timeout >= own && timeout < float64(spec.Timeout)
 	switch {
-	case have.Timeout == nil || *have.Timeout == float64(ownTimeouts[spec.Sub]):
-		if have.Timeout == nil || *have.Timeout != float64(spec.Timeout) {
+	case missing || (number && (timeout == own || outgrown)):
+		if missing || timeout != float64(spec.Timeout) {
 			if err := set("timeout", spec.Timeout); err != nil {
 				return nil, "", false, nil, err
 			}
 			say("timeout set to %ds", spec.Timeout)
 		}
-	case *have.Timeout != float64(spec.Timeout):
-		say("kept your timeout of %gs (mnemos would set %ds)", *have.Timeout, spec.Timeout)
-		theirs = append(theirs, fmt.Sprintf("timeout=%g", *have.Timeout))
+	case !number:
+		say("kept your timeout of %s", have.Timeout)
+		theirs = append(theirs, "timeout="+string(have.Timeout))
+	case timeout != float64(spec.Timeout):
+		say("kept your timeout of %gs (mnemos would set %ds)", timeout, spec.Timeout)
+		theirs = append(theirs, fmt.Sprintf("timeout=%g", timeout))
 	}
 	for _, f := range fields {
 		if f.key != "type" && f.key != "command" && f.key != "timeout" {
@@ -427,6 +442,20 @@ func (m *hookMerge) entry(raw json.RawMessage, spec hookSpec) (out json.RawMessa
 	}
 	out, err = joinMembers(fields)
 	return out, strings.Join(theirs, "\n"), true, notes, err
+}
+
+// matcherOf is a group's matcher, with one an earlier init wrote read as
+// today's.
+func matcherOf(members []member, spec hookSpec) string {
+	at := slices.IndexFunc(members, func(f member) bool { return f.key == "matcher" })
+	have := ""
+	if at >= 0 && json.Unmarshal(members[at].value, &have) != nil {
+		return string(members[at].value)
+	}
+	if slices.Contains(ownMatchers[spec.Sub], have) {
+		return spec.Matcher
+	}
+	return have
 }
 
 // matcher replaces a matcher an earlier init wrote with today's, and keeps one
@@ -607,22 +636,51 @@ func replaceFile(path string, data []byte) (err error) {
 }
 
 // backupNew copies path to a backup no earlier run has written: the first is
-// path.bak-mnemos, later ones are numbered.
+// path.bak-mnemos, later ones are numbered. The name is claimed and filled in
+// one step, so neither a second run nor a link put there is written over.
 func backupNew(path string) (string, error) {
 	data, err := os.ReadFile(path) //nolint:gosec // operator's settings path
 	if err != nil {
 		return "", err
 	}
+	tmp, err := os.CreateTemp(filepath.Dir(path), filepath.Base(path)+".tmp-*") // mode 0600
+	if err != nil {
+		return "", err
+	}
+	defer func() {
+		_ = tmp.Close()
+		_ = os.Remove(tmp.Name())
+	}()
+	if _, err := tmp.Write(data); err != nil {
+		return "", err
+	}
+	if err := tmp.Sync(); err != nil {
+		return "", err
+	}
 	backup := path + ".bak-mnemos"
 	for n := 2; ; n++ {
-		if _, err := os.Lstat(backup); errors.Is(err, os.ErrNotExist) {
-			break
-		} else if err != nil {
-			return "", err
+		err := os.Link(tmp.Name(), backup)
+		if err != nil && !errors.Is(err, os.ErrExist) {
+			err = createNew(backup, data) // a file system without hard links
+		}
+		if !errors.Is(err, os.ErrExist) {
+			return backup, err
 		}
 		backup = fmt.Sprintf("%s.bak-mnemos.%d", path, n)
 	}
-	return backup, replaceFile(backup, data)
+}
+
+// createNew writes a file that must not exist yet, and leaves none half written.
+func createNew(path string, data []byte) error {
+	f, err := os.OpenFile(path, os.O_CREATE|os.O_EXCL|os.O_WRONLY, 0o600) //nolint:gosec // a name beside the operator's settings
+	if err != nil {
+		return err
+	}
+	_, err = f.Write(data)
+	if err = errors.Join(err, f.Sync(), f.Close()); err != nil {
+		_ = os.Remove(path)
+	}
+	return err
 }
 
 // backupFile copies path to path.bak-mnemos (overwriting a prior backup).

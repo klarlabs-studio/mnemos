@@ -59,8 +59,8 @@ func TestDecisionHistory_SameOnEverySurface(t *testing.T) {
 	at := func(i int) string { return stored[i].At.Format(time.RFC3339) }
 	// dc-plain was recorded later, at times in the next second: its time is its own.
 	plain, err := f.conn.Decisions.ListVersions(ctx, "dc-plain")
-	if err != nil {
-		t.Fatal(err)
+	if err != nil || len(plain) != 1 {
+		t.Fatalf("dc-plain has %d versions, want 1: %v", len(plain), err)
 	}
 	want := map[string]readDecision{
 		"dc-1": {
