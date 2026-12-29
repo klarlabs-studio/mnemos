@@ -35,6 +35,7 @@ const (
 	Unreadable Reason = "unreadable"
 	Changed    Reason = "changed"
 	Vanished   Reason = "vanished"
+	Unparsable Reason = "unparsable" // the parser failed on it
 	NameClash  Reason = "name_clash" // two names that differ only in Unicode form
 	BadName    Reason = "bad_name"   // not UTF-8, so it could not be recorded as it is
 )
@@ -60,7 +61,7 @@ type File struct {
 	Note     bool
 	Size     int64
 	Revision string // SHA-256 of the bytes
-	Body     []byte // notes only; never stored
+	Parsed   Note   // set for notes when Options.Parse is
 }
 
 // Scanned is what a vault holds.
@@ -72,6 +73,10 @@ type Scanned struct {
 // Options bound a scan.
 type Options struct {
 	MaxSize int64 // 0 means DefaultMaxSize
+	// Parse reads each note's properties and links while its bytes are at
+	// hand. The result never holds the bytes themselves.
+	Parse bool
+	parse func([]byte) Note // for tests
 
 	// For tests: run between the check and the open, and between opening and reading.
 	beforeOpen, beforeRead func(rel string)
@@ -176,7 +181,7 @@ func (s *scanner) folder(dir *os.Root, prefix string) error {
 			s.enter(dir, name, rel, listed)
 		case !listed.Mode().IsRegular():
 			s.skip(rel, NotRegular)
-		case listed.Size() > s.opts.MaxSize || (isNote(name) && listed.Size() > MaxNoteSize):
+		case listed.Size() > s.limit(name):
 			s.skip(rel, TooLarge)
 		default:
 			s.file(dir, name, rel, listed)
@@ -219,10 +224,15 @@ func (s *scanner) file(dir *os.Root, name, rel string, listed fs.FileInfo) {
 		s.skip(rel, Changed)
 		return
 	}
+	// It may have grown between the check and the open.
+	if before.Size() > s.limit(name) {
+		s.skip(rel, TooLarge)
+		return
+	}
 	if s.opts.beforeRead != nil {
 		s.opts.beforeRead(rel)
 	}
-	body, err := io.ReadAll(io.LimitReader(f, s.opts.MaxSize+1))
+	body, err := io.ReadAll(io.LimitReader(f, s.limit(name)+1))
 	if err != nil {
 		s.skip(rel, Unreadable)
 		return
@@ -234,8 +244,12 @@ func (s *scanner) file(dir *os.Root, name, rel string, listed fs.FileInfo) {
 	}
 	sum := sha256.Sum256(body)
 	file := File{Path: norm.NFC.String(rel), Size: before.Size(), Revision: hex.EncodeToString(sum[:])}
-	if isNote(name) {
-		file.Note, file.Body = true, body
+	if file.Note = isNote(name); file.Note && s.opts.Parse {
+		var ok bool
+		if file.Parsed, ok = s.parse(body); !ok {
+			s.skip(rel, Unparsable)
+			return
+		}
 	}
 	s.out.Files = append(s.out.Files, file)
 }
@@ -283,4 +297,24 @@ func skipByName(name string) Reason {
 func isNote(name string) bool {
 	ext := strings.ToLower(path.Ext(name))
 	return ext == ".md" || ext == ".markdown"
+}
+
+func (s *scanner) limit(name string) int64 {
+	if isNote(name) && s.opts.MaxSize > MaxNoteSize {
+		return MaxNoteSize
+	}
+	return s.opts.MaxSize
+}
+
+// parse keeps one note from ending the run: a defect in a parser skips it.
+func (s *scanner) parse(body []byte) (n Note, ok bool) {
+	defer func() {
+		if recover() != nil {
+			n, ok = Note{}, false
+		}
+	}()
+	if s.opts.parse != nil {
+		return s.opts.parse(body), true
+	}
+	return ParseNote(body), true
 }

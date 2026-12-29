@@ -275,8 +275,8 @@ func TestCheckAfterARunThatSavedNothing(t *testing.T) {
 		t.Fatal(err)
 	}
 	_ = db.Close()
-	if _, err := s.Check(v); err == nil || !strings.Contains(err.Error(), "vault index") {
-		t.Errorf("err = %v", err)
+	if _, err := s.Check(v); err != nil {
+		t.Errorf("an index that was never finished is built: %v", err)
 	}
 }
 

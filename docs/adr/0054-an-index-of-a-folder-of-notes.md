@@ -1,6 +1,6 @@
 # ADR 0054: Mnemos indexes a folder of notes: files and links, not claims
 
-- **Status:** Proposed
+- **Status:** Accepted, 2026-12-29, by the owner
 - **Date:** 2026-12-29
 
 ## Context
@@ -25,9 +25,15 @@ which link to which. A link is not a statement about the world, and two notes wi
    over 10 MiB (notes over 2 MiB). Each is reported with a reason. The home folder, anything above it and the file system's root cannot be a vault. A folder
    is read through handles that cannot be led elsewhere by a link swapped in while reading.
 
-7. **What is code is decided by a Markdown parser** (goldmark), so that a link in a code block or span is never taken for a link, also
-   inside lists and quotes. Its block parsers and the inline parsers for code, autolinks and HTML are used. Its link parser and link
-   reference definitions are not: both take time that grows with the square of the note. Links are found by Mnemos's own patterns.
+7. **What is code is decided by a Markdown parser** (goldmark v2, taken over v1 because v1 gets fixes only and v2 no longer
+   slows down on unclosed links), so that a link in a code block or span is never taken for a link, also
+   inside lists and quotes. Its block parsers and the inline parsers for code, autolinks and HTML are used. Its link parser is not needed, and its
+   link reference definitions are off: their time grows with the square of the note. Links are found by Mnemos's own patterns.
+
+8. **Versions.** The index file and the record each carry a format number. An index of another format is built again from the files and
+   the record, on the next command that needs it. A record of a newer format is neither read nor written: the command says to upgrade.
+9. **A note is read once and let go**, so memory does not grow with the size of the vault's notes. A note the parser fails on is left
+   out, said so, and keeps what was indexed before.
 
 ## Consequences
 

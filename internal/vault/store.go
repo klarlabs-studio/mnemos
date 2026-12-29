@@ -103,6 +103,26 @@ func writeJSON(path string, v any) (err error) {
 	return os.Rename(tmp.Name(), path)
 }
 
+// recordVersion is the format of the record. It holds what cannot be built
+// again, so one from a newer version is neither read nor replaced.
+const recordVersion = 1
+
+func (s *Store) readRecord(v Vault) (record, error) {
+	var rec record
+	if err := readJSON(s.recordPath(v), &rec); err != nil {
+		return rec, err
+	}
+	if rec.Version > recordVersion {
+		return rec, fmt.Errorf("the record of vault %q was written by a newer mnemos (format %d); upgrade mnemos", v.Name, rec.Version)
+	}
+	return rec, nil
+}
+
+func (s *Store) writeRecord(v Vault, rec record) error {
+	rec.Version = recordVersion
+	return writeJSON(s.recordPath(v), rec)
+}
+
 type registry struct {
 	Vaults []Vault `json:"vaults"`
 }
@@ -246,12 +266,12 @@ func (s *Store) Move(v Vault, pairs [][2]string) error {
 	if err := s.registered(v); err != nil {
 		return err
 	}
-	var rec record
-	if err := readJSON(s.recordPath(v), &rec); err != nil {
+	rec, err := s.readRecord(v)
+	if err != nil {
 		return err
 	}
 	if err := rec.move(pairs); err != nil {
 		return err
 	}
-	return writeJSON(s.recordPath(v), rec)
+	return s.writeRecord(v, rec)
 }

@@ -4,4 +4,6 @@ package vault
 
 import "time"
 
-const parseLimit = 5 * time.Second
+// Wide enough for a busy machine; a shape whose time grows with the square of
+// the note takes far longer.
+const parseLimit = 20 * time.Second

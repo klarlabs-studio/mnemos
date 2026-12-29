@@ -47,7 +47,14 @@ type Report struct {
 	BadProperties []string `json:"bad_properties,omitempty"`
 }
 
+// indexVersion is the format of the index file. An index of any other is
+// built again from the files and the record.
+const indexVersion = 1
+
 const schema = `
+DROP TABLE IF EXISTS sources;
+DROP TABLE IF EXISTS links;
+DROP TABLE IF EXISTS report;
 CREATE TABLE IF NOT EXISTS sources (path TEXT PRIMARY KEY, id TEXT NOT NULL UNIQUE, body TEXT NOT NULL);
 CREATE TABLE IF NOT EXISTS links (source TEXT NOT NULL, ordinal INTEGER NOT NULL, target TEXT NOT NULL, link TEXT NOT NULL, resolved TEXT NOT NULL, resolution TEXT NOT NULL, PRIMARY KEY (source, ordinal));
 CREATE INDEX IF NOT EXISTS links_resolved ON links (resolved, source, ordinal);
@@ -69,10 +76,6 @@ func (s *Store) db(v Vault) (*sql.DB, error) {
 	// A reader and an index run wait for each other instead of failing.
 	db.SetMaxOpenConns(1)
 	if _, err := db.Exec(`PRAGMA busy_timeout = 5000`); err != nil {
-		_ = db.Close()
-		return nil, err
-	}
-	if _, err := db.Exec(schema); err != nil {
 		_ = db.Close()
 		return nil, err
 	}
@@ -104,6 +107,13 @@ func (s *Store) Index(v Vault, opts Options) (Report, error) {
 	if root != v.Root {
 		return report, fmt.Errorf("%s now leads to another folder; remove the vault and add it again", v.Root)
 	}
+	// Read before anything is written: a record this version does not know
+	// stays as it is.
+	rec, err := s.readRecord(v)
+	if err != nil {
+		return report, err
+	}
+	opts.Parse = true
 	scanned, err := Scan(root, opts)
 	if err != nil {
 		return report, err
@@ -117,17 +127,13 @@ func (s *Store) Index(v Vault, opts Options) (Report, error) {
 	if err != nil {
 		return report, err
 	}
-	var rec record
-	if err := readJSON(s.recordPath(v), &rec); err != nil {
-		return report, err
-	}
 
 	current := map[string]indexed{}
 	claims := []claim{}
 	for _, f := range scanned.Files {
 		entry := indexed{source: Source{Path: f.Path, Revision: f.Revision, Size: f.Size, Note: f.Note}}
 		if f.Note {
-			n := ParseNote(f.Body)
+			n := f.Parsed
 			entry.source.Type, entry.source.Title, entry.source.Explicit, entry.links = n.Type, n.Title, n.ID, n.Links
 			if entry.unread = n.BadProperties; entry.unread {
 				report.BadProperties = append(report.BadProperties, f.Path)
@@ -156,7 +162,7 @@ func (s *Store) Index(v Vault, opts Options) (Report, error) {
 	compare(&report, previous, current)
 	report.Skipped = scanned.Skipped
 	// The record first: it is what a rebuild needs.
-	if err := writeJSON(s.recordPath(v), rec); err != nil {
+	if err := s.writeRecord(v, rec); err != nil {
 		return report, err
 	}
 	return report, save(db, current, report)
@@ -167,7 +173,7 @@ func (s *Store) Index(v Vault, opts Options) (Report, error) {
 func keptFor(p string, skipped []Skip) bool {
 	for _, s := range skipped {
 		switch s.Reason {
-		case Changed, Vanished, Unreadable:
+		case Changed, Vanished, Unreadable, Unparsable:
 			if p == s.Path || strings.HasPrefix(p, s.Path+"/") {
 				return true
 			}
@@ -215,6 +221,9 @@ func compare(r *Report, previous, current map[string]indexed) {
 
 func load(db *sql.DB) (map[string]indexed, error) {
 	out := map[string]indexed{}
+	if version, err := formatOf(db); err != nil || version != indexVersion {
+		return out, err // nothing to carry over from another format
+	}
 	err := rows(db, func(scan func(...any) error) error {
 		var body string
 		var e indexed
@@ -273,6 +282,16 @@ func save(db *sql.DB, current map[string]indexed, report Report) error {
 		return err
 	}
 	defer func() { _ = tx.Rollback() }()
+	var version int
+	if err := tx.QueryRow(`PRAGMA user_version`).Scan(&version); err != nil {
+		return err
+	}
+	// Replacing the tables and the version is one step with filling them.
+	if version != indexVersion {
+		if _, err := tx.Exec(schema + fmt.Sprintf(";\nPRAGMA user_version = %d", indexVersion)); err != nil {
+			return err
+		}
+	}
 	for _, q := range []string{`DELETE FROM sources`, `DELETE FROM links`} {
 		if _, err := tx.Exec(q); err != nil {
 			return err
@@ -312,12 +331,32 @@ func save(db *sql.DB, current map[string]indexed, report Report) error {
 
 var errNotIndexed = errors.New("this vault has no index yet; run: mnemos vault index")
 
-// read opens an index that was built.
+// read opens an index that was built. One of another format, or one no run
+// finished, is built first.
 func (s *Store) read(v Vault) (*sql.DB, error) {
 	if _, err := os.Stat(s.indexPath(v)); errors.Is(err, os.ErrNotExist) {
 		return nil, errNotIndexed
 	}
+	db, err := s.db(v)
+	if err != nil {
+		return nil, err
+	}
+	version, err := formatOf(db)
+	if err == nil && version == indexVersion {
+		return db, nil
+	}
+	_ = db.Close()
+	if err != nil {
+		return nil, err
+	}
+	if _, err := s.Index(v, Options{}); err != nil {
+		return nil, fmt.Errorf("build the index again: %w", err)
+	}
 	return s.db(v)
+}
+
+func formatOf(db *sql.DB) (version int, err error) {
+	return version, db.QueryRow(`PRAGMA user_version`).Scan(&version)
 }
 
 // Sources lists the indexed files by path.
@@ -417,9 +456,6 @@ func (s *Store) Check(v Vault) (Problems, error) {
 	}
 	var body string
 	if err := db.QueryRow(`SELECT body FROM report WHERE id = 1`).Scan(&body); err != nil {
-		if errors.Is(err, sql.ErrNoRows) {
-			return out, errNotIndexed
-		}
 		return out, err
 	}
 	return out, json.Unmarshal([]byte(body), &out.Report)

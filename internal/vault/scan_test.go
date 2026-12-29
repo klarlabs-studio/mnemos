@@ -1,6 +1,8 @@
 package vault
 
 import (
+	"crypto/sha256"
+	"encoding/hex"
 	"os"
 	"path/filepath"
 	"sort"
@@ -19,6 +21,11 @@ func write(t *testing.T, dir, rel, body string) string {
 		t.Fatal(err)
 	}
 	return p
+}
+
+func hashOf(s string) string {
+	sum := sha256.Sum256([]byte(s))
+	return hex.EncodeToString(sum[:])
 }
 
 func paths(files []File) []string {
@@ -74,11 +81,11 @@ func TestScanSkipsHiddenSecretsAndLinks(t *testing.T) {
 		t.Errorf("skipped:\n got %s\nwant %s", reasons(got.Skipped), want)
 	}
 	for _, f := range got.Files {
-		if strings.Contains(string(f.Body), "PRIVATE") {
+		if f.Revision == hashOf("PRIVATE") {
 			t.Fatalf("read outside the vault through %s", f.Path)
 		}
 	}
-	if got.Files[2].Note || got.Files[2].Body != nil || got.Files[2].Revision == "" {
+	if got.Files[2].Note || len(got.Files[2].Parsed.Links) != 0 || got.Files[2].Revision == "" {
 		t.Errorf("attachment keeps name, size and hash only: %+v", got.Files[2])
 	}
 }
@@ -117,8 +124,8 @@ func TestScanDoesNotFollowALinkSwappedIn(t *testing.T) {
 				t.Fatal(err)
 			}
 			for _, f := range got.Files {
-				if strings.Contains(string(f.Body), "PRIVATE") || strings.HasPrefix(f.Path, "sub") {
-					t.Errorf("followed the swapped link: %s %q", f.Path, f.Body)
+				if f.Revision == hashOf("PRIVATE") || strings.HasPrefix(f.Path, "sub") {
+					t.Errorf("followed the swapped link: %s", f.Path)
 				}
 			}
 			if len(got.Skipped) == 0 {

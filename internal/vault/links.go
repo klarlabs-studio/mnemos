@@ -8,10 +8,9 @@ import (
 	"strings"
 	"unicode/utf8"
 
-	"github.com/yuin/goldmark/ast"
-	"github.com/yuin/goldmark/parser"
-	mdtext "github.com/yuin/goldmark/text"
-	"github.com/yuin/goldmark/util"
+	"github.com/yuin/goldmark/v2/ast"
+	"github.com/yuin/goldmark/v2/parser"
+	"github.com/yuin/goldmark/v2/util"
 	"golang.org/x/text/unicode/norm"
 	"gopkg.in/yaml.v3"
 )
@@ -53,7 +52,7 @@ func ParseNote(body []byte) Note {
 	}
 	if front, rest, ok := frontMatter(text); ok {
 		p, ok := properties(front)
-		n.ID, n.Type, n.Title, n.BadProperties = scalar(p["id"]), scalar(p["type"]), scalar(p["title"]), !ok
+		n.ID, n.Type, n.Title, n.BadProperties = strings.Clone(scalar(p["id"])), strings.Clone(scalar(p["type"])), strings.Clone(scalar(p["title"])), !ok
 		head := text[:len(text)-len(rest)]
 		offset += len(head)
 		line = strings.Count(head, "\n")
@@ -76,11 +75,24 @@ func ParseNote(body []byte) Note {
 	return n
 }
 
-// codeParser is goldmark's Markdown parser without the inline parsers that
-// cannot change what is code. Without its link parser and link reference
-// definitions: both take time that grows with the square of the note.
-var codeParser = parser.NewParser(
-	parser.WithBlockParsers(parser.DefaultBlockParsers()...),
+// codeParser is goldmark's Markdown parser with its block parsers and the
+// inline parsers that bear on what is code. Links are found by our own
+// patterns. Without link reference definitions: their time grows with the
+// square of the note.
+var codeParser = parser.New(
+	parser.WithDefaultParsers(false),
+	parser.WithBlockParsers(
+		util.Prioritized(parser.NewSetextHeadingParser(), 100),
+		util.Prioritized(parser.NewThematicBreakParser(), 200),
+		util.Prioritized(parser.NewListParser(), 300),
+		util.Prioritized(parser.NewListItemParser(), 400),
+		util.Prioritized(parser.NewCodeBlockParser(), 500),
+		util.Prioritized(parser.NewATXHeadingParser(), 600),
+		util.Prioritized(parser.NewFencedCodeBlockParser(), 700),
+		util.Prioritized(parser.NewBlockquoteParser(), 800),
+		util.Prioritized(parser.NewHTMLBlockParser(), 900),
+		util.Prioritized(parser.NewParagraphParser(), 1000),
+	),
 	parser.WithInlineParsers(
 		util.Prioritized(parser.NewCodeSpanParser(), 100),
 		util.Prioritized(parser.NewAutoLinkParser(), 300),
@@ -100,35 +112,27 @@ func withoutCode(body string) (plain, heading string) {
 			}
 		}
 	}
-	doc := codeParser.Parse(mdtext.NewReader(source))
 	// Walk does not fail: the visitor returns no error.
-	_ = ast.Walk(doc, func(node ast.Node, entering bool) (ast.WalkStatus, error) {
+	_ = ast.Walk(codeParser.Parse(source), func(node ast.Node, entering bool) (ast.WalkStatus, error) {
 		if !entering {
 			return ast.WalkContinue, nil
 		}
 		switch t := node.(type) {
-		case *ast.FencedCodeBlock:
-			if t.Info != nil {
-				// The rest of the opening line belongs to the block.
-				blank(t.Info.Segment.Start, t.Info.Segment.Stop)
-			}
-			for i := 0; i < t.Lines().Len(); i++ {
-				blank(t.Lines().At(i).Start, t.Lines().At(i).Stop)
-			}
 		case *ast.CodeBlock:
-			for i := 0; i < t.Lines().Len(); i++ {
-				blank(t.Lines().At(i).Start, t.Lines().At(i).Stop)
+			// The rest of the opening line belongs to a fenced block.
+			if info := t.Info.Index(); !t.Info.IsOwned() {
+				blank(info.Start, info.Stop)
+			}
+			for _, line := range t.Value.Segments() {
+				blank(line.Start, line.Stop)
 			}
 		case *ast.CodeSpan:
-			first, _ := t.FirstChild().(*ast.Text)
-			last, _ := t.LastChild().(*ast.Text)
-			if first != nil && last != nil {
-				blank(first.Segment.Start, last.Segment.Stop)
+			for _, part := range t.Value.Indices() {
+				blank(part.Start, part.Stop)
 			}
 		case *ast.Heading:
-			if heading == "" && t.Level == 1 && t.Lines().Len() > 0 {
-				first := t.Lines().At(0)
-				heading = strings.TrimSpace(string(first.Value(source)))
+			if lines := t.Source(); heading == "" && t.Level == 1 && len(lines) > 0 {
+				heading = strings.TrimSpace(string(lines[0].Bytes(source)))
 			}
 		}
 		return ast.WalkContinue, nil
@@ -196,6 +200,9 @@ func lineLinks(l, plain string, line, start int) []Link {
 	var out []Link
 	add := func(at int, link Link) {
 		link.Line, link.Offset = line, start+at
+		// Copies: a slice would keep the whole note in memory.
+		link.Raw, link.Target = strings.Clone(link.Raw), strings.Clone(link.Target)
+		link.Anchor, link.Label = strings.Clone(link.Anchor), strings.Clone(link.Label)
 		out = append(out, link)
 	}
 	for _, m := range wikiLink.FindAllStringIndex(plain, -1) {

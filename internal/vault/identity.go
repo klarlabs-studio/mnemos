@@ -18,6 +18,7 @@ import (
 // each explicit id: seen, and IDs that may not be given out again. It is kept
 // beside the index, so that the index can be rebuilt from the files and it.
 type record struct {
+	Version  int               `json:"version"`
 	Paths    map[string]string `json:"paths"`
 	Explicit map[string]string `json:"explicit"`
 	Retired  []string          `json:"retired,omitempty"`

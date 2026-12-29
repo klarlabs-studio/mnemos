@@ -82,7 +82,7 @@ Four kinds of document live here, kept apart so each is trusted for what it is.
 - [ADR 0050: Gated task-state working memory (experiment)](adr/0050-gated-task-state-working-memory.md)
 - [ADR 0051: Decisions carry references to the work they belong to](adr/0051-decisions-carry-references-to-their-work.md)
 - [ADR 0052: Decisions keep who, when and their earlier versions](adr/0052-decisions-keep-who-when-and-earlier-versions.md)
-- [ADR 0054: An index of a folder of notes (proposed)](adr/0054-an-index-of-a-folder-of-notes.md)
+- [ADR 0054: An index of a folder of notes](adr/0054-an-index-of-a-folder-of-notes.md)
 
 ## Working notes
 
