@@ -8,6 +8,22 @@ notable changes.
 
 ## [Unreleased]
 
+## [0.145.0] — 2026-12-29
+
+Mnemos can now index a folder of notes, and `mnemos init` keeps what you added to its hooks. The
+schema stays at v44 and nothing needs doing after the upgrade: the hooks `init` installs are the
+same as in 0.144.1.
+
+### Added
+
+- **A folder of notes can be indexed (`mnemos vault`).** Register a folder of Markdown files with
+  `vault add`, bring the index up to date with `vault index`, and ask for a note's links and
+  backlinks with `vault links`. Links that lead nowhere or could mean several notes are listed by
+  `vault check` and never guessed. The files are not written, no claims are extracted, no model is
+  used. Hidden files, names that usually hold secrets, symbolic links and notes over 2 MiB are left
+  out and listed. This is a first slice; its limits are in the decision record.
+  See [ADR 0054](docs/adr/0054-an-index-of-a-folder-of-notes.md).
+
 ### Fixed
 
 - **`mnemos init` keeps what you added to its hooks (#668).** A `timeout`, `if`, `statusMessage` or
@@ -17,15 +33,6 @@ notable changes.
   A capture timeout other than the 300 s default stays too. If it is too short for your capture
   budget, every run of `init` warns that capture may be cut off; remove `timeout` from that hook and
   run `init` again to have it set.
-
-### Added
-
-- **A folder of notes can be indexed (`mnemos vault`).** Register a folder of Markdown files with
-  `vault add`, bring the index up to date with `vault index`, and ask for a note's links and
-  backlinks with `vault links`. Links that lead nowhere or could mean several notes are listed by
-  `vault check` and never guessed. The files are not written, no claims are extracted, no model is
-  used. Hidden files, names that usually hold secrets and symbolic links are left out and listed.
-  See [ADR 0054](docs/adr/0054-an-index-of-a-folder-of-notes.md).
 
 ## [0.144.1] — 2026-12-29
 
