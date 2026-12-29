@@ -494,12 +494,17 @@ func applyInitPlan(p initPlan) initResult {
 	// command carries no --db and discovers the hosted URL/token from the config
 	// at runtime, routing recall/brief/capture through the REST API.
 	if len(p.specs) > 0 {
-		backup, err := installHooks(p.settingsPath, p.bin, p.dsn, p.specs, p.inlineDSN)
+		got, err := installHooks(p.settingsPath, p.bin, p.dsn, p.specs, p.inlineDSN)
+		for _, note := range got.Notes {
+			r.ok("%s", note)
+		}
 		switch {
 		case err != nil:
 			r.err("install hooks in %s: %s", p.settingsPath, err)
-		case backup != "":
-			r.ok("installed %d hook(s) in %s (earliest backup: %s)", len(p.specs), p.settingsPath, backup)
+		case !got.Changed:
+			r.ok("%d hook(s) already in place in %s", len(p.specs), p.settingsPath)
+		case got.Backup != "":
+			r.ok("installed %d hook(s) in %s (the file as it was: %s)", len(p.specs), p.settingsPath, got.Backup)
 		default:
 			r.ok("installed %d hook(s) in %s", len(p.specs), p.settingsPath)
 		}

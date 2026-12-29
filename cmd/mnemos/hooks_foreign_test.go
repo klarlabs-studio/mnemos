@@ -80,7 +80,8 @@ func TestInstallHooksKeepsForeignEntriesWhole(t *testing.T) {
 	}
 	path := seedSettings(t, string(body))
 	specs := hookSpecsFor(map[string]bool{"recall": true, "brief": true, "capture": true})
-	shared := `{"z":true,"hooks":[{"type":"command","command":"/x","args":["y"]}],"a":1}`
+	// Ours is brought up to date where it stands, and the rest is as before.
+	shared := `{"z":true,"hooks":[{"type":"command","command":"/bin/mnemos hook recall --db sqlite:///tmp/a.db","timeout":15},{"type":"command","command":"/x","args":["y"]}],"a":1}`
 
 	for run := 1; run <= 2; run++ {
 		if _, err := installHooks(path, "/bin/mnemos", "sqlite:///tmp/a.db", specs, true); err != nil {
@@ -103,8 +104,8 @@ func TestInstallHooksKeepsForeignEntriesWhole(t *testing.T) {
 				}
 			}
 		}
-		// Ours come after the foreign ones, once each.
-		for ev, n := range map[string]int{"UserPromptSubmit": 2, "SessionStart": 3, "SessionEnd": 1} {
+		// A new entry of ours comes after the foreign ones; each is there once.
+		for ev, n := range map[string]int{"UserPromptSubmit": 1, "SessionStart": 3, "SessionEnd": 1} {
 			if len(got[ev]) != n {
 				t.Errorf("run %d, %s: %d groups, want %d: %v", run, ev, len(got[ev]), n, got[ev])
 			}
@@ -135,18 +136,16 @@ func TestInstallHooksKeepsTheFirstBackup(t *testing.T) {
 	const before = `{"model":"opus"}`
 	path := seedSettings(t, before)
 	specs := hookSpecsFor(map[string]bool{"recall": true})
-	for run := 1; run <= 2; run++ {
-		backup, err := installHooks(path, "/bin/mnemos", "sqlite:///tmp/a.db", specs, true)
-		if err != nil {
-			t.Fatal(err)
-		}
-		data, err := os.ReadFile(backup)
-		if err != nil {
-			t.Fatalf("run %d: %v", run, err)
-		}
-		if string(data) != before {
-			t.Errorf("run %d: backup holds %s", run, data)
-		}
+	first, err := installHooks(path, "/bin/mnemos", "sqlite:///tmp/a.db", specs, true)
+	if err != nil {
+		t.Fatal(err)
+	}
+	// A later run that changes the settings must not write over it.
+	if _, err := installHooks(path, "/bin/mnemos", "sqlite:///tmp/b.db", specs, true); err != nil {
+		t.Fatal(err)
+	}
+	if data, err := os.ReadFile(first.Backup); err != nil || string(data) != before {
+		t.Errorf("backup holds %s (%v)", data, err)
 	}
 }
 

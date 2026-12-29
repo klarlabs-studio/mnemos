@@ -8,6 +8,13 @@ notable changes.
 
 ## [Unreleased]
 
+### Fixed
+
+- **`mnemos init` keeps what you added to its hooks (#668).** A `timeout`, `if`, `statusMessage` or
+  matcher of your own on a Mnemos hook stays, and `init` says what it changed and what it kept. Each
+  run that changes the settings leaves a new backup of the file as it was (`.bak-mnemos`,
+  `.bak-mnemos.2`, …). A run with nothing to change writes nothing.
+
 ### Added
 
 - **A folder of notes can be indexed (`mnemos vault`).** Register a folder of Markdown files with

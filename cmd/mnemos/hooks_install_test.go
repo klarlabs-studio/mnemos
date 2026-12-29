@@ -80,11 +80,11 @@ func TestInstallHooksPreservesForeignEntries(t *testing.T) {
 	}
 
 	specs := hookSpecsFor(map[string]bool{"recall": true})
-	backup, err := installHooks(path, "/bin/mnemos", "sqlite:///tmp/a.db", specs, true)
+	got, err := installHooks(path, "/bin/mnemos", "sqlite:///tmp/a.db", specs, true)
 	if err != nil {
 		t.Fatalf("install: %v", err)
 	}
-	if backup == "" {
+	if got.Backup == "" {
 		t.Error("expected a backup when overwriting an existing file")
 	}
 

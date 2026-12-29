@@ -8,6 +8,8 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"slices"
+	"sort"
 	"strings"
 	"time"
 )
@@ -122,7 +124,7 @@ const shellWord = `(?:'[^']*'|\\'|[^ \t\n'"\\$\x60&|;<>()*?\[\]#~])+`
 
 // ourCommand is the only form init has ever written (buildHookCommand).
 var ourCommand = regexp.MustCompile(`^\s*(` + shellWord + `) hook ` +
-	`(?:recall|brief|capture|capture-incremental|stop|pre-compact|prompt-submitted|session-start|session-end)` +
+	`(recall|brief|capture|capture-incremental|stop|pre-compact|prompt-submitted|session-start|session-end)` +
 	`(?: --db ` + shellWord + `)?\s*$`)
 
 // isMnemosHookCommand reports whether a settings command string is one we own,
@@ -152,32 +154,58 @@ func buildHookCommand(bin, dsn, sub string, inlineDSN bool) string {
 	return fmt.Sprintf("%s hook %s", shQuote(bin), sub)
 }
 
-// installHooks merges the given specs into settingsPath, replacing any prior
-// Mnemos entries. It backs up the existing file first. Returns the backup path
-// (empty if the file was newly created). inlineDSN pins the DSN into the hook
-// command for credential-free backends; otherwise hooks discover it from the
-// config file.
-func installHooks(settingsPath, bin, dsn string, specs []hookSpec, inlineDSN bool) (backup string, err error) {
+// hooksInstalled says what installHooks did.
+type hooksInstalled struct {
+	Changed bool     // the settings file was written
+	Backup  string   // copy of the file as it was before this run; "" if none
+	Notes   []string // what was changed, and what of the user's was kept
+}
+
+// installHooks brings the Mnemos entries in settingsPath to the given specs.
+// An entry that is there is updated where it stands: only the command and the
+// values an earlier init wrote are changed, so a timeout, condition or message
+// the user gave it stays. Everything that is not ours stays as written. A run
+// that changes nothing writes nothing; one that does leaves a backup of the
+// file as it was. inlineDSN pins the DSN into the hook command for
+// credential-free backends; otherwise hooks discover it from the config file.
+func installHooks(settingsPath, bin, dsn string, specs []hookSpec, inlineDSN bool) (result hooksInstalled, err error) {
 	top, err := readSettings(settingsPath)
 	if err != nil {
-		return "", err
+		return result, err
 	}
 
 	hooks, err := readHooks(top["hooks"])
 	if err != nil {
-		return "", fmt.Errorf("read \"hooks\" in %s: %w; nothing was changed (fix it and re-run)", settingsPath, err)
+		return result, fmt.Errorf("read \"hooks\" in %s: %w; nothing was changed (fix it and re-run)", settingsPath, err)
 	}
-	// Drop our previous entries across every event, then add the fresh set.
-	// Everything else stays as it was written.
-	for event, groups := range hooks {
-		kept := dropMnemosHooks(groups, bin)
+	m := &hookMerge{bin: bin, dsn: dsn, inlineDSN: inlineDSN, specs: specs, have: map[int]map[string]bool{}}
+	events := make([]string, 0, len(hooks))
+	for event := range hooks {
+		events = append(events, event)
+	}
+	sort.Strings(events) // so that what is said comes in one order
+	for _, event := range events {
+		groups := hooks[event]
+		kept := make([]json.RawMessage, 0, len(groups))
+		for _, group := range groups {
+			rest, err := m.group(event, group)
+			if err != nil {
+				return result, err
+			}
+			if rest != nil {
+				kept = append(kept, rest)
+			}
+		}
 		if len(kept) == 0 && len(groups) > 0 {
 			delete(hooks, event)
 			continue
 		}
 		hooks[event] = kept
 	}
-	for _, spec := range specs {
+	for i, spec := range specs {
+		if m.have[i] != nil {
+			continue
+		}
 		group, err := encodeJSON(hookMatcher{
 			Matcher: spec.Matcher,
 			Hooks: []hookCommand{{
@@ -187,27 +215,242 @@ func installHooks(settingsPath, bin, dsn string, specs []hookSpec, inlineDSN boo
 			}},
 		})
 		if err != nil {
-			return "", err
+			return result, err
 		}
 		hooks[spec.Event] = append(hooks[spec.Event], group)
+		m.changed = true
+		m.note("%s hook: added", spec.Sub)
+	}
+	result.Notes = m.notes
+	if !m.changed {
+		return result, nil
 	}
 
 	encoded, err := encodeJSON(hooks)
 	if err != nil {
-		return "", err
+		return result, err
 	}
 	top["hooks"] = encoded
 
 	if _, statErr := os.Stat(settingsPath); statErr == nil {
-		backup, err = backupOnce(settingsPath)
-		if err != nil {
-			return "", err
+		if result.Backup, err = backupNew(settingsPath); err != nil {
+			return result, err
 		}
 	}
 	if err := writeSettings(settingsPath, top); err != nil {
-		return backup, err
+		return result, err
 	}
-	return backup, nil
+	result.Changed = true
+	return result, nil
+}
+
+// hookMerge carries one run over the groups of a settings file.
+type hookMerge struct {
+	bin, dsn  string
+	inlineDSN bool
+	specs     []hookSpec
+	have      map[int]map[string]bool // by spec: the user's additions of the entries kept
+	changed   bool
+	notes     []string
+}
+
+func (m *hookMerge) note(format string, args ...any) {
+	m.notes = append(m.notes, fmt.Sprintf(format, args...))
+}
+
+// subNames are the sub-commands older installs used for today's.
+var subNames = map[string]string{
+	"prompt-submitted": "recall",
+	"session-start":    "brief",
+	"session-end":      "capture",
+	"stop":             "capture-incremental",
+	"pre-compact":      "capture-incremental",
+}
+
+// ownTimeouts and ownMatchers are what init has written before. Anything else
+// on one of our entries was chosen by the user.
+var (
+	ownTimeouts = map[string]int{
+		"recall": recallHookTimeout, "brief": briefHookTimeout,
+		"capture": captureHookTimeout, "capture-incremental": incrementalHookTimeout,
+	}
+	ownMatchers = map[string][]string{"brief": {"startup|resume"}}
+)
+
+// ours returns the sub-command of an entry that is one of ours.
+func (m *hookMerge) ours(raw json.RawMessage) (sub string, ok bool) {
+	var h struct {
+		Command string `json:"command"`
+		Args    []any  `json:"args"`
+	}
+	// We never write args, so a hook that has them is not ours.
+	if json.Unmarshal(raw, &h) != nil || h.Args != nil || !isMnemosHookCommand(h.Command, m.bin) {
+		return "", false
+	}
+	sub = ourCommand.FindStringSubmatch(h.Command)[2]
+	if today, old := subNames[sub]; old {
+		sub = today
+	}
+	return sub, true
+}
+
+// group returns the group as it should be, nil when nothing of it is left. A
+// group without our hooks, or of a shape we do not know, stays byte for byte.
+func (m *hookMerge) group(event string, group json.RawMessage) (json.RawMessage, error) {
+	members, ok := objectMembers(group)
+	if !ok {
+		return group, nil
+	}
+	at := slices.IndexFunc(members, func(f member) bool { return f.key == "hooks" })
+	var all []json.RawMessage
+	if at < 0 || json.Unmarshal(members[at].value, &all) != nil {
+		return group, nil
+	}
+	var kept []json.RawMessage
+	var mine []int // specs of our entries that stay here
+	foreign, changed := false, false
+	for _, raw := range all {
+		sub, ok := m.ours(raw)
+		if !ok {
+			kept, foreign = append(kept, raw), true
+			continue
+		}
+		i := slices.IndexFunc(m.specs, func(s hookSpec) bool { return s.Event == event && s.Sub == sub })
+		if i < 0 {
+			changed = true
+			m.note("%s hook on %s: removed", sub, event)
+			continue
+		}
+		entry, additions, updated, notes, err := m.entry(raw, m.specs[i])
+		if err != nil {
+			return nil, err
+		}
+		if m.have[i] == nil {
+			m.have[i] = map[string]bool{}
+		} else if additions == "" || m.have[i][additions] {
+			changed = true
+			m.note("%s hook: removed a second entry", sub)
+			continue
+		}
+		m.have[i][additions] = true
+		m.notes = append(m.notes, notes...)
+		changed = changed || updated
+		kept, mine = append(kept, entry), append(mine, i)
+	}
+	// The matcher is ours to set only where the group holds nothing but ours.
+	if !foreign && len(mine) > 0 {
+		moved, err := m.matcher(&members, m.specs[mine[0]])
+		if err != nil {
+			return nil, err
+		}
+		if moved {
+			changed = true
+			at = slices.IndexFunc(members, func(f member) bool { return f.key == "hooks" })
+		}
+	}
+	if !changed {
+		return group, nil
+	}
+	m.changed = true
+	if len(kept) == 0 {
+		return nil, nil
+	}
+	value, err := encodeJSON(kept)
+	if err != nil {
+		return nil, err
+	}
+	members[at].value = value
+	return joinMembers(members)
+}
+
+// entry brings one of our entries up to the spec. additions is what the user
+// put on it, to tell a plain duplicate from an entry of its own.
+func (m *hookMerge) entry(raw json.RawMessage, spec hookSpec) (out json.RawMessage, additions string, updated bool, notes []string, err error) {
+	fields, ok := objectMembers(raw)
+	if !ok {
+		return raw, "", false, nil, nil
+	}
+	say := func(format string, args ...any) {
+		notes = append(notes, spec.Sub+" hook: "+fmt.Sprintf(format, args...))
+	}
+	set := func(key string, v any) error {
+		value, err := encodeJSON(v)
+		if err != nil {
+			return err
+		}
+		updated = true
+		if i := slices.IndexFunc(fields, func(f member) bool { return f.key == key }); i >= 0 {
+			fields[i].value = value
+		} else {
+			fields = append(fields, member{key, value})
+		}
+		return nil
+	}
+	var have struct {
+		Command string   `json:"command"`
+		Timeout *float64 `json:"timeout"`
+	}
+	if err := json.Unmarshal(raw, &have); err != nil {
+		return raw, "", false, nil, nil
+	}
+	if want := buildHookCommand(m.bin, m.dsn, spec.Sub, m.inlineDSN); have.Command != want {
+		if err := set("command", want); err != nil {
+			return nil, "", false, nil, err
+		}
+		say("command updated")
+	}
+	var theirs, names []string
+	switch {
+	case have.Timeout == nil || *have.Timeout == float64(ownTimeouts[spec.Sub]):
+		if have.Timeout == nil || *have.Timeout != float64(spec.Timeout) {
+			if err := set("timeout", spec.Timeout); err != nil {
+				return nil, "", false, nil, err
+			}
+			say("timeout set to %ds", spec.Timeout)
+		}
+	case *have.Timeout != float64(spec.Timeout):
+		say("kept your timeout of %gs (mnemos would set %ds)", *have.Timeout, spec.Timeout)
+		theirs = append(theirs, fmt.Sprintf("timeout=%g", *have.Timeout))
+	}
+	for _, f := range fields {
+		if f.key != "type" && f.key != "command" && f.key != "timeout" {
+			names = append(names, f.key)
+			theirs = append(theirs, f.key+"="+string(f.value))
+		}
+	}
+	if len(names) > 0 {
+		say("kept your %s", strings.Join(names, ", "))
+	}
+	sort.Strings(theirs)
+	if !updated {
+		return raw, strings.Join(theirs, "\n"), false, notes, nil
+	}
+	out, err = joinMembers(fields)
+	return out, strings.Join(theirs, "\n"), true, notes, err
+}
+
+// matcher replaces a matcher an earlier init wrote with today's, and keeps one
+// the user chose.
+func (m *hookMerge) matcher(members *[]member, spec hookSpec) (changed bool, err error) {
+	at := slices.IndexFunc(*members, func(f member) bool { return f.key == "matcher" })
+	have := ""
+	if at >= 0 && json.Unmarshal((*members)[at].value, &have) != nil {
+		return false, nil
+	}
+	switch {
+	case have == spec.Matcher:
+		return false, nil
+	case !slices.Contains(ownMatchers[spec.Sub], have):
+		m.note("%s hook: kept your matcher %q", spec.Sub, have)
+		return false, nil
+	}
+	value, err := encodeJSON(spec.Matcher)
+	if err != nil {
+		return false, err
+	}
+	(*members)[at].value = value
+	m.note("%s hook: matcher %q is now %q", spec.Sub, have, spec.Matcher)
+	return true, nil
 }
 
 // member is one field of a JSON object, kept in the order it was written.
@@ -255,66 +498,6 @@ func joinMembers(members []member) (json.RawMessage, error) {
 	}
 	b.WriteByte('}')
 	return b.Bytes(), nil
-}
-
-// dropMnemosHooks removes our commands from an event's groups. A group without
-// any stays byte for byte; one that also holds other hooks loses only ours, and
-// keeps its other fields in order; one with only ours goes. A group of a shape
-// we do not know is not ours.
-func dropMnemosHooks(groups []json.RawMessage, bin string) []json.RawMessage {
-	kept := make([]json.RawMessage, 0, len(groups))
-	for _, group := range groups {
-		if rest, changed := withoutMnemos(group, bin); !changed {
-			kept = append(kept, group)
-		} else if rest != nil {
-			kept = append(kept, rest)
-		}
-	}
-	return kept
-}
-
-// withoutMnemos returns the group without our hooks, nil when none is left.
-func withoutMnemos(group json.RawMessage, bin string) (rest json.RawMessage, changed bool) {
-	members, ok := objectMembers(group)
-	if !ok {
-		return nil, false
-	}
-	for i, m := range members {
-		if m.key != "hooks" {
-			continue
-		}
-		var all, others []json.RawMessage
-		if json.Unmarshal(m.value, &all) != nil {
-			return nil, false
-		}
-		for _, raw := range all {
-			var h struct {
-				Command string `json:"command"`
-				Args    []any  `json:"args"`
-			}
-			// We never write args, so a hook that has them is not ours.
-			if json.Unmarshal(raw, &h) != nil || h.Args != nil || !isMnemosHookCommand(h.Command, bin) {
-				others = append(others, raw)
-			}
-		}
-		if len(others) == len(all) {
-			return nil, false
-		}
-		if len(others) == 0 {
-			return nil, true
-		}
-		value, err := encodeJSON(others)
-		if err != nil {
-			return nil, false
-		}
-		members[i].value = value
-		rest, err = joinMembers(members)
-		if err != nil {
-			return nil, false
-		}
-		return rest, true
-	}
-	return nil, false
 }
 
 // readHooks reads the "hooks" setting: an object of events, each a list of
@@ -423,17 +606,23 @@ func replaceFile(path string, data []byte) (err error) {
 	return os.Rename(tmp.Name(), path)
 }
 
-// backupOnce keeps the earliest backup: a second run must not write its own
-// output over it.
-func backupOnce(path string) (string, error) {
-	backup := path + ".bak-mnemos"
-	switch _, err := os.Stat(backup); {
-	case err == nil:
-		return backup, nil
-	case !errors.Is(err, os.ErrNotExist):
+// backupNew copies path to a backup no earlier run has written: the first is
+// path.bak-mnemos, later ones are numbered.
+func backupNew(path string) (string, error) {
+	data, err := os.ReadFile(path) //nolint:gosec // operator's settings path
+	if err != nil {
 		return "", err
 	}
-	return backupFile(path)
+	backup := path + ".bak-mnemos"
+	for n := 2; ; n++ {
+		if _, err := os.Lstat(backup); errors.Is(err, os.ErrNotExist) {
+			break
+		} else if err != nil {
+			return "", err
+		}
+		backup = fmt.Sprintf("%s.bak-mnemos.%d", path, n)
+	}
+	return backup, replaceFile(backup, data)
 }
 
 // backupFile copies path to path.bak-mnemos (overwriting a prior backup).
