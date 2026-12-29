@@ -91,6 +91,9 @@ func (s *Store) Index(v Vault, opts Options) (Report, error) {
 		return report, err
 	}
 	defer release()
+	if err := s.registered(v); err != nil {
+		return report, err
+	}
 	root, err := CheckRoot(v.Root)
 	if err != nil {
 		return report, err
@@ -300,10 +303,12 @@ func save(db *sql.DB, current map[string]indexed, report Report) error {
 	return tx.Commit()
 }
 
+var errNotIndexed = errors.New("this vault has no index yet; run: mnemos vault index")
+
 // read opens an index that was built.
 func (s *Store) read(v Vault) (*sql.DB, error) {
 	if _, err := os.Stat(s.indexPath(v)); errors.Is(err, os.ErrNotExist) {
-		return nil, errors.New("this vault has no index yet; run: mnemos vault index")
+		return nil, errNotIndexed
 	}
 	return s.db(v)
 }
@@ -405,6 +410,9 @@ func (s *Store) Check(v Vault) (Problems, error) {
 	}
 	var body string
 	if err := db.QueryRow(`SELECT body FROM report WHERE id = 1`).Scan(&body); err != nil {
+		if errors.Is(err, sql.ErrNoRows) {
+			return out, errNotIndexed
+		}
 		return out, err
 	}
 	return out, json.Unmarshal([]byte(body), &out.Report)

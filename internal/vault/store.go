@@ -213,6 +213,21 @@ func (s *Store) Remove(v Vault) error {
 	return writeJSON(s.registryPath(), registry{Vaults: kept})
 }
 
+// registered says whether the vault still is: it may have been removed while
+// the caller waited, and nothing may be written for it then.
+func (s *Store) registered(v Vault) error {
+	list, err := s.List()
+	if err != nil {
+		return err
+	}
+	for _, other := range list {
+		if other.ID == v.ID {
+			return nil
+		}
+	}
+	return fmt.Errorf("the vault %q has been removed", v.Name)
+}
+
 // Move records that files were renamed. It moves no file.
 func (s *Store) Move(v Vault, pairs [][2]string) error {
 	release, err := s.lock(v.ID)
@@ -220,6 +235,9 @@ func (s *Store) Move(v Vault, pairs [][2]string) error {
 		return err
 	}
 	defer release()
+	if err := s.registered(v); err != nil {
+		return err
+	}
 	var rec record
 	if err := readJSON(s.recordPath(v), &rec); err != nil {
 		return err

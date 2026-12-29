@@ -193,11 +193,23 @@ func (r *record) move(pairs [][2]string) error {
 		}
 		ids[i], sources[p[0]], targets[p[1]] = id, true, true
 	}
+	// An ID the new path got meanwhile, also by an id: added there, gives way.
+	replaced := map[string]string{}
+	for i, p := range pairs {
+		if had, ok := r.Paths[p[1]]; ok && !sources[p[1]] {
+			replaced[had] = ids[i]
+		}
+	}
 	for from := range sources {
 		delete(r.Paths, from)
 	}
 	for i, p := range pairs {
 		r.Paths[p[1]] = ids[i]
+	}
+	for value, id := range r.Explicit {
+		if now, ok := replaced[id]; ok {
+			r.Explicit[value] = now
+		}
 	}
 	r.retire(before)
 	return nil
