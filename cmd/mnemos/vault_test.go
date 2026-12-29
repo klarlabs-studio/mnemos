@@ -73,13 +73,13 @@ func TestVaultCommands(t *testing.T) {
 	}
 	run(human, []string{"d.md"}, "move", "b.md", "d.md")
 	run(machine, []string{`"path":"d.md"`}, "index", "--vault", "notes")
-	run(human, []string{"removed"}, "remove", "notes")
-
-	for _, args := range [][]string{{}, {"nonsense"}, {"add"}, {"add", home}, {"links"}, {"move", "a.md"}, {"index", "--vault", "none"}, {"list", "--typo"}} {
+	for _, args := range [][]string{{}, {"nonsense"}, {"add"}, {"add", home}, {"links"}, {"move", "a.md"}, {"index", "--vault", "none"}, {"list", "--typo"}, {"remove", ""}, {"index", ""}, {"check", "--vault", ""}} {
 		if _, err := vaultOut(t, human, args...); err == nil {
 			t.Errorf("vault %v was accepted", args)
 		}
 	}
+	run(human, []string{"removed"}, "remove", "notes")
+
 }
 
 // The other commands look for a local model before they run; vault never does.

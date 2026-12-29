@@ -17,6 +17,7 @@ import (
 	"regexp"
 	"sort"
 	"strings"
+	"unicode/utf8"
 
 	"golang.org/x/text/unicode/norm"
 )
@@ -35,6 +36,7 @@ const (
 	Changed    Reason = "changed"
 	Vanished   Reason = "vanished"
 	NameClash  Reason = "name_clash" // two names that differ only in Unicode form
+	BadName    Reason = "bad_name"   // not UTF-8, so it could not be recorded as it is
 )
 
 // DefaultMaxSize is the largest file read.
@@ -257,6 +259,9 @@ var privateKeyName = regexp.MustCompile(`^id_(rsa|dsa|ecdsa|ed25519)`)
 
 // skipByName leaves out hidden entries and names that usually hold secrets.
 func skipByName(name string) Reason {
+	if !utf8.ValidString(name) {
+		return BadName
+	}
 	if strings.HasPrefix(name, ".") {
 		return Hidden
 	}

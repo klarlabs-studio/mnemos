@@ -38,6 +38,9 @@ func parseVaultArgs(args []string) (vaultArgs, error) {
 	var a vaultArgs
 	for i := 0; i < len(args); i++ {
 		switch arg := args[i]; {
+		// An unset shell variable must not mean "the only vault".
+		case arg == "" || (strings.HasPrefix(arg, "--") && i+1 < len(args) && args[i+1] == ""):
+			return a, errors.New("an argument is empty; use: " + vaultUsage)
 		case (arg == "--name" || arg == "--vault") && i+1 < len(args):
 			i++
 			if arg == "--name" {

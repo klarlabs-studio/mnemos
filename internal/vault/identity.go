@@ -148,6 +148,18 @@ func (r *record) assign(vaultID string, files []claim) map[string]string {
 			r.Explicit[value] = out[f.path]
 		}
 	}
+	// An id: its file no longer carries names that file no more. A file that is
+	// away keeps its id:.
+	carried, carries := map[string]bool{}, map[string]string{}
+	for _, f := range files {
+		carried[explicit(f)] = true
+		carries[out[f.path]] = explicit(f)
+	}
+	for value, id := range r.Explicit {
+		if now, here := carries[id]; here && now != value && !carried[value] {
+			delete(r.Explicit, value)
+		}
+	}
 	r.retire(before)
 	return out
 }

@@ -120,3 +120,75 @@ func TestRemoveLeavesNothingBehind(t *testing.T) {
 		t.Error(err)
 	}
 }
+
+func targets(n Note) []string {
+	var out []string
+	for _, l := range n.Links {
+		out = append(out, l.Target)
+	}
+	return out
+}
+
+func TestMoreOfMarkdown(t *testing.T) {
+	for body, want := range map[string][]string{
+		// Inline code at the start of a line opens no block.
+		"```make test``` runs them\n[[after]]\n": {"after"},
+		// The escaped bar of a table cell.
+		"| [[Note\\|alias]] |\n": {"Note"},
+		// A linked picture is two links.
+		"[![thumb](img.png)](note.md)\n": {"note.md", "img.png"},
+	} {
+		if got := targets(ParseNote([]byte(body))); !reflect.DeepEqual(got, want) {
+			t.Errorf("%q: %v, want %v", body, got, want)
+		}
+	}
+}
+
+// Linux allows names that are not UTF-8; JSON would change them.
+func TestANameThatIsNotUTF8IsLeftOut(t *testing.T) {
+	if got := skipByName("a\xff.md"); got != BadName {
+		t.Errorf("reason = %q", got)
+	}
+}
+
+func TestTwoNotesWithOnePathBesidesTheEndingAreAmbiguous(t *testing.T) {
+	idx := NewTargets([]string{"sub/a.markdown", "sub/a.md", "b.md", "b.MD"})
+	for target, want := range map[string]int{"sub/a": 2, "a": 2, "b": 2} {
+		r := idx.Resolve("x.md", Link{Target: target, Wiki: true})
+		if r.Status != Ambiguous || len(r.Candidates) != want {
+			t.Errorf("%s -> %+v", target, r)
+		}
+	}
+}
+
+func TestAFormerIDDoesNotTakeTheFilesIdentity(t *testing.T) {
+	for name, now := range map[string]string{"changed": "---\nid: B\n---\n", "removed": "no id\n"} {
+		t.Run(name, func(t *testing.T) {
+			dir := t.TempDir()
+			write(t, dir, "z.md", "---\nid: A\n---\n")
+			s, v := newVault(t, dir)
+			index(t, s, v)
+			first := ids(t, s, v)["z.md"]
+			write(t, dir, "z.md", now)
+			index(t, s, v)
+			write(t, dir, "a.md", "---\nid: A\n---\n")
+			index(t, s, v)
+			got := ids(t, s, v)
+			if got["z.md"] != first || got["a.md"] == first {
+				t.Errorf("z kept %v, a took it %v", got["z.md"] == first, got["a.md"] == first)
+			}
+		})
+	}
+	// A file that moved with its id, while a new file took its old place, keeps it.
+	dir := t.TempDir()
+	write(t, dir, "z.md", "---\nid: A\n---\n")
+	s, v := newVault(t, dir)
+	index(t, s, v)
+	first := ids(t, s, v)["z.md"]
+	move(t, dir, "z.md", "moved.md")
+	write(t, dir, "z.md", "new\n")
+	index(t, s, v)
+	if got := ids(t, s, v); got["moved.md"] != first || got["z.md"] == first {
+		t.Errorf("moved: %v", got)
+	}
+}

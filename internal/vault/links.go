@@ -34,7 +34,7 @@ type Note struct {
 
 var (
 	wikiLink = regexp.MustCompile(`!?\[\[[^\[\]]*\]\]`)
-	mdLink   = regexp.MustCompile(`!?\[([^\[\]]*)\]\((<[^<>]*>|[^()\s]*)(?:\s+"[^"]*")?\)`)
+	mdLink   = regexp.MustCompile(`!?\[((?:[^\[\]]|!?\[[^\[\]]*\]\([^()]*\))*)\]\((<[^<>]*>|[^()\s]*)(?:\s+"[^"]*")?\)`)
 	scheme   = regexp.MustCompile(`^[A-Za-z][A-Za-z0-9+.-]*:`)
 	codeSpan = regexp.MustCompile("``(?:[^`]|`[^`])*``|`[^`]*`")
 )
@@ -71,8 +71,12 @@ func ParseNote(body []byte) Note {
 			continue
 		}
 		if strings.HasPrefix(mark, "```") || strings.HasPrefix(mark, "~~~") {
-			fence = mark[:len(mark)-len(strings.TrimLeft(mark, mark[:1]))]
-			continue
+			after := strings.TrimLeft(mark, mark[:1])
+			// Backticks further on make it code within the line, not a block.
+			if mark[0] != '`' || !strings.Contains(after, "`") {
+				fence = mark[:len(mark)-len(after)]
+				continue
+			}
 		}
 		if n.Title == "" && strings.HasPrefix(l, "# ") {
 			n.Title = strings.TrimSpace(l[2:])
@@ -127,27 +131,32 @@ func lineLinks(l string, line, start int) []Link {
 		raw := l[m[0]:m[1]]
 		inner := strings.TrimSuffix(strings.SplitN(raw, "[[", 2)[1], "]]")
 		target, label, _ := strings.Cut(inner, "|")
-		target, anchor, _ := strings.Cut(target, "#")
+		target, anchor, _ := strings.Cut(strings.TrimSuffix(target, `\`), "#") // "\|" in a table
 		if target = strings.TrimSpace(target); target == "" {
 			continue // a heading of the same note, or nothing
 		}
 		add(m[0], Link{Raw: raw, Target: norm.NFC.String(target), Anchor: anchor, Label: label, Wiki: true, Embed: raw[0] == '!'})
 	}
-	for _, m := range mdLink.FindAllStringSubmatchIndex(plain, -1) {
-		raw := l[m[0]:m[1]]
-		dest := strings.Trim(l[m[4]:m[5]], "<>")
-		if scheme.MatchString(dest) || strings.HasPrefix(dest, "//") {
-			continue
+	var markdown func(from, to int)
+	markdown = func(from, to int) {
+		for _, m := range mdLink.FindAllStringSubmatchIndex(plain[from:to], -1) {
+			at, raw := from+m[0], l[from+m[0]:from+m[1]]
+			markdown(from+m[2], from+m[3]) // a linked picture is two links
+			dest := strings.Trim(l[from+m[4]:from+m[5]], "<>")
+			if scheme.MatchString(dest) || strings.HasPrefix(dest, "//") {
+				continue
+			}
+			target, anchor, _ := strings.Cut(dest, "#")
+			if decoded, err := url.PathUnescape(target); err == nil {
+				target = decoded
+			}
+			if target == "" {
+				continue
+			}
+			add(at, Link{Raw: raw, Target: norm.NFC.String(target), Anchor: anchor, Label: l[from+m[2] : from+m[3]], Embed: raw[0] == '!'})
 		}
-		target, anchor, _ := strings.Cut(dest, "#")
-		if decoded, err := url.PathUnescape(target); err == nil {
-			target = decoded
-		}
-		if target == "" {
-			continue
-		}
-		add(m[0], Link{Raw: raw, Target: norm.NFC.String(target), Anchor: anchor, Label: l[m[2]:m[3]], Embed: raw[0] == '!'})
 	}
+	markdown(0, len(plain))
 	sort.Slice(out, func(i, j int) bool { return out[i].Offset < out[j].Offset })
 	return out
 }
@@ -173,19 +182,19 @@ type Resolution struct {
 // Targets are the files links can name.
 type Targets struct {
 	paths map[string]bool
-	notes map[string]string   // a note's path without its ending
+	notes map[string][]string // a note's path without its ending
 	names map[string][]string // file name, and a note's name without its ending
 }
 
 // NewTargets indexes the vault's paths.
 func NewTargets(paths []string) Targets {
-	t := Targets{paths: map[string]bool{}, notes: map[string]string{}, names: map[string][]string{}}
+	t := Targets{paths: map[string]bool{}, notes: map[string][]string{}, names: map[string][]string{}}
 	sorted := append([]string(nil), paths...)
 	sort.Strings(sorted)
 	for _, p := range sorted {
 		t.paths[p] = true
-		if short, ok := noteName(p); ok && t.notes[short] == "" {
-			t.notes[short] = p
+		if short, ok := noteName(p); ok {
+			t.notes[short] = append(t.notes[short], p)
 		}
 		name := path.Base(p)
 		t.names[name] = append(t.names[name], p)
@@ -218,13 +227,18 @@ func (t Targets) Resolve(from string, l Link) Resolution {
 	if t.paths[exact] {
 		return Resolution{Status: Explicit, Path: exact}
 	}
-	if p, ok := t.notes[exact]; ok {
-		return Resolution{Status: Explicit, Path: p}
+	if found := t.notes[exact]; len(found) > 0 {
+		return among(found)
 	}
 	if rooted || strings.Contains(target, "/") {
 		return Resolution{Status: Unresolved}
 	}
-	switch found := t.names[target]; len(found) {
+	return among(t.names[target])
+}
+
+// among is one file, none, or several of which none is chosen.
+func among(found []string) Resolution {
+	switch len(found) {
 	case 0:
 		return Resolution{Status: Unresolved}
 	case 1:
