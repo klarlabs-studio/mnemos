@@ -64,6 +64,12 @@ func (s *Store) db(v Vault) (*sql.DB, error) {
 	if err != nil {
 		return nil, err
 	}
+	// A reader and an index run wait for each other instead of failing.
+	db.SetMaxOpenConns(1)
+	if _, err := db.Exec(`PRAGMA busy_timeout = 5000`); err != nil {
+		_ = db.Close()
+		return nil, err
+	}
 	if _, err := db.Exec(schema); err != nil {
 		_ = db.Close()
 		return nil, err
@@ -326,6 +332,10 @@ func (s *Store) Sources(v Vault) ([]Source, error) {
 // Links returns the links written in the file at p, or with back those that
 // lead to it, in the order of source path and place.
 func (s *Store) Links(v Vault, p string, back bool) ([]Edge, error) {
+	p, err := vaultPath(p)
+	if err != nil {
+		return nil, err
+	}
 	db, err := s.read(v)
 	if err != nil {
 		return nil, err

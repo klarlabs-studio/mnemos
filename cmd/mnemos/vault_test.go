@@ -88,3 +88,28 @@ func TestVaultUsesNoModel(t *testing.T) {
 		t.Error("probesModel")
 	}
 }
+
+func TestVaultDryRunWritesNothing(t *testing.T) {
+	home := t.TempDir()
+	t.Setenv("HOME", home)
+	t.Setenv("XDG_DATA_HOME", filepath.Join(home, "data"))
+	dir := filepath.Join(home, "notes")
+	if err := os.MkdirAll(dir, 0o750); err != nil {
+		t.Fatal(err)
+	}
+	dry := Flags{Human: true, DryRun: true}
+	if _, err := vaultOut(t, dry, "add", dir); err == nil {
+		t.Error("add --dry-run was accepted")
+	}
+	if _, err := vaultOut(t, Flags{Human: true}, "add", dir); err != nil {
+		t.Fatal(err)
+	}
+	for _, args := range [][]string{{"index"}, {"move", "a.md", "b.md"}, {"remove", "notes"}} {
+		if _, err := vaultOut(t, dry, args...); err == nil {
+			t.Errorf("%v --dry-run was accepted", args)
+		}
+	}
+	if out, err := vaultOut(t, dry, "list"); err != nil || !strings.Contains(out, "notes") {
+		t.Errorf("list --dry-run: %v %s", err, out)
+	}
+}

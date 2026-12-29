@@ -5,8 +5,13 @@ import (
 	"encoding/hex"
 	"errors"
 	"fmt"
+	"path"
+	"path/filepath"
 	"sort"
 	"strconv"
+	"strings"
+
+	"golang.org/x/text/unicode/norm"
 )
 
 // record holds what the files do not say: which ID each path has, the ID of
@@ -19,6 +24,16 @@ type record struct {
 }
 
 type claim struct{ path, explicit string }
+
+// vaultPath reads a typed path the way a scan writes paths: relative to the
+// vault, with "/", cleaned and in NFC.
+func vaultPath(typed string) (string, error) {
+	p := path.Clean(norm.NFC.String(filepath.ToSlash(typed)))
+	if typed == "" || p == "." || p == ".." || path.IsAbs(p) || strings.HasPrefix(p, "../") {
+		return "", fmt.Errorf("%q is not a path inside the vault", typed)
+	}
+	return p, nil
+}
 
 func (r *record) init() {
 	if r.Paths == nil {
@@ -143,6 +158,15 @@ func (r *record) move(pairs [][2]string) error {
 	r.init()
 	if len(pairs) == 0 {
 		return errors.New("nothing to move")
+	}
+	for i, p := range pairs {
+		for j, typed := range p {
+			clean, err := vaultPath(typed)
+			if err != nil {
+				return err
+			}
+			pairs[i][j] = clean
+		}
 	}
 	before := r.all()
 	ids, targets := make([]string, len(pairs)), map[string]bool{}

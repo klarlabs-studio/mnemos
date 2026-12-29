@@ -44,13 +44,17 @@ func ParseNote(body []byte) Note {
 	var n Note
 	text := string(body)
 	offset, line := 0, 0
+	if rest, marked := strings.CutPrefix(text, "\ufeff"); marked {
+		offset, text = len(text)-len(rest), rest
+	}
 	if front, rest, ok := frontMatter(text); ok {
 		var p map[string]any
 		if yaml.Unmarshal([]byte(front), &p) == nil {
 			n.ID, n.Type, n.Title = scalar(p["id"]), scalar(p["type"]), scalar(p["title"])
 		}
-		offset = len(text) - len(rest)
-		line = strings.Count(text[:offset], "\n")
+		head := text[:len(text)-len(rest)]
+		offset += len(head)
+		line = strings.Count(head, "\n")
 		text = rest
 	}
 	fence := ""
@@ -60,13 +64,14 @@ func ParseNote(body []byte) Note {
 		offset += len(l)
 		mark := strings.TrimLeft(l, " ")
 		if fence != "" {
-			if strings.HasPrefix(mark, fence) {
+			// Only the same character, at least as long, and nothing after it.
+			if rest, ok := strings.CutPrefix(mark, fence); ok && strings.TrimSpace(strings.TrimLeft(rest, fence[:1])) == "" {
 				fence = ""
 			}
 			continue
 		}
 		if strings.HasPrefix(mark, "```") || strings.HasPrefix(mark, "~~~") {
-			fence = mark[:3]
+			fence = mark[:len(mark)-len(strings.TrimLeft(mark, mark[:1]))]
 			continue
 		}
 		if n.Title == "" && strings.HasPrefix(l, "# ") {
@@ -79,8 +84,8 @@ func ParseNote(body []byte) Note {
 
 // frontMatter splits a leading block between two "---" lines from the rest.
 func frontMatter(text string) (front, rest string, ok bool) {
-	after, found := strings.CutPrefix(text, "---\n")
-	if !found {
+	first, after, found := strings.Cut(text, "\n")
+	if !found || strings.TrimRight(first, "\r") != "---" {
 		return "", text, false
 	}
 	for i := 0; i < len(after); {
@@ -168,16 +173,20 @@ type Resolution struct {
 // Targets are the files links can name.
 type Targets struct {
 	paths map[string]bool
+	notes map[string]string   // a note's path without its ending
 	names map[string][]string // file name, and a note's name without its ending
 }
 
 // NewTargets indexes the vault's paths.
 func NewTargets(paths []string) Targets {
-	t := Targets{paths: map[string]bool{}, names: map[string][]string{}}
+	t := Targets{paths: map[string]bool{}, notes: map[string]string{}, names: map[string][]string{}}
 	sorted := append([]string(nil), paths...)
 	sort.Strings(sorted)
 	for _, p := range sorted {
 		t.paths[p] = true
+		if short, ok := noteName(p); ok && t.notes[short] == "" {
+			t.notes[short] = p
+		}
 		name := path.Base(p)
 		t.names[name] = append(t.names[name], p)
 		if short, ok := noteName(name); ok {
@@ -188,10 +197,9 @@ func NewTargets(paths []string) Targets {
 }
 
 func noteName(name string) (string, bool) {
-	for _, ext := range []string{".md", ".markdown"} {
-		if short, ok := strings.CutSuffix(name, ext); ok {
-			return short, true
-		}
+	switch ext := path.Ext(name); strings.ToLower(ext) {
+	case ".md", ".markdown":
+		return strings.TrimSuffix(name, ext), true
 	}
 	return "", false
 }
@@ -207,10 +215,11 @@ func (t Targets) Resolve(from string, l Link) Resolution {
 	if exact == ".." || strings.HasPrefix(exact, "../") {
 		return Resolution{Status: Unresolved}
 	}
-	for _, p := range []string{exact, exact + ".md", exact + ".markdown"} {
-		if t.paths[p] {
-			return Resolution{Status: Explicit, Path: p}
-		}
+	if t.paths[exact] {
+		return Resolution{Status: Explicit, Path: exact}
+	}
+	if p, ok := t.notes[exact]; ok {
+		return Resolution{Status: Explicit, Path: p}
 	}
 	if rooted || strings.Contains(target, "/") {
 		return Resolution{Status: Unresolved}

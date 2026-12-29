@@ -67,6 +67,13 @@ func runVault(args []string, f Flags, out io.Writer) error {
 	if err != nil {
 		return err
 	}
+	// A dry run writes nothing, so the commands that write refuse it.
+	switch sub {
+	case "add", "index", "move", "remove":
+		if f.DryRun {
+			return fmt.Errorf("vault %s has no --dry-run; 'vault inspect <dir>' shows what would be indexed", sub)
+		}
+	}
 	store := vault.Open(filepath.Join(filepath.Dir(globalDBPath()), "vaults"))
 	show := func(v any, text func(p func(string, ...any))) error {
 		if !f.Human {

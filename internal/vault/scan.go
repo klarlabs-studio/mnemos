@@ -34,6 +34,7 @@ const (
 	Unreadable Reason = "unreadable"
 	Changed    Reason = "changed"
 	Vanished   Reason = "vanished"
+	NameClash  Reason = "name_clash" // two names that differ only in Unicode form
 )
 
 // DefaultMaxSize is the largest file read.
@@ -66,7 +67,7 @@ type Scanned struct {
 type Options struct {
 	MaxSize int64 // 0 means DefaultMaxSize
 
-	// For tests: run between listing and opening, and between opening and reading.
+	// For tests: run between the check and the open, and between opening and reading.
 	beforeOpen, beforeRead func(rel string)
 }
 
@@ -124,6 +125,9 @@ func Scan(dir string, opts Options) (Scanned, error) {
 		return Scanned{}, err
 	}
 	sort.Slice(s.out.Files, func(i, j int) bool { return s.out.Files[i].Path < s.out.Files[j].Path })
+	var clashes []Skip
+	s.out.Files, clashes = dropClashes(s.out.Files)
+	s.out.Skipped = append(s.out.Skipped, clashes...)
 	sort.Slice(s.out.Skipped, func(i, j int) bool { return s.out.Skipped[i].Path < s.out.Skipped[j].Path })
 	return s.out, nil
 }
@@ -151,10 +155,10 @@ func (s *scanner) folder(dir *os.Root, prefix string) error {
 			s.skip(rel, why)
 			continue
 		}
-		if s.opts.beforeOpen != nil {
-			s.opts.beforeOpen(rel)
-		}
 		listed, err := dir.Lstat(name)
+		if s.opts.beforeOpen != nil {
+			s.opts.beforeOpen(rel) // after the check, before the open
+		}
 		switch {
 		case errors.Is(err, os.ErrNotExist):
 			s.skip(rel, Vanished)
@@ -176,7 +180,8 @@ func (s *scanner) folder(dir *os.Root, prefix string) error {
 }
 
 func (s *scanner) enter(dir *os.Root, name, rel string, listed fs.FileInfo) {
-	sub, err := dir.OpenRoot(name)
+	// "name/." can only be a folder: a pipe swapped in fails instead of waiting.
+	sub, err := dir.OpenRoot(name + "/.")
 	if err != nil {
 		s.skip(rel, Unreadable)
 		return
@@ -193,7 +198,7 @@ func (s *scanner) enter(dir *os.Root, name, rel string, listed fs.FileInfo) {
 }
 
 func (s *scanner) file(dir *os.Root, name, rel string, listed fs.FileInfo) {
-	f, err := dir.Open(name)
+	f, err := dir.OpenFile(name, openFlags, 0)
 	switch {
 	case errors.Is(err, os.ErrNotExist):
 		s.skip(rel, Vanished)
@@ -227,6 +232,25 @@ func (s *scanner) file(dir *os.Root, name, rel string, listed fs.FileInfo) {
 		file.Note, file.Body = true, body
 	}
 	s.out.Files = append(s.out.Files, file)
+}
+
+// dropClashes leaves out every file whose normalised path another one has: the
+// index could hold only one of them, and which would be chance. files is sorted.
+func dropClashes(files []File) ([]File, []Skip) {
+	kept, skips := files[:0:0], []Skip(nil)
+	for i := 0; i < len(files); {
+		j := i + 1
+		for j < len(files) && files[j].Path == files[i].Path {
+			j++
+		}
+		if j == i+1 {
+			kept = append(kept, files[i])
+		} else {
+			skips = append(skips, Skip{Path: files[i].Path, Reason: NameClash})
+		}
+		i = j
+	}
+	return kept, skips
 }
 
 var privateKeyName = regexp.MustCompile(`^id_(rsa|dsa|ecdsa|ed25519)`)

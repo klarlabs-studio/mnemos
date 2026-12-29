@@ -185,7 +185,11 @@ func (s *Store) Remove(v Vault) error {
 	if err != nil {
 		return err
 	}
-	defer release()
+	// The lock file goes last and unheld: Windows cannot remove an open file.
+	defer func() {
+		release()
+		_ = os.Remove(filepath.Join(s.dir, v.ID+".lock"))
+	}()
 	unlock, err := s.lock("vaults")
 	if err != nil {
 		return err
@@ -201,7 +205,7 @@ func (s *Store) Remove(v Vault) error {
 			kept = append(kept, other)
 		}
 	}
-	for _, p := range []string{s.indexPath(v), s.recordPath(v), filepath.Join(s.dir, v.ID+".lock")} {
+	for _, p := range []string{s.indexPath(v), s.recordPath(v)} {
 		if err := os.Remove(p); err != nil && !errors.Is(err, os.ErrNotExist) {
 			return err
 		}
