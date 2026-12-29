@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"regexp"
 	"strings"
 	"time"
 
@@ -58,7 +59,14 @@ func (s *Store) lock(name string) (func(), error) {
 	if err := s.prepare(); err != nil {
 		return nil, err
 	}
-	f, err := os.OpenFile(filepath.Join(s.dir, name+".lock"), os.O_CREATE|os.O_RDWR, 0o600) //nolint:gosec // a name we made
+	if name != "vaults" && !vaultID.MatchString(name) {
+		return nil, fmt.Errorf("%q is not a vault ID that mnemos made", name)
+	}
+	path := filepath.Join(s.dir, name+".lock")
+	if err := ordinary(path); err != nil {
+		return nil, err
+	}
+	f, err := os.OpenFile(path, os.O_CREATE|os.O_RDWR, 0o600) //nolint:gosec // a name we made
 	if err != nil {
 		return nil, err
 	}
@@ -72,7 +80,25 @@ func (s *Store) lock(name string) (func(), error) {
 	return func() { _ = f.Close() }, nil
 }
 
+// ordinary refuses a store file that is anything but a plain file: a link
+// would be followed out of the folder, and opening a pipe waits for ever.
+func ordinary(path string) error {
+	info, err := os.Lstat(path)
+	switch {
+	case errors.Is(err, os.ErrNotExist):
+		return nil
+	case err != nil:
+		return err
+	case !info.Mode().IsRegular():
+		return fmt.Errorf("%s is not an ordinary file, so mnemos does not open it", path)
+	}
+	return nil
+}
+
 func readJSON(path string, v any) error {
+	if err := ordinary(path); err != nil {
+		return err
+	}
 	data, err := os.ReadFile(path) //nolint:gosec // the store's own file
 	if errors.Is(err, os.ErrNotExist) {
 		return nil
@@ -143,9 +169,20 @@ func (s *Store) registryPath() string { return filepath.Join(s.dir, "vaults.json
 // List returns the registered vaults.
 func (s *Store) List() ([]Vault, error) {
 	var r registry
-	err := readJSON(s.registryPath(), &r)
-	return r.Vaults, err
+	if err := readJSON(s.registryPath(), &r); err != nil {
+		return nil, err
+	}
+	// An ID names files that are written and deleted.
+	for _, v := range r.Vaults {
+		if !vaultID.MatchString(v.ID) {
+			return nil, fmt.Errorf("%s holds a vault ID that mnemos did not make (%q); it is not used", s.registryPath(), v.ID)
+		}
+	}
+	return r.Vaults, nil
 }
+
+// vaultID is the only form Add makes.
+var vaultID = regexp.MustCompile(`^vlt_[0-9a-f]{16}$`)
 
 // Find returns the vault with the name or ID, or the only one when ref is "".
 func (s *Store) Find(ref string) (Vault, error) {

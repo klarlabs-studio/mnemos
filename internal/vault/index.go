@@ -65,6 +65,9 @@ CREATE INDEX IF NOT EXISTS links_resolved ON links (resolved, source, ordinal);
 CREATE TABLE IF NOT EXISTS report (id INTEGER PRIMARY KEY CHECK (id = 1), body TEXT NOT NULL);`
 
 func (s *Store) db(v Vault) (*sql.DB, error) {
+	if err := ordinary(s.indexPath(v)); err != nil {
+		return nil, err
+	}
 	// Made here, so that it is never readable by others, not even briefly.
 	f, err := os.OpenFile(s.indexPath(v), os.O_CREATE, 0o600) //nolint:gosec // a name we made
 	if err != nil {
@@ -79,6 +82,9 @@ func (s *Store) db(v Vault) (*sql.DB, error) {
 // openDB opens an index that exists and never makes one, so a reader cannot
 // bring back the index of a vault that was just removed.
 func (s *Store) openDB(v Vault) (*sql.DB, error) {
+	if err := ordinary(s.indexPath(v)); err != nil {
+		return nil, err
+	}
 	name := filepath.ToSlash(s.indexPath(v))
 	if !strings.HasPrefix(name, "/") {
 		name = "/" + name // a Windows drive

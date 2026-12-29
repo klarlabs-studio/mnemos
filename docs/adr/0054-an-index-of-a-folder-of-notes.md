@@ -16,7 +16,8 @@ which link to which. A link is not a statement about the world, and two notes wi
 2. **The index is a SQLite file of its own** in the Mnemos data folder, one per vault, outside the brain. It can be deleted and built
    again. It holds paths, hashes, link text and positions, titles and types, and no note bodies. The brain's schema does not change.
 3. **A record beside the index** keeps what the files do not say: recorded moves, the ID of each explicit `id:`, and IDs not to be given out
-   again. It is replaced atomically. Index, record and registry are readable by the user only.
+   again. It is replaced atomically. Index, record and registry are readable by the user only. They are opened only as ordinary files, and a vault ID in the
+   registry is used only in the form Mnemos makes, so nothing outside the Mnemos folder is written or deleted through them.
 4. **Identity.** A source's ID comes from the vault and its path, or from the `id:` in its front matter. It survives a rename only by that
    `id:` or by a move the user records with `vault move`. Equal content, or Git's rename detection, never does: duplicates are legal.
 5. **Links** are explicit (one file), unresolved (none) or ambiguous (several, all listed, none chosen): an exact path first, then a unique

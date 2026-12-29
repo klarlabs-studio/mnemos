@@ -175,6 +175,7 @@ func TestScanReportsAFileThatChangesOrVanishes(t *testing.T) {
 func TestCheckRootRefusesHomeAndAbove(t *testing.T) {
 	home := t.TempDir()
 	t.Setenv("HOME", home)
+	t.Setenv("USERPROFILE", home) // what Windows asks
 	sub := filepath.Join(home, "notes")
 	if err := os.Mkdir(sub, 0o750); err != nil {
 		t.Fatal(err)
