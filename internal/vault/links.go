@@ -42,6 +42,7 @@ var (
 	escape   = regexp.MustCompile(`\\([!-/:-@\[-\x60{-~])`) // a backslash before punctuation
 	htmlTag  = regexp.MustCompile(`<[A-Za-z][A-Za-z0-9-]*(?:\s+[A-Za-z_:][A-Za-z0-9_.:-]*(?:\s*=\s*(?:"[^"]*"|'[^']*'|[^\s"'=<>\x60]+))?)*\s*/?>`)
 	attrVal  = regexp.MustCompile(`=\s*(?:"[^"]*"|'[^']*'|[^\s"'=<>\x60]+)`)
+	address  = regexp.MustCompile(`<[A-Za-z][A-Za-z0-9+.-]+:[^\s<>]*>|[A-Za-z][A-Za-z0-9+.-]+://[^\s<>]*[^\s<>()\[\].,]`)
 	scheme   = regexp.MustCompile(`^[A-Za-z][A-Za-z0-9+.-]*:`)
 )
 
@@ -63,7 +64,7 @@ func ParseNote(body []byte) Note {
 	}
 	// Markdown decides what is code; links are looked for in the rest.
 	plain, heading, blocks := withoutCode(text)
-	plain = withoutAttributes(withoutComments(plain))
+	plain = withoutAddresses(withoutAttributes(withoutComments(plain)))
 	if n.Title == "" {
 		n.Title = heading
 	}
@@ -204,6 +205,17 @@ func withoutAttributes(plain string) string {
 		}
 	}
 	return string(out)
+}
+
+// withoutAddresses blanks web and mail addresses, keeping positions: brackets
+// in one are part of it.
+func withoutAddresses(plain string) string {
+	if !strings.Contains(plain, ":") {
+		return plain
+	}
+	return address.ReplaceAllStringFunc(plain, func(found string) string {
+		return strings.Repeat(" ", len(found))
+	})
 }
 
 // withoutComments blanks HTML comments that are closed, keeping positions.

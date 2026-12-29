@@ -144,3 +144,11 @@ func TestLinksInTagAttributesAreNotLinks(t *testing.T) {
 		t.Errorf("%v, want %v", got, want)
 	}
 }
+
+func TestNothingInsideAnAddressIsALink(t *testing.T) {
+	body := "<https://e.com/[[no]]> https://e.com/?q=[[no2]] <mailto:a@[[no3]]> [[yes]] https://e.com [[yes2]] [angle](<a b.md>) [web](https://e.com/x)\n"
+	want := []string{"yes", "yes2", "a b.md"}
+	if got := targets(ParseNote([]byte(body))); !reflect.DeepEqual(got, want) {
+		t.Errorf("%v, want %v", got, want)
+	}
+}
