@@ -1,0 +1,291 @@
+package main
+
+import (
+	"encoding/json"
+	"errors"
+	"fmt"
+	"io"
+	"os"
+	"path/filepath"
+	"sort"
+	"strings"
+	"unicode"
+
+	"go.klarlabs.de/mnemos/internal/vault"
+)
+
+const vaultUsage = "vault add <dir> [--name <n>] | list | inspect <dir> | index [name] | links <file> [--backlinks] | check [name] | move <old> <new> | remove <name>"
+
+// probesModel reports whether a command may look for a local model before it
+// runs. The vault commands read files and nothing else.
+func probesModel(args []string) bool {
+	return len(args) == 0 || args[0] != "vault"
+}
+
+func handleVault(args []string, f Flags) {
+	if err := runVault(args, f, os.Stdout); err != nil {
+		exitWithMnemosError(f.Verbose, NewUserError("%s", clean(err.Error())))
+	}
+}
+
+type vaultArgs struct {
+	name, vault string
+	backlinks   bool
+	rest        []string
+}
+
+func parseVaultArgs(args []string) (vaultArgs, error) {
+	var a vaultArgs
+	for i := 0; i < len(args); i++ {
+		switch arg := args[i]; {
+		case (arg == "--name" || arg == "--vault") && i+1 < len(args):
+			i++
+			if arg == "--name" {
+				a.name = args[i]
+			} else {
+				a.vault = args[i]
+			}
+		case arg == "--backlinks":
+			a.backlinks = true
+		case strings.HasPrefix(arg, "-"):
+			return a, fmt.Errorf("unknown or incomplete flag %q; use: %s", arg, vaultUsage)
+		default:
+			a.rest = append(a.rest, arg)
+		}
+	}
+	return a, nil
+}
+
+// runVault runs one vault command and writes its result: text for a terminal,
+// JSON otherwise.
+func runVault(args []string, f Flags, out io.Writer) error {
+	if len(args) == 0 {
+		return errors.New("use: " + vaultUsage)
+	}
+	sub := args[0]
+	a, err := parseVaultArgs(args[1:])
+	if err != nil {
+		return err
+	}
+	store := vault.Open(filepath.Join(filepath.Dir(globalDBPath()), "vaults"))
+	show := func(v any, text func(p func(string, ...any))) error {
+		if !f.Human {
+			return json.NewEncoder(out).Encode(v)
+		}
+		// Names and link text come from files: nothing of theirs may steer
+		// the terminal.
+		text(func(format string, values ...any) {
+			for i, value := range values {
+				if s, ok := value.(string); ok {
+					values[i] = clean(s)
+				}
+			}
+			_, _ = fmt.Fprintf(out, format+"\n", values...)
+		})
+		return nil
+	}
+	want := func(n int) error {
+		if len(a.rest) != n {
+			return errors.New("use: " + vaultUsage)
+		}
+		return nil
+	}
+	// The vault a command works on: named last, by --vault, or the only one.
+	chosen := func() (vault.Vault, error) {
+		ref := a.vault
+		if len(a.rest) == 1 && (sub == "index" || sub == "check") {
+			ref = a.rest[0]
+		}
+		return store.Find(ref)
+	}
+
+	switch sub {
+	case "add":
+		if err := want(1); err != nil {
+			return err
+		}
+		v, err := store.Add(a.rest[0], a.name)
+		if err != nil {
+			return err
+		}
+		return show(v, func(p func(string, ...any)) {
+			p("added vault %s: %s", v.Name, v.Root)
+			p("next: mnemos vault index %s", v.Name)
+		})
+	case "list":
+		if err := want(0); err != nil {
+			return err
+		}
+		list, err := store.List()
+		if err != nil {
+			return err
+		}
+		return show(map[string]any{"vaults": list}, func(p func(string, ...any)) {
+			for _, v := range list {
+				p("%s  %s", v.Name, v.Root)
+			}
+		})
+	case "inspect":
+		if err := want(1); err != nil {
+			return err
+		}
+		root, err := vault.CheckRoot(a.rest[0])
+		if err != nil {
+			return err
+		}
+		got, err := vault.Scan(root, vault.Options{})
+		if err != nil {
+			return err
+		}
+		files := make([]string, 0, len(got.Files))
+		for _, file := range got.Files {
+			files = append(files, file.Path)
+		}
+		return show(map[string]any{"files": files, "skipped": got.Skipped}, func(p func(string, ...any)) {
+			p("%d to index, %d skipped; nothing written", len(files), len(got.Skipped))
+			for _, file := range files {
+				p("  %s", file)
+			}
+			printSkips(p, got.Skipped)
+		})
+	case "index":
+		if len(a.rest) > 1 {
+			return errors.New("use: " + vaultUsage)
+		}
+		v, err := chosen()
+		if err != nil {
+			return err
+		}
+		r, err := store.Index(v, vault.Options{})
+		if err != nil {
+			return err
+		}
+		sources, err := store.Sources(v)
+		if err != nil {
+			return err
+		}
+		return show(map[string]any{"vault": v.Name, "report": r, "sources": sources}, func(p func(string, ...any)) {
+			p("%s: %d added, %d changed, %d removed, %d unchanged, %d skipped",
+				v.Name, len(r.Added), len(r.Changed), len(r.Removed), r.Unchanged, len(r.Skipped))
+			printSkips(p, r.Skipped)
+			printReportProblems(p, r)
+		})
+	case "links":
+		if err := want(1); err != nil {
+			return err
+		}
+		v, err := chosen()
+		if err != nil {
+			return err
+		}
+		list, err := store.Links(v, a.rest[0], a.backlinks)
+		if err != nil {
+			return err
+		}
+		return show(map[string]any{"links": list}, func(p func(string, ...any)) {
+			for _, e := range list {
+				printEdge(p, e)
+			}
+		})
+	case "check":
+		if len(a.rest) > 1 {
+			return errors.New("use: " + vaultUsage)
+		}
+		v, err := chosen()
+		if err != nil {
+			return err
+		}
+		got, err := store.Check(v)
+		if err != nil {
+			return err
+		}
+		return show(got, func(p func(string, ...any)) {
+			p("%d unresolved, %d ambiguous links", len(got.Unresolved), len(got.Ambiguous))
+			for _, e := range append(got.Unresolved, got.Ambiguous...) {
+				printEdge(p, e)
+			}
+			printSkips(p, got.Report.Skipped)
+			printReportProblems(p, got.Report)
+		})
+	case "move":
+		if len(a.rest) == 0 || len(a.rest)%2 != 0 {
+			return errors.New("use: vault move <old> <new> [<old> <new> ...]")
+		}
+		v, err := chosen()
+		if err != nil {
+			return err
+		}
+		var pairs [][2]string
+		for i := 0; i < len(a.rest); i += 2 {
+			pairs = append(pairs, [2]string{a.rest[i], a.rest[i+1]})
+		}
+		if err := store.Move(v, pairs); err != nil {
+			return err
+		}
+		return show(map[string]any{"moved": pairs}, func(p func(string, ...any)) {
+			for _, pair := range pairs {
+				p("recorded %s -> %s; run: mnemos vault index %s", pair[0], pair[1], v.Name)
+			}
+		})
+	case "remove":
+		if err := want(1); err != nil {
+			return err
+		}
+		v, err := store.Find(a.rest[0])
+		if err != nil {
+			return err
+		}
+		if err := store.Remove(v); err != nil {
+			return err
+		}
+		return show(map[string]any{"removed": v.Name}, func(p func(string, ...any)) {
+			p("removed the index of %s; the files in %s are untouched", v.Name, v.Root)
+		})
+	default:
+		return fmt.Errorf("unknown vault subcommand %q; use: %s", sub, vaultUsage)
+	}
+}
+
+func printSkips(p func(string, ...any), skipped []vault.Skip) {
+	for _, s := range skipped {
+		p("  skipped %s (%s)", s.Path, string(s.Reason))
+	}
+}
+
+func printEdge(p func(string, ...any), e vault.Edge) {
+	to := e.Path
+	if len(e.Candidates) > 0 {
+		to = strings.Join(e.Candidates, ", ")
+	}
+	p("%s:%d  %s  %s %s", e.Source, e.Line, e.Target, string(e.Status), to)
+}
+
+func printReportProblems(p func(string, ...any), r vault.Report) {
+	ids := make([]string, 0, len(r.DuplicateIDs))
+	for id := range r.DuplicateIDs {
+		ids = append(ids, id)
+	}
+	sort.Strings(ids)
+	for _, id := range ids {
+		p("  the id %s is in several files, so it counts for none: %s", id, strings.Join(r.DuplicateIDs[id], ", "))
+	}
+	for _, clash := range r.CaseClashes {
+		p("  paths differ only in case: %s", strings.Join(clash, ", "))
+	}
+}
+
+// clean writes control and formatting characters as escapes.
+func clean(s string) string {
+	var b strings.Builder
+	for _, r := range s {
+		switch {
+		case r < 0x100 && unicode.IsControl(r):
+			fmt.Fprintf(&b, `\x%02x`, r)
+		case unicode.IsControl(r) || unicode.Is(unicode.Cf, r):
+			fmt.Fprintf(&b, `\u%04x`, r)
+		default:
+			b.WriteRune(r)
+		}
+	}
+	return b.String()
+}

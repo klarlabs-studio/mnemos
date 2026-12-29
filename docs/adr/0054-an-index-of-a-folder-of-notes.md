@@ -1,0 +1,39 @@
+# ADR 0054: Mnemos indexes a folder of notes: files and links, not claims
+
+- **Status:** Proposed
+- **Date:** 2026-12-29
+
+## Context
+
+People keep notes as Markdown files that link to each other, and want Mnemos to know them without moving them into another program.
+Ingesting them as text turns every sentence into evidence for claims. That loses what the user wrote themselves: which notes there are and
+which link to which. A link is not a statement about the world, and two notes with one name are not one person.
+
+## Decision
+
+1. **A vault is a folder the user registers.** Its files are the source of truth and are never written. No model is called, nothing uses
+   the network, and no claims are extracted.
+2. **The index is a SQLite file of its own** in the Mnemos data folder, one per vault, outside the brain. It can be deleted and built
+   again. It holds paths, hashes, link text and positions, titles and types, and no note bodies. The brain's schema does not change.
+3. **A record beside the index** keeps what the files do not say: recorded moves, the ID of each explicit `id:`, and IDs not to be given out
+   again. It is replaced atomically. Index, record and registry are readable by the user only.
+4. **Identity.** A source's ID comes from the vault and its path, or from the `id:` in its front matter. It survives a rename only by that
+   `id:` or by a move the user records with `vault move`. Equal content, or Git's rename detection, never does: duplicates are legal.
+5. **Links** are explicit (one file), unresolved (none) or ambiguous (several, all listed, none chosen): an exact path first, then a unique
+   file name. All are written by the user. Inferred or verified edges, if they come, are kept apart from these.
+6. **What is left out** by default: hidden files, names that usually hold secrets, every symbolic link, files that are not regular or are
+   over 10 MiB. Each is reported with a reason. The home folder, anything above it and the file system's root cannot be a vault. A folder
+   is read through handles that cannot be led elsewhere by a link swapped in while reading.
+
+## Consequences
+
+- A second `index` with nothing changed changes nothing; a file that changes while being read keeps what was indexed before.
+- No query joins the index with claims. Later slices that cite a note refer to it by ID and revision.
+- Secrets are recognised by name only. A secret written inside a note is not detected; the index does not store note text.
+- Case-only path differences are reported, not resolved.
+
+## Not chosen
+
+- **Tables in the brain:** every backend and every older version would have to follow a schema change for data that can be rebuilt.
+- **Matching renamed files by content:** two equal files would take each other's history.
+- **Treating links as relationships between entities:** navigation is not a claim.

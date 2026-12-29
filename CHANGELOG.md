@@ -8,6 +8,15 @@ notable changes.
 
 ## [Unreleased]
 
+### Added
+
+- **A folder of notes can be indexed (`mnemos vault`).** Register a folder of Markdown files with
+  `vault add`, bring the index up to date with `vault index`, and ask for a note's links and
+  backlinks with `vault links`. Links that lead nowhere or could mean several notes are listed by
+  `vault check` and never guessed. The files are not written, no claims are extracted, no model is
+  used. Hidden files, names that usually hold secrets and symbolic links are left out and listed.
+  See [ADR 0054](docs/adr/0054-an-index-of-a-folder-of-notes.md).
+
 ## [0.144.1] — 2026-12-29
 
 **0.144.0 asked you to run `mnemos init`. If other programs have hooks in Claude Code, check

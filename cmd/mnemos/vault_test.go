@@ -1,0 +1,90 @@
+package main
+
+import (
+	"bytes"
+	"encoding/json"
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+)
+
+func vaultOut(t *testing.T, f Flags, args ...string) (string, error) {
+	t.Helper()
+	var b bytes.Buffer
+	err := runVault(args, f, &b)
+	return b.String(), err
+}
+
+func TestVaultCommands(t *testing.T) {
+	home := t.TempDir()
+	t.Setenv("HOME", home)
+	t.Setenv("XDG_DATA_HOME", filepath.Join(home, "data"))
+	dir := filepath.Join(home, "notes")
+	for name, body := range map[string]string{
+		"a.md":           "[[b]] [[c]]\n",
+		"b.md":           "x\n",
+		"evil\x1b[2J.md": "[[\x1b0;title\x07]]\n",
+		".secret.md":     "x\n",
+	} {
+		if err := os.MkdirAll(dir, 0o750); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(filepath.Join(dir, name), []byte(body), 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	human, machine := Flags{Human: true}, Flags{JSON: true}
+	run := func(f Flags, want []string, args ...string) string {
+		t.Helper()
+		out, err := vaultOut(t, f, args...)
+		if err != nil {
+			t.Fatalf("vault %v: %v", args, err)
+		}
+		for _, w := range want {
+			if !strings.Contains(out, w) {
+				t.Errorf("vault %v lacks %q:\n%s", args, w, out)
+			}
+		}
+		if f.Human && strings.ContainsAny(out, "\x1b\x07") {
+			t.Errorf("vault %v writes control characters to the terminal: %q", args, out)
+		}
+		if f.JSON && !json.Valid([]byte(out)) {
+			t.Errorf("vault %v: not JSON: %s", args, out)
+		}
+		return out
+	}
+
+	run(human, []string{"3 to index", ".secret.md", "hidden"}, "inspect", dir)
+	if _, err := os.Stat(filepath.Join(home, "data", "mnemos", "vaults")); !os.IsNotExist(err) {
+		t.Error("inspect wrote something")
+	}
+	run(human, []string{"notes"}, "add", dir)
+	run(human, []string{"notes", dir}, "list")
+	run(human, []string{"3 added"}, "index")
+	run(human, []string{"b.md", "unresolved"}, "links", "a.md")
+	run(human, []string{"a.md:1"}, "links", "b.md", "--backlinks")
+	run(human, []string{"unresolved", `\x1b`}, "check")
+	if out := run(machine, []string{`"status":"unresolved"`}, "check"); !strings.Contains(out, `\u001b`) {
+		t.Errorf("JSON does not keep the characters whole: %s", out)
+	}
+	if err := os.Rename(filepath.Join(dir, "b.md"), filepath.Join(dir, "d.md")); err != nil {
+		t.Fatal(err)
+	}
+	run(human, []string{"d.md"}, "move", "b.md", "d.md")
+	run(machine, []string{`"path":"d.md"`}, "index", "--vault", "notes")
+	run(human, []string{"removed"}, "remove", "notes")
+
+	for _, args := range [][]string{{}, {"nonsense"}, {"add"}, {"add", home}, {"links"}, {"move", "a.md"}, {"index", "--vault", "none"}, {"list", "--typo"}} {
+		if _, err := vaultOut(t, human, args...); err == nil {
+			t.Errorf("vault %v was accepted", args)
+		}
+	}
+}
+
+// The other commands look for a local model before they run; vault never does.
+func TestVaultUsesNoModel(t *testing.T) {
+	if probesModel([]string{"vault", "index"}) || !probesModel([]string{"query", "x"}) {
+		t.Error("probesModel")
+	}
+}

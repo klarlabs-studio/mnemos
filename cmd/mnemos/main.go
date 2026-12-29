@@ -210,7 +210,7 @@ func main() {
 
 	// Auto-enable LLM and embeddings when Ollama is detected locally
 	// and no explicit provider is configured.
-	if !flags.LLM && os.Getenv("MNEMOS_LLM_PROVIDER") == "" && llm.OllamaAvailable() {
+	if !flags.LLM && probesModel(args) && os.Getenv("MNEMOS_LLM_PROVIDER") == "" && llm.OllamaAvailable() {
 		flags.LLM = true
 		flags.Embed = true
 		printProgress("ollama detected: enabling LLM extraction and embeddings (MNEMOS_LLM_PROVIDER=none turns this off)")
@@ -325,6 +325,8 @@ func main() {
 		handleRebuild(args, flags)
 	case "repo-tenant":
 		handleRepoTenant(args, flags)
+	case "vault":
+		handleVault(args, flags)
 	case "workspace":
 		handleWorkspace(args, flags)
 	case "lessons":
@@ -1651,6 +1653,10 @@ func printUsage() {
 	fmt.Println("                                       agents follow them natively (mnemos-managed block)")
 	fmt.Println("  rebuild [--claude] [--file <name>]   Rebuild the gitignored repo brain from a committed AGENTS.md")
 	fmt.Println("                                       (run once after cloning a repo that has an AGENTS.md block)")
+	fmt.Println("  vault add <dir> | list | remove <name> Index a folder of notes: files and links only, no claims, no model")
+	fmt.Println("  vault inspect <dir> | index [name]   What would be indexed and skipped | bring the index up to date")
+	fmt.Println("  vault links <file> [--backlinks]     Links of a note, or to it; --vault <name> with several vaults")
+	fmt.Println("  vault check | move <old> <new>       Broken and ambiguous links | record a rename (moves no file)")
 	fmt.Println("  workspace create <name> --folder <d> Define a named workspace over 1+ folders (Cowork-style — ADR 0010);")
 	fmt.Println("  workspace list | remove <name>       sessions in those folders federate global ∪ this workspace")
 	fmt.Println("  workspace use <name> | use --none    Pin a workspace regardless of cwd (or clear the pin)")

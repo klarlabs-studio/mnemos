@@ -219,7 +219,7 @@ var commands = []string{
 	"registry", "push", "pull",
 	"reset", "delete-claim", "delete-event", "retract-event", "unretract-event", "dependencies", "reembed", "recompute-trust", "recompute-contested",
 	"recompute-half-life", "orphans", "classify-durability", "prune", "dedup", "consolidate",
-	"sync-docs", "rebuild", "workspace", "float-back", "global", "hook",
+	"sync-docs", "rebuild", "workspace", "float-back", "global", "hook", "vault",
 }
 
 // suggestCommand returns the closest known command to input, or "" if none is close.
