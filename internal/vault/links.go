@@ -40,6 +40,8 @@ var (
 	wikiLink = regexp.MustCompile(`!?\[\[[^\[\]]*\]\]`)
 	mdLink   = regexp.MustCompile(`!?\[((?:[^\[\]]|!?\[(?:[^\[\]]|\[[^\[\]]*\])*\](?:\([^()]*\))?)*)\]\((<[^<>]*>|(?:\\[^\s]|[^()\\\s]|\((?:[^()\s]|\((?:[^()\s]|\([^()\s]*\))*\))*\))*)(?:\s+(?:"[^"]*"|'[^']*'|\([^()]*\)))?\)`)
 	escape   = regexp.MustCompile(`\\([!-/:-@\[-\x60{-~])`) // a backslash before punctuation
+	htmlTag  = regexp.MustCompile(`<[A-Za-z][A-Za-z0-9-]*(?:\s+[A-Za-z_:][A-Za-z0-9_.:-]*(?:\s*=\s*(?:"[^"]*"|'[^']*'|[^\s"'=<>\x60]+))?)*\s*/?>`)
+	quoted   = regexp.MustCompile(`"[^"]*"|'[^']*'`)
 	scheme   = regexp.MustCompile(`^[A-Za-z][A-Za-z0-9+.-]*:`)
 )
 
@@ -61,7 +63,7 @@ func ParseNote(body []byte) Note {
 	}
 	// Markdown decides what is code; links are looked for in the rest.
 	plain, heading, blocks := withoutCode(text)
-	plain = withoutComments(plain)
+	plain = withoutAttributes(withoutComments(plain))
 	if n.Title == "" {
 		n.Title = heading
 	}
@@ -183,6 +185,25 @@ func withoutCode(body string) (plain, heading string, blocks map[int]bool) {
 		return ast.WalkContinue, nil
 	})
 	return string(out), heading, blocks
+}
+
+// withoutAttributes blanks the quoted values in HTML tags, keeping positions.
+// The tags themselves stay: "<a b.md>" may be a link's destination.
+func withoutAttributes(plain string) string {
+	if !strings.Contains(plain, "<") {
+		return plain
+	}
+	out := []byte(plain)
+	for _, tag := range htmlTag.FindAllStringIndex(plain, -1) {
+		for _, value := range quoted.FindAllStringIndex(plain[tag[0]:tag[1]], -1) {
+			for i := tag[0] + value[0]; i < tag[0]+value[1]; i++ {
+				if out[i] != '\n' && out[i] != '\r' {
+					out[i] = ' '
+				}
+			}
+		}
+	}
+	return string(out)
 }
 
 // withoutComments blanks HTML comments that are closed, keeping positions.

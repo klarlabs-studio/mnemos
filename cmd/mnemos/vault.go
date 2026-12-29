@@ -41,6 +41,8 @@ func parseVaultArgs(args []string) (vaultArgs, error) {
 		// An unset shell variable must not mean "the only vault".
 		case arg == "" || (strings.HasPrefix(arg, "--") && i+1 < len(args) && args[i+1] == ""):
 			return a, errors.New("an argument is empty; use: " + vaultUsage)
+		case (arg == "--vault" && a.vault != "") || (arg == "--name" && a.name != ""):
+			return a, fmt.Errorf("the flag %s is given twice; use: %s", arg, vaultUsage)
 		case (arg == "--name" || arg == "--vault") && i+1 < len(args) && !strings.HasPrefix(args[i+1], "-"):
 			i++
 			if arg == "--name" {
