@@ -10,6 +10,7 @@ import (
 	"regexp"
 	"slices"
 	"sort"
+	"strconv"
 	"strings"
 	"time"
 )
@@ -169,7 +170,11 @@ type hooksInstalled struct {
 // file as it was. inlineDSN pins the DSN into the hook command for
 // credential-free backends; otherwise hooks discover it from the config file.
 func installHooks(settingsPath, bin, dsn string, specs []hookSpec, inlineDSN bool) (result hooksInstalled, err error) {
-	top, err := readSettings(settingsPath)
+	was, err := os.ReadFile(settingsPath) //nolint:gosec // operator's settings path
+	if err != nil && !errors.Is(err, os.ErrNotExist) {
+		return result, err
+	}
+	top, err := parseSettings(settingsPath, was)
 	if err != nil {
 		return result, err
 	}
@@ -232,12 +237,7 @@ func installHooks(settingsPath, bin, dsn string, specs []hookSpec, inlineDSN boo
 	}
 	top["hooks"] = encoded
 
-	if _, statErr := os.Stat(settingsPath); statErr == nil {
-		if result.Backup, err = backupNew(settingsPath); err != nil {
-			return result, err
-		}
-	}
-	if err := writeSettings(settingsPath, top); err != nil {
+	if result.Backup, err = backupAndWrite(settingsPath, was, top); err != nil {
 		return result, err
 	}
 	// Said only now: nothing has changed until the file is written.
@@ -309,11 +309,12 @@ func (m *hookMerge) group(event string, group json.RawMessage) (json.RawMessage,
 	}
 	var kept []json.RawMessage
 	var mine []int // specs of our entries that stay here
-	foreign, changed := false, false
+	foreign := slices.ContainsFunc(all, func(raw json.RawMessage) bool { _, ours := m.ours(raw); return !ours })
+	changed := false
 	for _, raw := range all {
 		sub, ok := m.ours(raw)
 		if !ok {
-			kept, foreign = append(kept, raw), true
+			kept = append(kept, raw)
 			continue
 		}
 		i := slices.IndexFunc(m.specs, func(s hookSpec) bool { return s.Event == event && s.Sub == sub })
@@ -328,7 +329,7 @@ func (m *hookMerge) group(event string, group json.RawMessage) (json.RawMessage,
 		}
 		// Entries are one and the same only if they also fire on the same
 		// occasions.
-		key := matcherOf(members, m.specs[i]) + "\x00" + additions
+		key := matcherOf(members, m.specs[i], !foreign) + "\x00" + additions
 		if m.have[i] == nil {
 			m.have[i] = map[string]bool{}
 		} else if m.have[i][key] {
@@ -383,8 +384,15 @@ func (m *hookMerge) entry(raw json.RawMessage, spec hookSpec) (out json.RawMessa
 			return err
 		}
 		updated = true
-		if i := slices.IndexFunc(fields, func(f member) bool { return f.key == key }); i >= 0 {
-			fields[i].value = value
+		// A repeated key counts with its last value, so that one is changed.
+		last := -1
+		for i, f := range fields {
+			if f.key == key {
+				last = i
+			}
+		}
+		if last >= 0 {
+			fields[last].value = value
 		} else {
 			fields = append(fields, member{key, value})
 		}
@@ -418,10 +426,14 @@ func (m *hookMerge) entry(raw json.RawMessage, spec hookSpec) (out json.RawMessa
 			if err := set("timeout", spec.Timeout); err != nil {
 				return nil, "", false, nil, err
 			}
-			say("timeout set to %ds", spec.Timeout)
+			if outgrown {
+				say("timeout raised from %gs to %ds: the capture budget needs it", timeout, spec.Timeout)
+			} else {
+				say("timeout set to %ds", spec.Timeout)
+			}
 		}
 	case !number:
-		say("kept your timeout of %s", have.Timeout)
+		say("kept your timeout, which is not a number")
 		theirs = append(theirs, "timeout="+string(have.Timeout))
 	case timeout != float64(spec.Timeout):
 		say("kept your timeout of %gs (mnemos would set %ds)", timeout, spec.Timeout)
@@ -429,7 +441,7 @@ func (m *hookMerge) entry(raw json.RawMessage, spec hookSpec) (out json.RawMessa
 	}
 	for _, f := range fields {
 		if f.key != "type" && f.key != "command" && f.key != "timeout" {
-			names = append(names, f.key)
+			names = append(names, printable(f.key))
 			theirs = append(theirs, f.key+"="+string(f.value))
 		}
 	}
@@ -446,13 +458,13 @@ func (m *hookMerge) entry(raw json.RawMessage, spec hookSpec) (out json.RawMessa
 
 // matcherOf is a group's matcher, with one an earlier init wrote read as
 // today's.
-func matcherOf(members []member, spec hookSpec) string {
+func matcherOf(members []member, spec hookSpec, ours bool) string {
 	at := slices.IndexFunc(members, func(f member) bool { return f.key == "matcher" })
 	have := ""
 	if at >= 0 && json.Unmarshal(members[at].value, &have) != nil {
 		return string(members[at].value)
 	}
-	if slices.Contains(ownMatchers[spec.Sub], have) {
+	if ours && slices.Contains(ownMatchers[spec.Sub], have) {
 		return spec.Matcher
 	}
 	return have
@@ -558,14 +570,16 @@ func encodeJSON(v any) (json.RawMessage, error) {
 // readSettings loads a settings.json into an order-agnostic top-level map,
 // returning an empty map when the file is absent.
 func readSettings(path string) (map[string]json.RawMessage, error) {
-	top := map[string]json.RawMessage{}
 	data, err := os.ReadFile(path) //nolint:gosec // operator's settings path
-	if err != nil {
-		if os.IsNotExist(err) {
-			return top, nil
-		}
+	if err != nil && !os.IsNotExist(err) {
 		return nil, err
 	}
+	return parseSettings(path, data)
+}
+
+// parseSettings reads the content of a settings file; none is an empty one.
+func parseSettings(path string, data []byte) (map[string]json.RawMessage, error) {
+	top := map[string]json.RawMessage{}
 	if len(strings.TrimSpace(string(data))) == 0 {
 		return top, nil
 	}
@@ -573,6 +587,24 @@ func readSettings(path string) (map[string]json.RawMessage, error) {
 		return nil, fmt.Errorf("parse %s: %w (fix or move it aside and re-run)", path, err)
 	}
 	return top, nil
+}
+
+// backupAndWrite saves was, the content the new settings were made from, and
+// writes them, unless the file no longer holds it. was is nil for no file.
+func backupAndWrite(path string, was []byte, top map[string]json.RawMessage) (backup string, err error) {
+	now, err := os.ReadFile(path) //nolint:gosec // operator's settings path
+	switch {
+	case errors.Is(err, os.ErrNotExist) && was == nil:
+		return "", writeSettings(path, top)
+	case err != nil:
+		return "", err
+	case was == nil || !bytes.Equal(now, was):
+		return "", fmt.Errorf("%s was changed while init was running; nothing was written (run it again)", path)
+	}
+	if backup, err = backupNew(path, was); err != nil {
+		return "", err
+	}
+	return backup, writeSettings(path, top)
 }
 
 // writeSettings writes the top-level map back as pretty JSON, creating parent
@@ -635,14 +667,10 @@ func replaceFile(path string, data []byte) (err error) {
 	return os.Rename(tmp.Name(), path)
 }
 
-// backupNew copies path to a backup no earlier run has written: the first is
+// backupNew writes data to a backup of path no earlier run has written: the first is
 // path.bak-mnemos, later ones are numbered. The name is claimed and filled in
 // one step, so neither a second run nor a link put there is written over.
-func backupNew(path string) (string, error) {
-	data, err := os.ReadFile(path) //nolint:gosec // operator's settings path
-	if err != nil {
-		return "", err
-	}
+func backupNew(path string, data []byte) (string, error) {
 	tmp, err := os.CreateTemp(filepath.Dir(path), filepath.Base(path)+".tmp-*") // mode 0600
 	if err != nil {
 		return "", err
@@ -707,4 +735,11 @@ func shQuote(s string) string {
 		return s
 	}
 	return "'" + strings.ReplaceAll(s, "'", `'\''`) + "'"
+}
+
+// printable writes a name from a settings file so that it cannot forge a line
+// or steer the terminal.
+func printable(s string) string {
+	q := strconv.Quote(s)
+	return q[1 : len(q)-1]
 }

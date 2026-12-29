@@ -186,7 +186,7 @@ func TestInitUpdatesTheCommandBesideATimeoutItCannotRead(t *testing.T) {
 	path := settingsFile(t, `{"hooks":{"UserPromptSubmit":[{"hooks":[{"type":"command","command":"/old/mnemos hook recall","timeout":"soon"}]}]}}`)
 	got := apply(t, path, "recall")
 	wantEntries(t, path, "UserPromptSubmit", `{"command":"/new/bin/mnemos hook recall","timeout":"soon","type":"command"}`)
-	said(t, got, "command", `"soon"`)
+	said(t, got, "command", "kept your timeout")
 }
 
 // Nothing is said to have changed when nothing was written.
@@ -216,7 +216,7 @@ func TestABackupTakesAFreeName(t *testing.T) {
 	if err := os.WriteFile(path+".bak-mnemos.2", []byte("kept"), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	backup, err := backupNew(path)
+	backup, err := backupNew(path, []byte(`{"a":1}`))
 	if err != nil || backup != path+".bak-mnemos.3" {
 		t.Fatalf("%q %v", backup, err)
 	}
@@ -232,5 +232,56 @@ func TestABackupTakesAFreeName(t *testing.T) {
 	}
 	if left, _ := filepath.Glob(path + ".*tmp*"); len(left) != 0 {
 		t.Errorf("left: %v", left)
+	}
+}
+
+// In a group shared with another program the matcher stays as it is, so an
+// entry there does not stand for one that fires on more occasions.
+func TestAnOldMatcherInASharedGroupStandsForNothingElse(t *testing.T) {
+	path := settingsFile(t, `{"hooks":{"SessionStart":[{"matcher":"startup|resume","hooks":[{"type":"command","command":"/x"},{"type":"command","command":"/new/bin/mnemos hook brief","timeout":25}]},{"matcher":"startup|resume|clear|compact","hooks":[{"type":"command","command":"/new/bin/mnemos hook brief","timeout":25}]}]}}`)
+	got := apply(t, path, "brief")
+	if len(entries(t, path, "SessionStart")) != 3 || got.Changed {
+		t.Errorf("%v %v", got.Notes, entries(t, path, "SessionStart"))
+	}
+}
+
+func TestWhatInitSaysCarriesNothingRawFromTheFile(t *testing.T) {
+	path := settingsFile(t, `{"hooks":{"UserPromptSubmit":[{"hooks":[{"type":"command","command":"/old/mnemos hook recall","timeout":{"token":"s3cret\n[ok] done"},"x\u001b[2J\ny":1}]}]}}`)
+	got := apply(t, path, "recall")
+	all := strings.Join(got.Notes, "|")
+	if strings.ContainsAny(all, "\n\x1b") || strings.Contains(all, "s3cret") {
+		t.Errorf("%q", all)
+	}
+	said(t, got, "kept your timeout", `x\x1b[2J\ny`)
+}
+
+// The last of a repeated key is the one that counts.
+func TestInitUpdatesTheCommandThatCounts(t *testing.T) {
+	path := settingsFile(t, `{"hooks":{"UserPromptSubmit":[{"hooks":[{"type":"command","command":"/old/mnemos hook recall","command":"/older/mnemos hook recall","timeout":15}]}]}}`)
+	apply(t, path, "recall")
+	wantEntries(t, path, "UserPromptSubmit", `{"command":"/new/bin/mnemos hook recall","timeout":15,"type":"command"}`)
+}
+
+func TestARaisedTimeoutNamesWhatItReplaced(t *testing.T) {
+	path := settingsFile(t, `{"hooks":{"SessionEnd":[{"hooks":[{"type":"command","command":"/b/mnemos hook capture","timeout":660}]}]}}`)
+	got, err := installHooks(path, "/b/mnemos", "", []hookSpec{{Event: "SessionEnd", Sub: "capture", Timeout: 960}}, false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	said(t, got, "660s", "960s")
+}
+
+// What is saved as the backup is what is replaced; a file somebody changed
+// meanwhile is left as they wrote it.
+func TestASettingsFileChangedMeanwhileIsNotReplaced(t *testing.T) {
+	path := settingsFile(t, `{"a":1}`)
+	if err := os.WriteFile(path, []byte(`{"a":2}`), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := backupAndWrite(path, []byte(`{"a":1}`), map[string]json.RawMessage{}); err == nil {
+		t.Error("replaced")
+	}
+	if data, _ := os.ReadFile(path); string(data) != `{"a":2}` {
+		t.Errorf("%s", data)
 	}
 }
