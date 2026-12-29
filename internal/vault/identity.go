@@ -1,0 +1,168 @@
+package vault
+
+import (
+	"crypto/sha256"
+	"encoding/hex"
+	"errors"
+	"fmt"
+	"sort"
+	"strconv"
+)
+
+// record holds what the files do not say: which ID each path has, the ID of
+// each explicit id: seen, and IDs that may not be given out again. It is kept
+// beside the index, so that the index can be rebuilt from the files and it.
+type record struct {
+	Paths    map[string]string `json:"paths"`
+	Explicit map[string]string `json:"explicit"`
+	Retired  []string          `json:"retired,omitempty"`
+}
+
+type claim struct{ path, explicit string }
+
+func (r *record) init() {
+	if r.Paths == nil {
+		r.Paths = map[string]string{}
+	}
+	if r.Explicit == nil {
+		r.Explicit = map[string]string{}
+	}
+}
+
+func (r *record) all() map[string]bool {
+	out := map[string]bool{}
+	for _, id := range r.Paths {
+		out[id] = true
+	}
+	for _, id := range r.Explicit {
+		out[id] = true
+	}
+	for _, id := range r.Retired {
+		out[id] = true
+	}
+	return out
+}
+
+// retire keeps every ID that was in use and no longer is.
+func (r *record) retire(before map[string]bool) {
+	r.Retired = nil
+	now := r.all()
+	for id := range before {
+		if !now[id] {
+			r.Retired = append(r.Retired, id)
+		}
+	}
+	sort.Strings(r.Retired)
+}
+
+// duplicates are the explicit IDs that more than one file claims. They count
+// for none of them.
+func duplicates(files []claim) map[string][]string {
+	by := map[string][]string{}
+	for _, f := range files {
+		if f.explicit != "" {
+			by[f.explicit] = append(by[f.explicit], f.path)
+		}
+	}
+	for id, paths := range by {
+		if len(paths) < 2 {
+			delete(by, id)
+			continue
+		}
+		sort.Strings(paths)
+	}
+	return by
+}
+
+// assign gives each file its ID and records it. A known explicit id: wins,
+// then what the path had, then a new ID made from the id: or the path that
+// nothing has used.
+func (r *record) assign(vaultID string, files []claim) map[string]string {
+	r.init()
+	before := r.all()
+	dup := duplicates(files)
+	sort.Slice(files, func(i, j int) bool { return files[i].path < files[j].path })
+	out, claimed := map[string]string{}, map[string]bool{}
+	give := func(path, id string) { out[path], claimed[id] = id, true }
+	fresh := func(kind, value string) string {
+		for n := 0; ; n++ {
+			key := vaultID + "\x00" + kind + "\x00" + value
+			if n > 0 {
+				key += "\x00" + strconv.Itoa(n)
+			}
+			sum := sha256.Sum256([]byte(key))
+			if id := "src_" + hex.EncodeToString(sum[:12]); !before[id] && !claimed[id] {
+				return id
+			}
+		}
+	}
+	explicit := func(f claim) string {
+		if _, twice := dup[f.explicit]; twice {
+			return ""
+		}
+		return f.explicit
+	}
+	for _, f := range files {
+		if id, known := r.Explicit[explicit(f)]; known && !claimed[id] {
+			give(f.path, id)
+		}
+	}
+	for _, f := range files {
+		if _, done := out[f.path]; done {
+			continue
+		}
+		had, ok := r.Paths[f.path]
+		switch value := explicit(f); {
+		case ok && !claimed[had]:
+			give(f.path, had)
+		case value != "":
+			give(f.path, fresh("id", value))
+		default:
+			give(f.path, fresh("path", f.path))
+		}
+	}
+	// An ID lives at one path: drop the path it came from.
+	for path, id := range r.Paths {
+		if claimed[id] && out[path] != id {
+			delete(r.Paths, path)
+		}
+	}
+	for _, f := range files {
+		r.Paths[f.path] = out[f.path]
+		if value := explicit(f); value != "" {
+			r.Explicit[value] = out[f.path]
+		}
+	}
+	r.retire(before)
+	return out
+}
+
+// move records that the files at the first path of each pair are now at the
+// second. The pairs apply at once, so two files can swap.
+func (r *record) move(pairs [][2]string) error {
+	r.init()
+	if len(pairs) == 0 {
+		return errors.New("nothing to move")
+	}
+	before := r.all()
+	ids, targets := make([]string, len(pairs)), map[string]bool{}
+	sources := map[string]bool{}
+	for i, p := range pairs {
+		id, ok := r.Paths[p[0]]
+		if !ok {
+			return fmt.Errorf("%q was never indexed", p[0])
+		}
+		if sources[p[0]] || targets[p[1]] {
+			return fmt.Errorf("%q or %q is named twice", p[0], p[1])
+		}
+		ids[i], sources[p[0]], targets[p[1]] = id, true, true
+	}
+	for from := range sources {
+		delete(r.Paths, from)
+	}
+	for i, p := range pairs {
+		r.Paths[p[1]] = ids[i]
+	}
+	r.retire(before)
+	return nil
+}

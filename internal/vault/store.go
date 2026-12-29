@@ -1,0 +1,227 @@
+package vault
+
+import (
+	"crypto/rand"
+	"encoding/hex"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"os"
+	"path/filepath"
+	"strings"
+	"time"
+
+	"go.klarlabs.de/mnemos/internal/filelock"
+)
+
+// ErrBusy says that another run holds the vault.
+var ErrBusy = errors.New("another run is working on this vault; try again when it has finished")
+
+// Vault is a registered folder.
+type Vault struct {
+	ID    string    `json:"id"`
+	Name  string    `json:"name"`
+	Root  string    `json:"root"`
+	Added time.Time `json:"added"`
+}
+
+// Store keeps the registry and, per vault, the index, the record and the lock,
+// all in one folder that only the user can read.
+type Store struct{ dir string }
+
+// Open uses dir for the store. Nothing is created until something is written.
+func Open(dir string) *Store { return &Store{dir: dir} }
+
+func (s *Store) indexPath(v Vault) string  { return filepath.Join(s.dir, v.ID+".db") }
+func (s *Store) recordPath(v Vault) string { return filepath.Join(s.dir, v.ID+".record.json") }
+
+func (s *Store) prepare() error {
+	if err := os.MkdirAll(s.dir, 0o700); err != nil {
+		return err
+	}
+	return os.Chmod(s.dir, 0o700) //nolint:gosec // a folder needs the execute bit
+}
+
+// lock takes the named lock and returns how to release it.
+func (s *Store) lock(name string) (func(), error) {
+	if err := s.prepare(); err != nil {
+		return nil, err
+	}
+	f, err := os.OpenFile(filepath.Join(s.dir, name+".lock"), os.O_CREATE|os.O_RDWR, 0o600) //nolint:gosec // a name we made
+	if err != nil {
+		return nil, err
+	}
+	if err := filelock.TryLock(f); err != nil {
+		_ = f.Close()
+		if errors.Is(err, filelock.ErrHeld) {
+			return nil, ErrBusy
+		}
+		return nil, err
+	}
+	return func() { _ = f.Close() }, nil
+}
+
+func readJSON(path string, v any) error {
+	data, err := os.ReadFile(path) //nolint:gosec // the store's own file
+	if errors.Is(err, os.ErrNotExist) {
+		return nil
+	}
+	if err != nil {
+		return err
+	}
+	if err := json.Unmarshal(data, v); err != nil {
+		return fmt.Errorf("read %s: %w", path, err)
+	}
+	return nil
+}
+
+// writeJSON replaces path in one step.
+func writeJSON(path string, v any) (err error) {
+	data, err := json.MarshalIndent(v, "", "  ")
+	if err != nil {
+		return err
+	}
+	tmp, err := os.CreateTemp(filepath.Dir(path), filepath.Base(path)+".tmp-*") // mode 0600
+	if err != nil {
+		return err
+	}
+	defer func() {
+		if err != nil {
+			_ = tmp.Close()
+			_ = os.Remove(tmp.Name())
+		}
+	}()
+	if _, err = tmp.Write(append(data, '\n')); err != nil {
+		return err
+	}
+	if err = tmp.Sync(); err != nil {
+		return err
+	}
+	if err = tmp.Close(); err != nil {
+		return err
+	}
+	return os.Rename(tmp.Name(), path)
+}
+
+type registry struct {
+	Vaults []Vault `json:"vaults"`
+}
+
+func (s *Store) registryPath() string { return filepath.Join(s.dir, "vaults.json") }
+
+// List returns the registered vaults.
+func (s *Store) List() ([]Vault, error) {
+	var r registry
+	err := readJSON(s.registryPath(), &r)
+	return r.Vaults, err
+}
+
+// Find returns the vault with the name or ID, or the only one when ref is "".
+func (s *Store) Find(ref string) (Vault, error) {
+	list, err := s.List()
+	if err != nil {
+		return Vault{}, err
+	}
+	if ref == "" && len(list) == 1 {
+		return list[0], nil
+	}
+	for _, v := range list {
+		if ref != "" && (v.Name == ref || v.ID == ref) {
+			return v, nil
+		}
+	}
+	if ref == "" {
+		return Vault{}, fmt.Errorf("%d vaults are registered; name one with --vault", len(list))
+	}
+	return Vault{}, fmt.Errorf("no vault named %q", ref)
+}
+
+// Add registers a folder. The name defaults to the folder's.
+func (s *Store) Add(dir, name string) (Vault, error) {
+	root, err := CheckRoot(dir)
+	if err != nil {
+		return Vault{}, err
+	}
+	if name = strings.TrimSpace(name); name == "" {
+		name = filepath.Base(root)
+	}
+	unlock, err := s.lock("vaults")
+	if err != nil {
+		return Vault{}, err
+	}
+	defer unlock()
+	// The index must never lie inside what it indexes.
+	if store, err := filepath.EvalSymlinks(s.dir); err == nil && within(store, root) {
+		return Vault{}, fmt.Errorf("%s holds the folder where mnemos keeps its indexes", dir)
+	}
+	list, err := s.List()
+	if err != nil {
+		return Vault{}, err
+	}
+	for _, v := range list {
+		if v.Root == root {
+			return Vault{}, fmt.Errorf("%s is already the vault %q", dir, v.Name)
+		}
+		if v.Name == name {
+			return Vault{}, fmt.Errorf("a vault named %q exists; choose another with --name", name)
+		}
+	}
+	raw := make([]byte, 8)
+	if _, err := rand.Read(raw); err != nil {
+		return Vault{}, err
+	}
+	v := Vault{ID: "vlt_" + hex.EncodeToString(raw), Name: name, Root: root, Added: time.Now().UTC()}
+	return v, writeJSON(s.registryPath(), registry{Vaults: append(list, v)})
+}
+
+func within(path, root string) bool {
+	rel, err := filepath.Rel(root, path)
+	return err == nil && rel != ".." && !strings.HasPrefix(rel, ".."+string(filepath.Separator))
+}
+
+// Remove forgets a vault: its index and record. The files are not touched.
+func (s *Store) Remove(v Vault) error {
+	release, err := s.lock(v.ID)
+	if err != nil {
+		return err
+	}
+	defer release()
+	unlock, err := s.lock("vaults")
+	if err != nil {
+		return err
+	}
+	defer unlock()
+	list, err := s.List()
+	if err != nil {
+		return err
+	}
+	var kept []Vault
+	for _, other := range list {
+		if other.ID != v.ID {
+			kept = append(kept, other)
+		}
+	}
+	for _, p := range []string{s.indexPath(v), s.recordPath(v), filepath.Join(s.dir, v.ID+".lock")} {
+		if err := os.Remove(p); err != nil && !errors.Is(err, os.ErrNotExist) {
+			return err
+		}
+	}
+	return writeJSON(s.registryPath(), registry{Vaults: kept})
+}
+
+// Move records that files were renamed. It moves no file.
+func (s *Store) Move(v Vault, pairs [][2]string) error {
+	release, err := s.lock(v.ID)
+	if err != nil {
+		return err
+	}
+	defer release()
+	var rec record
+	if err := readJSON(s.recordPath(v), &rec); err != nil {
+		return err
+	}
+	if err := rec.move(pairs); err != nil {
+		return err
+	}
+	return writeJSON(s.recordPath(v), rec)
+}
