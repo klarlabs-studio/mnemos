@@ -152,7 +152,7 @@ func (r *record) assign(vaultID string, files []claim) map[string]string {
 	// away keeps its id:.
 	carried, carries := map[string]bool{}, map[string]string{}
 	for _, f := range files {
-		carried[explicit(f)] = true
+		carried[f.explicit] = true // also while a copy makes it count for none
 		carries[out[f.path]] = explicit(f)
 	}
 	for value, id := range r.Explicit {

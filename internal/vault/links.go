@@ -34,7 +34,7 @@ type Note struct {
 
 var (
 	wikiLink = regexp.MustCompile(`!?\[\[[^\[\]]*\]\]`)
-	mdLink   = regexp.MustCompile(`!?\[((?:[^\[\]]|!?\[[^\[\]]*\]\([^()]*\))*)\]\((<[^<>]*>|[^()\s]*)(?:\s+"[^"]*")?\)`)
+	mdLink   = regexp.MustCompile(`!?\[((?:[^\[\]]|!?\[[^\[\]]*\]\([^()]*\))*)\]\((<[^<>]*>|(?:[^()\s]|\([^()\s]*\))*)(?:\s+"[^"]*")?\)`)
 	scheme   = regexp.MustCompile(`^[A-Za-z][A-Za-z0-9+.-]*:`)
 	codeSpan = regexp.MustCompile("``(?:[^`]|`[^`])*``|`[^`]*`")
 )
@@ -48,7 +48,7 @@ func ParseNote(body []byte) Note {
 		offset, text = len(text)-len(rest), rest
 	}
 	if front, rest, ok := frontMatter(text); ok {
-		var p map[string]any
+		var p map[string]yaml.Node
 		if yaml.Unmarshal([]byte(front), &p) == nil {
 			n.ID, n.Type, n.Title = scalar(p["id"]), scalar(p["type"]), scalar(p["title"])
 		}
@@ -106,17 +106,12 @@ func frontMatter(text string) (front, rest string, ok bool) {
 	return "", text, false
 }
 
-func scalar(v any) string {
-	switch t := v.(type) {
-	case string:
-		return strings.TrimSpace(t)
-	case int, int64, uint64, float64:
-		out, err := yaml.Marshal(t)
-		if err == nil {
-			return strings.TrimSpace(string(out))
-		}
+// scalar is a property as it is written, so that a date stays the text it is.
+func scalar(n yaml.Node) string {
+	if n.Kind != yaml.ScalarNode || n.Tag == "!!null" {
+		return ""
 	}
-	return ""
+	return strings.TrimSpace(n.Value)
 }
 
 func lineLinks(l string, line, start int) []Link {

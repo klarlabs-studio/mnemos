@@ -192,3 +192,32 @@ func TestAFormerIDDoesNotTakeTheFilesIdentity(t *testing.T) {
 		t.Errorf("moved: %v", got)
 	}
 }
+
+func TestAPassingCopyDoesNotEraseAnID(t *testing.T) {
+	dir := t.TempDir()
+	write(t, dir, "z.md", "---\nid: A\n---\n")
+	s, v := newVault(t, dir)
+	index(t, s, v)
+	first := ids(t, s, v)["z.md"]
+	write(t, dir, "copy.md", "---\nid: A\n---\n")
+	index(t, s, v)
+	if err := os.Remove(filepath.Join(dir, "copy.md")); err != nil {
+		t.Fatal(err)
+	}
+	move(t, dir, "z.md", "renamed.md")
+	index(t, s, v)
+	if ids(t, s, v)["renamed.md"] != first {
+		t.Error("the id: no longer keeps the note's identity")
+	}
+}
+
+func TestParenthesesInALinkAndADateAsID(t *testing.T) {
+	got := targets(ParseNote([]byte("[m](Meeting%20(1).md) (see [n](a(b).md))\n")))
+	if !reflect.DeepEqual(got, []string{"Meeting (1).md", "a(b).md"}) {
+		t.Errorf("targets = %q", got)
+	}
+	n := ParseNote([]byte("---\nid: 2024-01-15\ntitle: 2024-01-15T10:00:00Z\ntype: null\n---\n"))
+	if n.ID != "2024-01-15" || n.Title != "2024-01-15T10:00:00Z" || n.Type != "" {
+		t.Errorf("%q %q %q", n.ID, n.Title, n.Type)
+	}
+}
