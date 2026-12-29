@@ -22,8 +22,12 @@ which link to which. A link is not a statement about the world, and two notes wi
 5. **Links** are explicit (one file), unresolved (none) or ambiguous (several, all listed, none chosen): an exact path first, then a unique
    file name. All are written by the user. Inferred or verified edges, if they come, are kept apart from these.
 6. **What is left out** by default: hidden files, names that usually hold secrets, every symbolic link, files that are not regular or are
-   over 10 MiB. Each is reported with a reason. The home folder, anything above it and the file system's root cannot be a vault. A folder
+   over 10 MiB (notes over 2 MiB). Each is reported with a reason. The home folder, anything above it and the file system's root cannot be a vault. A folder
    is read through handles that cannot be led elsewhere by a link swapped in while reading.
+
+7. **What is code is decided by a Markdown parser** (goldmark), so that a link in a code block or span is never taken for a link, also
+   inside lists and quotes. Its block parsers and the inline parsers for code, autolinks and HTML are used. Its link parser and link
+   reference definitions are not: both take time that grows with the square of the note. Links are found by Mnemos's own patterns.
 
 ## Consequences
 

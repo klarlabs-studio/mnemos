@@ -8,6 +8,10 @@ import (
 	"strings"
 	"unicode/utf8"
 
+	"github.com/yuin/goldmark/ast"
+	"github.com/yuin/goldmark/parser"
+	mdtext "github.com/yuin/goldmark/text"
+	"github.com/yuin/goldmark/util"
 	"golang.org/x/text/unicode/norm"
 	"gopkg.in/yaml.v3"
 )
@@ -59,37 +63,81 @@ func ParseNote(body []byte) Note {
 		line = strings.Count(head, "\n")
 		text = rest
 	}
-	fence := ""
-	for _, l := range strings.SplitAfter(text, "\n") {
+	// Markdown decides what is code; links are looked for in the rest.
+	plain, heading := withoutCode(text)
+	if n.Title == "" {
+		n.Title = heading
+	}
+	for at := 0; at < len(text); {
+		end := len(text)
+		if nl := strings.IndexByte(text[at:], '\n'); nl >= 0 {
+			end = at + nl + 1
+		}
 		line++
-		start := offset
-		offset += len(l)
-		// Four spaces or more make it an indented block, not a fence.
-		mark := strings.TrimLeft(l, " ")
-		if fence == "" && len(l)-len(mark) > 3 {
-			mark = ""
-		}
-		if fence != "" {
-			// Only the same character, at least as long, and nothing after it.
-			if rest, ok := strings.CutPrefix(mark, fence); ok && strings.TrimSpace(strings.TrimLeft(rest, fence[:1])) == "" {
-				fence = ""
-			}
-			continue
-		}
-		if strings.HasPrefix(mark, "```") || strings.HasPrefix(mark, "~~~") {
-			after := strings.TrimLeft(mark, mark[:1])
-			// Backticks further on make it code within the line, not a block.
-			if mark[0] != '`' || !strings.Contains(after, "`") {
-				fence = mark[:len(mark)-len(after)]
-				continue
-			}
-		}
-		if n.Title == "" && strings.HasPrefix(l, "# ") {
-			n.Title = strings.TrimSpace(l[2:])
-		}
-		n.Links = append(n.Links, lineLinks(l, line, start)...)
+		n.Links = append(n.Links, lineLinks(text[at:end], plain[at:end], line, offset+at)...)
+		at = end
 	}
 	return n
+}
+
+// codeParser is goldmark's Markdown parser without the inline parsers that
+// cannot change what is code. Without its link parser and link reference
+// definitions: both take time that grows with the square of the note.
+var codeParser = parser.NewParser(
+	parser.WithBlockParsers(parser.DefaultBlockParsers()...),
+	parser.WithInlineParsers(
+		util.Prioritized(parser.NewCodeSpanParser(), 100),
+		util.Prioritized(parser.NewAutoLinkParser(), 300),
+		util.Prioritized(parser.NewRawHTMLParser(), 400),
+	),
+)
+
+// withoutCode returns text with its code blocks and code spans blanked, so
+// that positions stay, and the first first-level heading.
+func withoutCode(body string) (plain, heading string) {
+	source := []byte(body)
+	out := []byte(body)
+	blank := func(from, to int) {
+		for i := from; i < to && i < len(out); i++ {
+			if out[i] != '\n' && out[i] != '\r' {
+				out[i] = ' '
+			}
+		}
+	}
+	doc := codeParser.Parse(mdtext.NewReader(source))
+	// Walk does not fail: the visitor returns no error.
+	_ = ast.Walk(doc, func(node ast.Node, entering bool) (ast.WalkStatus, error) {
+		if !entering {
+			return ast.WalkContinue, nil
+		}
+		switch t := node.(type) {
+		case *ast.FencedCodeBlock:
+			if t.Info != nil {
+				// The rest of the opening line belongs to the block.
+				blank(t.Info.Segment.Start, t.Info.Segment.Stop)
+			}
+			for i := 0; i < t.Lines().Len(); i++ {
+				blank(t.Lines().At(i).Start, t.Lines().At(i).Stop)
+			}
+		case *ast.CodeBlock:
+			for i := 0; i < t.Lines().Len(); i++ {
+				blank(t.Lines().At(i).Start, t.Lines().At(i).Stop)
+			}
+		case *ast.CodeSpan:
+			first, _ := t.FirstChild().(*ast.Text)
+			last, _ := t.LastChild().(*ast.Text)
+			if first != nil && last != nil {
+				blank(first.Segment.Start, last.Segment.Stop)
+			}
+		case *ast.Heading:
+			if heading == "" && t.Level == 1 && t.Lines().Len() > 0 {
+				first := t.Lines().At(0)
+				heading = strings.TrimSpace(string(first.Value(source)))
+			}
+		}
+		return ast.WalkContinue, nil
+	})
+	return string(out), heading
 }
 
 // frontMatter splits a leading block between two "---" lines from the rest.
@@ -120,8 +168,7 @@ func scalar(n yaml.Node) string {
 	return strings.TrimSpace(n.Value)
 }
 
-func lineLinks(l string, line, start int) []Link {
-	plain := withoutCodeSpans(l)
+func lineLinks(l, plain string, line, start int) []Link {
 	var out []Link
 	add := func(at int, link Link) {
 		link.Line, link.Offset = line, start+at
@@ -166,47 +213,6 @@ func lineLinks(l string, line, start int) []Link {
 		counted, out[i].Column = at, column
 	}
 	return out
-}
-
-// withoutCodeSpans blanks code within a line, keeping positions: a run of
-// backticks opens a span that the next run of the same length closes. A run
-// without a partner is text.
-func withoutCodeSpans(l string) string {
-	if !strings.Contains(l, "`") {
-		return l
-	}
-	type run struct{ at, n int }
-	var runs []run
-	byLength := map[int][]int{} // run indexes, in order
-	for i := 0; i < len(l); i++ {
-		if l[i] != '`' {
-			continue
-		}
-		j := i
-		for j < len(l) && l[j] == '`' {
-			j++
-		}
-		byLength[j-i] = append(byLength[j-i], len(runs))
-		runs = append(runs, run{i, j - i})
-		i = j - 1
-	}
-	plain := []byte(l)
-	for i := 0; i < len(runs); i++ {
-		later := byLength[runs[i].n]
-		for len(later) > 0 && later[0] <= i {
-			later = later[1:]
-		}
-		byLength[runs[i].n] = later
-		if len(later) == 0 {
-			continue
-		}
-		end := runs[later[0]]
-		for k := runs[i].at; k < end.at+end.n; k++ {
-			plain[k] = ' '
-		}
-		i = later[0]
-	}
-	return string(plain)
 }
 
 // Status says how many files a link names.

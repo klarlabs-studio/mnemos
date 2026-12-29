@@ -42,6 +42,10 @@ const (
 // DefaultMaxSize is the largest file read.
 const DefaultMaxSize = 10 << 20
 
+// MaxNoteSize bounds what is parsed: far above a written note, and small
+// enough that no shape of Markdown stalls a run or exhausts memory.
+const MaxNoteSize = 2 << 20
+
 // Skip is a path left out. For a link it is the link's own path, never the
 // target's.
 type Skip struct {
@@ -172,7 +176,7 @@ func (s *scanner) folder(dir *os.Root, prefix string) error {
 			s.enter(dir, name, rel, listed)
 		case !listed.Mode().IsRegular():
 			s.skip(rel, NotRegular)
-		case listed.Size() > s.opts.MaxSize:
+		case listed.Size() > s.opts.MaxSize || (isNote(name) && listed.Size() > MaxNoteSize):
 			s.skip(rel, TooLarge)
 		default:
 			s.file(dir, name, rel, listed)
@@ -230,7 +234,7 @@ func (s *scanner) file(dir *os.Root, name, rel string, listed fs.FileInfo) {
 	}
 	sum := sha256.Sum256(body)
 	file := File{Path: norm.NFC.String(rel), Size: before.Size(), Revision: hex.EncodeToString(sum[:])}
-	if ext := strings.ToLower(path.Ext(name)); ext == ".md" || ext == ".markdown" {
+	if isNote(name) {
 		file.Note, file.Body = true, body
 	}
 	s.out.Files = append(s.out.Files, file)
@@ -274,4 +278,9 @@ func skipByName(name string) Reason {
 		return SecretName
 	}
 	return ""
+}
+
+func isNote(name string) bool {
+	ext := strings.ToLower(path.Ext(name))
+	return ext == ".md" || ext == ".markdown"
 }

@@ -1,0 +1,80 @@
+package vault
+
+import (
+	"reflect"
+	"strings"
+	"testing"
+	"time"
+)
+
+// What is code is decided the way Markdown decides it, also inside lists and
+// quotes.
+func TestCodeAsMarkdownSeesIt(t *testing.T) {
+	for body, want := range map[string][]string{
+		// A block opened on the line of a list item.
+		"- ```sh\n  ls [[no]]\n  ```\n\nSee [[x]]\n": {"x"},
+		// An indented marker inside a block does not end it.
+		"```\n    ```\n[[no]]\n```\n[[yes]]\n": {"yes"},
+		// A block in a nested list, indented four and more.
+		"- a\n  - b\n\n    ```\n    [[no]]\n    ```\n\n    [[yes]]\n": {"yes"},
+		"> ```\n> [[no]]\n> ```\n\n[[yes]]\n":                         {"yes"},
+		// An indented block is code.
+		"text\n\n    [[no]]\n\n[[yes]]\n": {"yes"},
+		// Neither is the line that opens a block.
+		"``` [[no]]\nx\n```\n": nil,
+		// A span that runs over two lines.
+		"a `code\n[[no]]` b [[yes]]\n": {"yes"},
+	} {
+		if got := targets(ParseNote([]byte(body))); !reflect.DeepEqual(got, want) {
+			t.Errorf("%q: %v, want %v", body, got, want)
+		}
+	}
+}
+
+func TestPositionsSurviveFrontMatterCRLFAndCode(t *testing.T) {
+	body := "\ufeff---\r\nid: a\r\n---\r\n- ```\r\n  [[no]]\r\n  ```\r\n\r\né `x` [[y]]\r\n"
+	links := ParseNote([]byte(body)).Links
+	if len(links) != 1 {
+		t.Fatalf("links = %+v", links)
+	}
+	l := links[0]
+	if l.Line != 8 || l.Column != 7 || body[l.Offset:l.Offset+len(l.Raw)] != "[[y]]" {
+		t.Errorf("line %d column %d offset %d", l.Line, l.Column, l.Offset)
+	}
+}
+
+// A note is bounded in size, and no shape within that bound may stall the run.
+func TestDeepNestingIsReadInTime(t *testing.T) {
+	const size = MaxNoteSize
+	for name, unit := range map[string]string{
+		"quotes": "> ", "lists": "- ", "brackets": "[", "parens": "[a](", "stars": "*a ", "backticks": "` `` ",
+		"openers": "[[a", "html": "<a>", "definitions": "[r]: x\n", "quote lines": ">",
+	} {
+		t.Run(name, func(t *testing.T) {
+			body := []byte(strings.Repeat(unit, size/len(unit)) + "\n\n[[end]]\n")
+			start := time.Now()
+			got := targets(ParseNote(body))
+			if d := time.Since(start); d > parseLimit {
+				t.Errorf("took %v", d)
+			}
+			if len(got) == 0 || got[len(got)-1] != "end" {
+				t.Errorf("the link after it is lost: %d links", len(got))
+			}
+		})
+	}
+}
+
+// Parsing is bounded: a larger note is left out and said so.
+func TestALargeNoteIsLeftOut(t *testing.T) {
+	dir := t.TempDir()
+	write(t, dir, "big.md", strings.Repeat("a", MaxNoteSize+1))
+	write(t, dir, "big.pdf", strings.Repeat("a", MaxNoteSize+1))
+	write(t, dir, "ok.md", strings.Repeat("a", MaxNoteSize))
+	got, err := Scan(dir, Options{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !reflect.DeepEqual(paths(got.Files), []string{"big.pdf", "ok.md"}) || reasons(got.Skipped) != "big.md=too_large" {
+		t.Errorf("%v %v", paths(got.Files), got.Skipped)
+	}
+}
