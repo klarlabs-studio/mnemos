@@ -42,7 +42,8 @@ var (
 	escape   = regexp.MustCompile(`\\([!-/:-@\[-\x60{-~])`) // a backslash before punctuation
 	htmlTag  = regexp.MustCompile(`<[A-Za-z][A-Za-z0-9-]*(?:\s+[A-Za-z_:][A-Za-z0-9_.:-]*(?:\s*=\s*(?:"[^"]*"|'[^']*'|[^\s"'=<>\x60]+))?)*\s*/?>`)
 	attrVal  = regexp.MustCompile(`=\s*(?:"[^"]*"|'[^']*'|[^\s"'=<>\x60]+)`)
-	address  = regexp.MustCompile(`<[A-Za-z][A-Za-z0-9+.-]+:[^\s<>]*>|[A-Za-z][A-Za-z0-9+.-]+://(?:[^\s<>()]|\((?:[^\s<>()]|\([^\s<>()]*\))*\))*(?:[^\s<>()\[\].,]|\((?:[^\s<>()]|\([^\s<>()]*\))*\))`)
+	autolink = regexp.MustCompile(`<[A-Za-z][A-Za-z0-9+.-]+:[^\s<>]*>`)
+	inText   = regexp.MustCompile(`[A-Za-z][A-Za-z0-9+.-]+://`)
 	scheme   = regexp.MustCompile(`^[A-Za-z][A-Za-z0-9+.-]*:`)
 )
 
@@ -64,7 +65,7 @@ func ParseNote(body []byte) Note {
 	}
 	// Markdown decides what is code; links are looked for in the rest.
 	plain, heading, blocks := withoutCode(text)
-	plain = withoutAddresses(withoutAttributes(withoutComments(plain)))
+	plain = withoutAutolinks(withoutAttributes(withoutComments(plain)))
 	if n.Title == "" {
 		n.Title = heading
 	}
@@ -207,20 +208,46 @@ func withoutAttributes(plain string) string {
 	return string(out)
 }
 
-// withoutAddresses blanks web and mail addresses, keeping positions: brackets
-// in one are part of it.
-func withoutAddresses(plain string) string {
-	if !strings.Contains(plain, ":") {
+// withoutAutolinks blanks addresses in angle brackets, keeping positions:
+// brackets in one are part of it.
+func withoutAutolinks(plain string) string {
+	if !strings.Contains(plain, "<") {
 		return plain
 	}
-	return address.ReplaceAllStringFunc(plain, func(found string) string {
-		// "](" ends a link's text: what follows is its destination.
-		end := len(found)
-		if i := strings.Index(found, "]("); i >= 0 {
-			end = i
-		}
-		return strings.Repeat(" ", end) + found[end:]
+	return autolink.ReplaceAllStringFunc(plain, func(found string) string {
+		return strings.Repeat(" ", len(found))
 	})
+}
+
+// bareAddresses are the spans of addresses written as they are. One ends at a
+// space or at a parenthesis it did not open. Markdown does not make them
+// links, so they bar only a "[[" that starts inside one.
+func bareAddresses(plain string) [][2]int {
+	var out [][2]int
+	if !strings.Contains(plain, "://") {
+		return nil
+	}
+	for _, m := range inText.FindAllStringIndex(plain, -1) {
+		if len(out) > 0 && m[0] < out[len(out)-1][1] {
+			continue
+		}
+		end, depth := m[1], 0
+		for ; end < len(plain) && depth >= 0; end++ {
+			switch plain[end] {
+			case ' ', '\t', '\r', '\n', '<', '>':
+				depth = -2
+			case '(':
+				depth++
+			case ')':
+				depth--
+			}
+		}
+		if depth < 0 {
+			end-- // what ended it is not part of it
+		}
+		out = append(out, [2]int{m[0], end})
+	}
+	return out
 }
 
 // withoutComments blanks HTML comments that are closed, keeping positions.
@@ -323,7 +350,14 @@ func blockLinks(l, plain string, line, start int) []Link {
 		}
 		return n%2 == 1
 	}
+	addresses, next := bareAddresses(plain), 0
 	for _, m := range wikiLink.FindAllStringIndex(plain, -1) {
+		for next < len(addresses) && addresses[next][1] <= m[0] {
+			next++
+		}
+		if next < len(addresses) && addresses[next][0] < m[0] {
+			continue // brackets of an address
+		}
 		if escaped(m[0]) {
 			if l[m[0]] != '!' {
 				continue

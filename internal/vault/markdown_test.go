@@ -172,6 +172,8 @@ func TestTheNeighboursOfALink(t *testing.T) {
 		"[local](note.md) starts and [b](y.md) ends":   {"note.md", "y.md"},
 		"https://example.com [local](note.md)":         {"note.md"},
 		"[see https://example.com](note.md)":           {"note.md"},
+		"https://e.com/a](q=[[no]]) [[yes]]":           {"yes"},
+		"https://e.com/a(b?q=[[no]]&x=1 [[yes]]":       {"yes"},
 		"https://example.com/search(q=[[no]]) [[yes]]": {"yes"},
 		"https://e.com/a(b(c[[no]])) [local](note.md)": {"note.md"},
 		"(see https://e.com/x(1))[local](note.md)":     {"note.md"},
