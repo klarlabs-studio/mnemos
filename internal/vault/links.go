@@ -37,7 +37,6 @@ var (
 	wikiLink = regexp.MustCompile(`!?\[\[[^\[\]]*\]\]`)
 	mdLink   = regexp.MustCompile(`!?\[((?:[^\[\]]|!?\[(?:[^\[\]]|\[[^\[\]]*\])*\](?:\([^()]*\))?)*)\]\((<[^<>]*>|(?:[^()\s]|\([^()\s]*\))*)(?:\s+(?:"[^"]*"|'[^']*'|\([^()]*\)))?\)`)
 	scheme   = regexp.MustCompile(`^[A-Za-z][A-Za-z0-9+.-]*:`)
-	codeSpan = regexp.MustCompile("``(?:[^`]|`[^`])*``|`[^`]*`")
 )
 
 // ParseNote reads a note's properties and links. Links inside code are text.
@@ -65,7 +64,11 @@ func ParseNote(body []byte) Note {
 		line++
 		start := offset
 		offset += len(l)
+		// Four spaces or more make it an indented block, not a fence.
 		mark := strings.TrimLeft(l, " ")
+		if fence == "" && len(l)-len(mark) > 3 {
+			mark = ""
+		}
 		if fence != "" {
 			// Only the same character, at least as long, and nothing after it.
 			if rest, ok := strings.CutPrefix(mark, fence); ok && strings.TrimSpace(strings.TrimLeft(rest, fence[:1])) == "" {
@@ -118,11 +121,10 @@ func scalar(n yaml.Node) string {
 }
 
 func lineLinks(l string, line, start int) []Link {
-	// Blank out code spans, keeping positions.
-	plain := codeSpan.ReplaceAllStringFunc(l, func(s string) string { return strings.Repeat(" ", len(s)) })
+	plain := withoutCodeSpans(l)
 	var out []Link
 	add := func(at int, link Link) {
-		link.Line, link.Column, link.Offset = line, utf8.RuneCountInString(l[:at])+1, start+at
+		link.Line, link.Offset = line, start+at
 		out = append(out, link)
 	}
 	for _, m := range wikiLink.FindAllStringIndex(plain, -1) {
@@ -156,7 +158,55 @@ func lineLinks(l string, line, start int) []Link {
 	}
 	markdown(0, len(plain))
 	sort.Slice(out, func(i, j int) bool { return out[i].Offset < out[j].Offset })
+	// Columns in one pass over the line, however many links it holds.
+	counted, column := 0, 1
+	for i := range out {
+		at := out[i].Offset - start
+		column += utf8.RuneCountInString(l[counted:at])
+		counted, out[i].Column = at, column
+	}
 	return out
+}
+
+// withoutCodeSpans blanks code within a line, keeping positions: a run of
+// backticks opens a span that the next run of the same length closes. A run
+// without a partner is text.
+func withoutCodeSpans(l string) string {
+	if !strings.Contains(l, "`") {
+		return l
+	}
+	type run struct{ at, n int }
+	var runs []run
+	byLength := map[int][]int{} // run indexes, in order
+	for i := 0; i < len(l); i++ {
+		if l[i] != '`' {
+			continue
+		}
+		j := i
+		for j < len(l) && l[j] == '`' {
+			j++
+		}
+		byLength[j-i] = append(byLength[j-i], len(runs))
+		runs = append(runs, run{i, j - i})
+		i = j - 1
+	}
+	plain := []byte(l)
+	for i := 0; i < len(runs); i++ {
+		later := byLength[runs[i].n]
+		for len(later) > 0 && later[0] <= i {
+			later = later[1:]
+		}
+		byLength[runs[i].n] = later
+		if len(later) == 0 {
+			continue
+		}
+		end := runs[later[0]]
+		for k := runs[i].at; k < end.at+end.n; k++ {
+			plain[k] = ' '
+		}
+		i = later[0]
+	}
+	return string(plain)
 }
 
 // Status says how many files a link names.

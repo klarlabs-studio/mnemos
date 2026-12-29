@@ -332,3 +332,31 @@ func TestANoteNotReadThisTimeKeepsItsID(t *testing.T) {
 		t.Error("the id: no longer keeps the note's identity")
 	}
 }
+
+func TestCodeSpansAndIndentedFences(t *testing.T) {
+	for body, want := range map[string][]string{
+		"```ls``` see [[Bo]] and `x`\n":          {"Bo"},
+		"`` a ` [[no]] `` [[yes]] ` [[no2]] `\n": {"yes"},
+		"a ` alone, then [[yes]]\n":              {"yes"},
+		"text\n\n    ```\n\n[[after]]\n":         {"after"}, // four spaces: no fenced block
+		"   ```\n[[in]]\n   ```\n[[out]]\n":      {"out"},
+	} {
+		if got := targets(ParseNote([]byte(body))); !reflect.DeepEqual(got, want) {
+			t.Errorf("%q: %v, want %v", body, got, want)
+		}
+	}
+}
+
+// One long line of links must not take quadratic time.
+func TestALongLineOfLinksIsReadAtOnce(t *testing.T) {
+	const n = 100_000
+	body := []byte(strings.Repeat("é[[a]]`x`", n))
+	start := time.Now()
+	links := ParseNote(body).Links
+	if len(links) != n || links[n-1].Column != 9*(n-1)+2 {
+		t.Fatalf("%d links, last column %d", len(links), links[len(links)-1].Column)
+	}
+	if d := time.Since(start); d > 5*time.Second {
+		t.Errorf("took %v", d)
+	}
+}
