@@ -42,7 +42,7 @@ var (
 	escape   = regexp.MustCompile(`\\([!-/:-@\[-\x60{-~])`) // a backslash before punctuation
 	htmlTag  = regexp.MustCompile(`<[A-Za-z][A-Za-z0-9-]*(?:\s+[A-Za-z_:][A-Za-z0-9_.:-]*(?:\s*=\s*(?:"[^"]*"|'[^']*'|[^\s"'=<>\x60]+))?)*\s*/?>`)
 	attrVal  = regexp.MustCompile(`=\s*(?:"[^"]*"|'[^']*'|[^\s"'=<>\x60]+)`)
-	address  = regexp.MustCompile(`<[A-Za-z][A-Za-z0-9+.-]+:[^\s<>]*>|[A-Za-z][A-Za-z0-9+.-]+://[^\s<>()]*[^\s<>()\[\].,]`)
+	address  = regexp.MustCompile(`<[A-Za-z][A-Za-z0-9+.-]+:[^\s<>]*>|[A-Za-z][A-Za-z0-9+.-]+://(?:[^\s<>()]|\((?:[^\s<>()]|\([^\s<>()]*\))*\))*(?:[^\s<>()\[\].,]|\((?:[^\s<>()]|\([^\s<>()]*\))*\))`)
 	scheme   = regexp.MustCompile(`^[A-Za-z][A-Za-z0-9+.-]*:`)
 )
 
@@ -214,7 +214,12 @@ func withoutAddresses(plain string) string {
 		return plain
 	}
 	return address.ReplaceAllStringFunc(plain, func(found string) string {
-		return strings.Repeat(" ", len(found))
+		// "](" ends a link's text: what follows is its destination.
+		end := len(found)
+		if i := strings.Index(found, "]("); i >= 0 {
+			end = i
+		}
+		return strings.Repeat(" ", end) + found[end:]
 	})
 }
 

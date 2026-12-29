@@ -172,6 +172,9 @@ func TestTheNeighboursOfALink(t *testing.T) {
 		"[local](note.md) starts and [b](y.md) ends":   {"note.md", "y.md"},
 		"https://example.com [local](note.md)":         {"note.md"},
 		"[see https://example.com](note.md)":           {"note.md"},
+		"https://example.com/search(q=[[no]]) [[yes]]": {"yes"},
+		"https://e.com/a(b(c[[no]])) [local](note.md)": {"note.md"},
+		"(see https://e.com/x(1))[local](note.md)":     {"note.md"},
 		"[local](note.md)\n[b](y.md)\n":                {"note.md", "y.md"},
 	} {
 		if got := targets(ParseNote([]byte(body))); !reflect.DeepEqual(got, want) {
