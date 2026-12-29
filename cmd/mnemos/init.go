@@ -412,6 +412,31 @@ func (r *initResult) err(format string, a ...any) {
 	r.fail = true
 }
 
+// hooks installs the planned hooks and reports what that did.
+func (r *initResult) hooks(p initPlan) {
+	got, err := installHooks(p.settingsPath, p.bin, p.dsn, p.specs, p.inlineDSN)
+	for _, note := range got.Notes {
+		r.ok("%s", note)
+	}
+	for _, warning := range got.Warnings {
+		r.warn("%s", warning)
+	}
+	switch {
+	case err != nil:
+		r.err("install hooks in %s: %s", p.settingsPath, err)
+	case !got.Changed:
+		r.ok("%d hook(s) already in place in %s", len(p.specs), p.settingsPath)
+	case got.Backup != "":
+		r.ok("installed %d hook(s) in %s (the file as it was: %s)", len(p.specs), p.settingsPath, got.Backup)
+	default:
+		r.ok("installed %d hook(s) in %s", len(p.specs), p.settingsPath)
+	}
+}
+
+func (r *initResult) warn(format string, a ...any) {
+	r.lines = append(r.lines, "! "+fmt.Sprintf(format, a...))
+}
+
 // applyInitPlan performs the plan and returns a step-by-step result. It never
 // exits the process, so both the CLI and the MCP tool can use it and render
 // however they like. Individual step failures are collected, not fatal.
@@ -494,20 +519,7 @@ func applyInitPlan(p initPlan) initResult {
 	// command carries no --db and discovers the hosted URL/token from the config
 	// at runtime, routing recall/brief/capture through the REST API.
 	if len(p.specs) > 0 {
-		got, err := installHooks(p.settingsPath, p.bin, p.dsn, p.specs, p.inlineDSN)
-		for _, note := range got.Notes {
-			r.ok("%s", note)
-		}
-		switch {
-		case err != nil:
-			r.err("install hooks in %s: %s", p.settingsPath, err)
-		case !got.Changed:
-			r.ok("%d hook(s) already in place in %s", len(p.specs), p.settingsPath)
-		case got.Backup != "":
-			r.ok("installed %d hook(s) in %s (the file as it was: %s)", len(p.specs), p.settingsPath, got.Backup)
-		default:
-			r.ok("installed %d hook(s) in %s", len(p.specs), p.settingsPath)
-		}
+		r.hooks(p)
 	}
 
 	// 6. Skills — the manual counterpart to the brief/capture hooks. Plain

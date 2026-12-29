@@ -157,9 +157,10 @@ func buildHookCommand(bin, dsn, sub string, inlineDSN bool) string {
 
 // hooksInstalled says what installHooks did.
 type hooksInstalled struct {
-	Changed bool     // the settings file was written
-	Backup  string   // copy of the file as it was before this run; "" if none
-	Notes   []string // what was changed, and what of the user's was kept
+	Changed  bool     // the settings file was written
+	Backup   string   // copy of the file as it was before this run; "" if none
+	Notes    []string // what was changed, and what of the user's was kept
+	Warnings []string // what needs the user's hand, also when nothing changed
 }
 
 // installHooks brings the Mnemos entries in settingsPath to the given specs.
@@ -236,6 +237,8 @@ func installHooks(settingsPath, bin, dsn string, specs []hookSpec, inlineDSN boo
 		m.changed = true
 		m.note("%s hook: added", spec.Sub)
 	}
+	// A warning is about the file as it is, so it holds with or without a write.
+	result.Warnings = m.warnings
 	if !m.changed {
 		result.Notes = m.notes
 		return result, nil
@@ -264,6 +267,7 @@ type hookMerge struct {
 	moved     []movedEntry            // entries that need a group of their own
 	changed   bool
 	notes     []string
+	warnings  []string
 }
 
 // movedEntry is one of ours taken out of a group it shared.
@@ -341,7 +345,7 @@ func (m *hookMerge) group(event string, group json.RawMessage) (json.RawMessage,
 			m.note("%s hook on %s: removed", sub, printable(event))
 			continue
 		}
-		entry, additions, updated, notes, err := m.entry(raw, m.specs[i])
+		entry, additions, updated, notes, warnings, err := m.entry(raw, m.specs[i])
 		if err != nil {
 			return nil, err
 		}
@@ -357,6 +361,7 @@ func (m *hookMerge) group(event string, group json.RawMessage) (json.RawMessage,
 		}
 		m.have[i][key] = true
 		m.notes = append(m.notes, notes...)
+		m.warnings = append(m.warnings, warnings...)
 		changed = changed || updated
 		// The matcher of a shared group is not ours to change.
 		if foreign && outdated(members, m.specs[i]) {
@@ -395,10 +400,10 @@ func (m *hookMerge) group(event string, group json.RawMessage) (json.RawMessage,
 
 // entry brings one of our entries up to the spec. additions is what the user
 // put on it, to tell a plain duplicate from an entry of its own.
-func (m *hookMerge) entry(raw json.RawMessage, spec hookSpec) (out json.RawMessage, additions string, updated bool, notes []string, err error) {
+func (m *hookMerge) entry(raw json.RawMessage, spec hookSpec) (out json.RawMessage, additions string, updated bool, notes, warnings []string, err error) {
 	fields, ok := objectMembers(raw)
 	if !ok {
-		return raw, "", false, nil, nil
+		return raw, "", false, nil, nil, nil
 	}
 	say := func(format string, args ...any) {
 		notes = append(notes, spec.Sub+" hook: "+fmt.Sprintf(format, args...))
@@ -420,7 +425,7 @@ func (m *hookMerge) entry(raw json.RawMessage, spec hookSpec) (out json.RawMessa
 	exact := exactFields(raw)
 	var command string
 	if json.Unmarshal(exact["command"], &command) != nil {
-		return raw, "", false, nil, nil
+		return raw, "", false, nil, nil, nil
 	}
 	given := exact["timeout"]
 	var timeout float64
@@ -428,27 +433,19 @@ func (m *hookMerge) entry(raw json.RawMessage, spec hookSpec) (out json.RawMessa
 	number := !missing && json.Unmarshal(given, &timeout) == nil
 	if want := buildHookCommand(m.bin, m.dsn, spec.Sub, m.inlineDSN); command != want {
 		if err := set("command", want); err != nil {
-			return nil, "", false, nil, err
+			return nil, "", false, nil, nil, err
 		}
 		say("command updated")
 	}
 	var theirs, names []string
 	own := float64(ownTimeouts[spec.Sub])
-	// The capture budget can be raised, and init has written a timeout that
-	// follows it: one of at least the default that no longer covers the budget
-	// is brought up.
-	outgrown := number && spec.Sub == "capture" && timeout >= own && timeout < float64(spec.Timeout)
 	switch {
-	case missing || (number && (timeout == own || outgrown)):
+	case missing || (number && timeout == own):
 		if missing || timeout != float64(spec.Timeout) {
 			if err := set("timeout", spec.Timeout); err != nil {
-				return nil, "", false, nil, err
+				return nil, "", false, nil, nil, err
 			}
-			if outgrown {
-				say("timeout raised from %gs to %ds: the capture budget needs it", timeout, spec.Timeout)
-			} else {
-				say("timeout set to %ds", spec.Timeout)
-			}
+			say("timeout set to %ds", spec.Timeout)
 		}
 	case !number:
 		say("kept your timeout, which is not a number")
@@ -456,6 +453,11 @@ func (m *hookMerge) entry(raw json.RawMessage, spec hookSpec) (out json.RawMessa
 	case timeout != float64(spec.Timeout):
 		say("kept your timeout of %gs (mnemos would set %ds)", timeout, spec.Timeout)
 		theirs = append(theirs, fmt.Sprintf("timeout=%g", timeout))
+	}
+	// A number does not say who wrote it, so it stays; a capture it cuts off
+	// would be lost without a word.
+	if spec.Sub == "capture" && number && timeout != own && timeout < float64(spec.Timeout) {
+		warnings = append(warnings, fmt.Sprintf("%s hook: your timeout of %gs is shorter than the %ds the capture budget needs, so capture may be cut off mid-run; removing \"timeout\" from that hook and running init again sets the right one", spec.Sub, timeout, spec.Timeout))
 	}
 	for _, f := range fields {
 		if f.key != "type" && f.key != "command" && f.key != "timeout" {
@@ -468,10 +470,10 @@ func (m *hookMerge) entry(raw json.RawMessage, spec hookSpec) (out json.RawMessa
 	}
 	sort.Strings(theirs)
 	if !updated {
-		return raw, strings.Join(theirs, "\n"), false, notes, nil
+		return raw, strings.Join(theirs, "\n"), false, notes, warnings, nil
 	}
 	out, err = joinMembers(fields)
-	return out, strings.Join(theirs, "\n"), true, notes, err
+	return out, strings.Join(theirs, "\n"), true, notes, warnings, err
 }
 
 // lastMember is the field that counts where a key is repeated, -1 if none.

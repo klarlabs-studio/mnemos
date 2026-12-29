@@ -8,6 +8,7 @@ import (
 	"reflect"
 	"strings"
 	"testing"
+	"time"
 )
 
 // #668: what the user added to one of our entries stays, a run that changes
@@ -161,19 +162,6 @@ func mustUnmarshal(t *testing.T, data []byte, v any) {
 	}
 }
 
-// Raising the capture budget and running init again widens the hook's timeout,
-// also over a value an earlier run computed.
-func TestInitWidensACaptureTimeoutItsBudgetOutgrew(t *testing.T) {
-	spec := []hookSpec{{Event: "SessionEnd", Sub: "capture", Timeout: 960}}
-	for have, want := range map[int]int{300: 960, 660: 960, 1200: 1200, 30: 30} {
-		path := settingsFile(t, fmt.Sprintf(`{"hooks":{"SessionEnd":[{"hooks":[{"type":"command","command":"/b/mnemos hook capture","timeout":%d}]}]}}`, have))
-		if _, err := installHooks(path, "/b/mnemos", "", spec, false); err != nil {
-			t.Fatal(err)
-		}
-		wantEntries(t, path, "SessionEnd", fmt.Sprintf(`{"command":"/b/mnemos hook capture","timeout":%d,"type":"command"}`, want))
-	}
-}
-
 func TestInitKeepsEntriesThatFireOnDifferentOccasions(t *testing.T) {
 	path := settingsFile(t, `{"hooks":{"SessionStart":[{"matcher":"startup","hooks":[{"type":"command","command":"/new/bin/mnemos hook brief","timeout":25}]},{"matcher":"resume","hooks":[{"type":"command","command":"/new/bin/mnemos hook brief","timeout":25}]},{"matcher":"resume","hooks":[{"type":"command","command":"/new/bin/mnemos hook brief","timeout":25}]}]}}`)
 	apply(t, path, "brief")
@@ -288,15 +276,6 @@ func TestInitUpdatesTheCommandThatCounts(t *testing.T) {
 	wantEntries(t, path, "UserPromptSubmit", `{"command":"/new/bin/mnemos hook recall","timeout":15,"type":"command"}`)
 }
 
-func TestARaisedTimeoutNamesWhatItReplaced(t *testing.T) {
-	path := settingsFile(t, `{"hooks":{"SessionEnd":[{"hooks":[{"type":"command","command":"/b/mnemos hook capture","timeout":660}]}]}}`)
-	got, err := installHooks(path, "/b/mnemos", "", []hookSpec{{Event: "SessionEnd", Sub: "capture", Timeout: 960}}, false)
-	if err != nil {
-		t.Fatal(err)
-	}
-	said(t, got, "660s", "960s")
-}
-
 // What is saved as the backup is what is replaced; a file somebody changed
 // meanwhile is left as they wrote it.
 func TestASettingsFileChangedMeanwhileIsNotReplaced(t *testing.T) {
@@ -323,5 +302,84 @@ func TestKeysAreReadAsWritten(t *testing.T) {
 	apply(t, path, "recall")
 	if got := entries(t, path, "UserPromptSubmit"); len(got) != 1 {
 		t.Errorf("no runnable hook: %v", got)
+	}
+}
+
+// Only init's own default, or no timeout, follows the capture budget. A number
+// does not say who wrote it, so any other stays, with a warning while it is too
+// short for the budget.
+func TestACaptureTimeoutOfThePersonsOwnStays(t *testing.T) {
+	need := captureHookTimeoutFor(360 * time.Second)
+	spec := []hookSpec{{Event: "SessionEnd", Sub: "capture", Timeout: need}}
+	for name, c := range map[string]struct {
+		have  string // "" for none
+		want  int
+		warns bool
+	}{
+		"350 stays":                {"350", 350, true},
+		"660 stays":                {"660", 660, false},
+		"the default follows":      {"300", need, false},
+		"missing follows":          {"", need, false},
+		"sufficient stays":         {"1200", 1200, false},
+		"a short one of one's own": {"30", 30, true},
+	} {
+		t.Run(name, func(t *testing.T) {
+			field := ""
+			if c.have != "" {
+				field = `,"timeout":` + c.have
+			}
+			path := settingsFile(t, `{"hooks":{"SessionEnd":[{"hooks":[{"type":"command","command":"/b/mnemos hook capture"`+field+`}]}]}}`)
+			run := func() hooksInstalled {
+				got, err := installHooks(path, "/b/mnemos", "", spec, false)
+				if err != nil {
+					t.Fatal(err)
+				}
+				wantEntries(t, path, "SessionEnd", fmt.Sprintf(`{"command":"/b/mnemos hook capture","timeout":%d,"type":"command"}`, c.want))
+				warned := strings.Join(got.Warnings, "|")
+				if c.warns != (warned != "") {
+					t.Errorf("warnings: %q", warned)
+				}
+				for _, part := range []string{c.have + "s", fmt.Sprintf("%ds", need), "cut off", `removing "timeout"`, "init again"} {
+					if c.warns && !strings.Contains(warned, part) {
+						t.Errorf("the warning lacks %q: %s", part, warned)
+					}
+				}
+				return got
+			}
+			run()
+			before, _ := os.ReadFile(path)
+			if again := run(); again.Changed || again.Backup != "" {
+				t.Errorf("a second run wrote: %+v", again)
+			}
+			if after, _ := os.ReadFile(path); string(after) != string(before) {
+				t.Error("a second run changed the file")
+			}
+		})
+	}
+}
+
+// A longer budget than what an earlier run computed: warned, not written.
+func TestAnEarlierComputedTimeoutThatIsNowTooShortWarns(t *testing.T) {
+	path := settingsFile(t, `{"hooks":{"SessionEnd":[{"hooks":[{"type":"command","command":"/b/mnemos hook capture","timeout":660}]}]}}`)
+	before, _ := os.ReadFile(path)
+	got, err := installHooks(path, "/b/mnemos", "", []hookSpec{{Event: "SessionEnd", Sub: "capture", Timeout: 960}}, false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	after, _ := os.ReadFile(path)
+	if got.Changed || string(after) != string(before) || len(got.Warnings) != 1 {
+		t.Errorf("%+v", got)
+	}
+}
+
+func TestInitShowsTheWarning(t *testing.T) {
+	t.Setenv("HOME", t.TempDir())
+	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
+	path := settingsFile(t, `{"hooks":{"SessionEnd":[{"hooks":[{"type":"command","command":"/b/mnemos hook capture","timeout":60}]}]}}`)
+	var r initResult
+	r.hooks(initPlan{settingsPath: path, bin: "/b/mnemos", specs: []hookSpec{{Event: "SessionEnd", Sub: "capture", Timeout: 360}}})
+	all := strings.Join(r.lines, "\n")
+	if !strings.Contains(all, "! capture hook") || r.fail {
+		t.Errorf("no warning shown:\n%s", all)
 	}
 }
