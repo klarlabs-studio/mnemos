@@ -204,6 +204,14 @@ func (r *record) move(pairs [][2]string) (already [][2]string, err error) {
 			pairs[i][j] = clean
 		}
 	}
+	// Over all pairs, the followed ones too.
+	from, to := map[string]bool{}, map[string]bool{}
+	for _, p := range pairs {
+		if from[p[0]] || to[p[1]] {
+			return nil, fmt.Errorf("%q or %q is named twice", p[0], p[1])
+		}
+		from[p[0]], to[p[1]] = true, true
+	}
 	var open [][2]string
 	for _, p := range pairs {
 		if id, followed := r.Followed[p[0]]; followed && r.Paths[p[1]] == id {
@@ -214,17 +222,14 @@ func (r *record) move(pairs [][2]string) (already [][2]string, err error) {
 	}
 	pairs = open
 	before := r.all()
-	ids, targets := make([]string, len(pairs)), map[string]bool{}
+	ids := make([]string, len(pairs))
 	sources := map[string]bool{}
 	for i, p := range pairs {
 		id, ok := r.Paths[p[0]]
 		if !ok {
 			return nil, fmt.Errorf("%q was never indexed", p[0])
 		}
-		if sources[p[0]] || targets[p[1]] {
-			return nil, fmt.Errorf("%q or %q is named twice", p[0], p[1])
-		}
-		ids[i], sources[p[0]], targets[p[1]] = id, true, true
+		ids[i], sources[p[0]] = id, true
 	}
 	// An ID the new path got meanwhile, also by an id: added there, gives way.
 	replaced := map[string]string{}

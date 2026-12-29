@@ -42,7 +42,7 @@ var (
 	escape   = regexp.MustCompile(`\\([!-/:-@\[-\x60{-~])`) // a backslash before punctuation
 	htmlTag  = regexp.MustCompile(`<[A-Za-z][A-Za-z0-9-]*(?:\s+[A-Za-z_:][A-Za-z0-9_.:-]*(?:\s*=\s*(?:"[^"]*"|'[^']*'|[^\s"'=<>\x60]+))?)*\s*/?>`)
 	attrVal  = regexp.MustCompile(`=\s*(?:"[^"]*"|'[^']*'|[^\s"'=<>\x60]+)`)
-	address  = regexp.MustCompile(`<[A-Za-z][A-Za-z0-9+.-]+:[^\s<>]*>|[A-Za-z][A-Za-z0-9+.-]+://[^\s<>]*[^\s<>()\[\].,]`)
+	address  = regexp.MustCompile(`<[A-Za-z][A-Za-z0-9+.-]+:[^\s<>]*>|[A-Za-z][A-Za-z0-9+.-]+://[^\s<>()]*[^\s<>()\[\].,]`)
 	scheme   = regexp.MustCompile(`^[A-Za-z][A-Za-z0-9+.-]*:`)
 )
 

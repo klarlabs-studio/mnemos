@@ -152,3 +152,30 @@ func TestNothingInsideAnAddressIsALink(t *testing.T) {
 		t.Errorf("%v, want %v", got, want)
 	}
 }
+
+// What may stand next to a link, so that hiding addresses hides no link.
+func TestTheNeighboursOfALink(t *testing.T) {
+	for body, want := range map[string][]string{
+		"[web](https://example.com)[local](note.md)":   {"note.md"},
+		"[web](https://example.com) [local](note.md)":  {"note.md"},
+		"[web](https://e.com/a_(b))[local](note.md)":   {"note.md"},
+		"[web](<https://example.com>)[local](note.md)": {"note.md"},
+		"<https://example.com>[local](note.md)":        {"note.md"},
+		"(https://example.com)[[note]]":                {"note"},
+		"![pic](p.png)[local](note.md)":                {"p.png", "note.md"},
+		"![pic](https://e.com/p.png)[local](note.md)":  {"note.md"},
+		"[![pic](https://e.com/p.png)](note.md)":       {"note.md"},
+		"[local](note.md)text":                         {"note.md"},
+		"text[local](note.md), https://example.com.":   {"note.md"},
+		"[a](x.md)[b](y.md)":                           {"x.md", "y.md"},
+		"[[x]][[y]]":                                   {"x", "y"},
+		"[local](note.md) starts and [b](y.md) ends":   {"note.md", "y.md"},
+		"https://example.com [local](note.md)":         {"note.md"},
+		"[see https://example.com](note.md)":           {"note.md"},
+		"[local](note.md)\n[b](y.md)\n":                {"note.md", "y.md"},
+	} {
+		if got := targets(ParseNote([]byte(body))); !reflect.DeepEqual(got, want) {
+			t.Errorf("%q: %v, want %v", body, got, want)
+		}
+	}
+}

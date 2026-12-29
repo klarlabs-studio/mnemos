@@ -51,6 +51,8 @@ Left as they are in this first slice. None of them changes a note.
 - **Links that are not read:** reference-style links (`[a][ref]`), HTML links, bare and angle-bracket addresses, links in front matter.
 - **Rare spellings that are left out:** brackets nested more than once in a link label, parentheses nested more than three deep in a
   destination, a destination with spaces outside `<…>`, an escaped `#` in a destination.
+- **Unusual spellings that are read wrongly or not at all:** `[[…]]` inside a link's title is read as a link; a link label with an
+  escaped `\[` is not read; a wiki link written directly against a bare web address is taken as part of the address.
 - **Hard links** are read as ordinary files. Making one needs local access to the file system and to the target.
 - **A folder named as a link** is followed to where it leads, which `add` and `inspect` show.
 - **An `id:` moved from one note to another** between two runs looks the same as a moved file, so the identity goes with the `id:`.

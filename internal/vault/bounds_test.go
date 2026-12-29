@@ -621,3 +621,17 @@ func TestALinkedStoreFolderKeepsItsPermissions(t *testing.T) {
 		t.Errorf("%v %v", info.Mode(), err)
 	}
 }
+
+// Two files cannot have become one, also when one pair needs no recording.
+func TestTwoMovesToOnePathAreRefused(t *testing.T) {
+	for name, pairs := range map[string][][2]string{
+		"followed first":   {{"old.md", "a.md"}, {"c.md", "a.md"}},
+		"followed last":    {{"c.md", "a.md"}, {"old.md", "a.md"}},
+		"one source twice": {{"old.md", "a.md"}, {"old.md", "d.md"}},
+	} {
+		r := &record{Paths: map[string]string{"a.md": "src_a", "c.md": "src_c"}, Followed: map[string]string{"old.md": "src_a"}}
+		if _, err := r.move(pairs); err == nil || r.Paths["a.md"] != "src_a" || r.Paths["c.md"] != "src_c" {
+			t.Errorf("%s: %v %v", name, err, r.Paths)
+		}
+	}
+}
