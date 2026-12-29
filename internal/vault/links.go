@@ -60,12 +60,13 @@ func ParseNote(body []byte) Note {
 		text = rest
 	}
 	// Markdown decides what is code; links are looked for in the rest.
-	plain, heading := withoutCode(text)
+	plain, heading, blocks := withoutCode(text)
+	plain = withoutComments(plain)
 	if n.Title == "" {
 		n.Title = heading
 	}
-	// Paragraph by paragraph: a link's label may wrap onto the next line, and
-	// never reaches over an empty one.
+	// Block by block: a link's label may wrap onto the next line, and never
+	// reaches over an empty one or into the next block.
 	start, first := 0, line+1
 	flush := func(end int) {
 		if end > start {
@@ -78,9 +79,13 @@ func ParseNote(body []byte) Note {
 			end = at + nl + 1
 		}
 		line++
-		if strings.TrimSpace(text[at:end]) == "" {
+		switch {
+		case strings.TrimSpace(text[at:end]) == "":
 			flush(at)
 			start, first = end, line+1
+		case blocks[at] && at > start:
+			flush(at)
+			start, first = at, line
 		}
 		at = end
 	}
@@ -114,8 +119,9 @@ var codeParser = parser.New(
 )
 
 // withoutCode returns text with its code blocks and code spans blanked, so
-// that positions stay, and the first first-level heading.
-func withoutCode(body string) (plain, heading string) {
+// that positions stay, the first first-level heading, and where lines begin
+// that start a block or follow a heading or a break.
+func withoutCode(body string) (plain, heading string, blocks map[int]bool) {
 	source := []byte(body)
 	out := []byte(body)
 	blank := func(from, to int) {
@@ -125,10 +131,36 @@ func withoutCode(body string) (plain, heading string) {
 			}
 		}
 	}
+	blocks = map[int]bool{}
+	begin := func(at int) {
+		if at >= 0 && at <= len(body) {
+			blocks[strings.LastIndexByte(body[:at], '\n')+1] = true
+		}
+	}
+	nextLine := func(at int) int {
+		if nl := strings.IndexByte(body[at:], '\n'); nl >= 0 {
+			return at + nl + 1
+		}
+		return len(body)
+	}
 	// Walk does not fail: the visitor returns no error.
 	_ = ast.Walk(codeParser.Parse(source), func(node ast.Node, entering bool) (ast.WalkStatus, error) {
 		if !entering {
 			return ast.WalkContinue, nil
+		}
+		if block, ok := node.(ast.BlockNode); ok {
+			// A heading is one line or two: what follows starts anew, as does
+			// the block after a thematic break.
+			if lines := block.Source(); len(lines) > 0 {
+				begin(lines[0].Start)
+				if _, ok := node.(*ast.Heading); ok {
+					begin(nextLine(lines[len(lines)-1].Start))
+				}
+			}
+			if _, ok := node.(*ast.ThematicBreak); ok && block.Pos() >= 0 {
+				begin(block.Pos())
+				begin(nextLine(block.Pos()))
+			}
 		}
 		switch t := node.(type) {
 		case *ast.CodeBlock:
@@ -150,7 +182,34 @@ func withoutCode(body string) (plain, heading string) {
 		}
 		return ast.WalkContinue, nil
 	})
-	return string(out), heading
+	return string(out), heading, blocks
+}
+
+// withoutComments blanks HTML comments that are closed, keeping positions.
+// Code is already blank, so a marker in code opens none.
+func withoutComments(plain string) string {
+	if !strings.Contains(plain, "<!--") {
+		return plain
+	}
+	out := []byte(plain)
+	for at := 0; ; {
+		open := strings.Index(plain[at:], "<!--")
+		if open < 0 {
+			break
+		}
+		open += at
+		end := strings.Index(plain[open+2:], "-->")
+		if end < 0 {
+			break
+		}
+		at = open + 2 + end + 3
+		for i := open; i < at; i++ {
+			if out[i] != '\n' && out[i] != '\r' {
+				out[i] = ' '
+			}
+		}
+	}
+	return string(out)
 }
 
 // frontMatter splits a leading block between two "---" lines from the rest.

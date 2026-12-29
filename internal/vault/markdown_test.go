@@ -106,3 +106,32 @@ func TestAHeaderOfRepeatedKeysCostsLittle(t *testing.T) {
 		t.Error("an empty header is not a bad one")
 	}
 }
+
+// A label never reaches from one block into the next.
+func TestNoLinkAcrossBlocks(t *testing.T) {
+	for _, body := range []string{
+		"[label\n# Title](note.md)\n",
+		"# [Title\nrest](note.md)\n",
+		"- [one\n- two](note.md)\n",
+		"text [open\n> quoted](note.md)\n",
+		"[open\n***\nclose](note.md)\n",
+	} {
+		if got := targets(ParseNote([]byte(body))); len(got) != 0 {
+			t.Errorf("%q: invented %v", body, got)
+		}
+	}
+	// Wrapped inside one block it is a link.
+	for _, body := range []string{"> [a long\n> label](a.md)\n", "- [a long\n  label](a.md)\n"} {
+		if got := targets(ParseNote([]byte(body))); !reflect.DeepEqual(got, []string{"a.md"}) {
+			t.Errorf("%q: %v", body, got)
+		}
+	}
+}
+
+func TestLinksInCommentsAreNotLinks(t *testing.T) {
+	body := "<!-- [[no]] -->\na <!-- [no](n.md)\n[[no2]] --> [[yes]] <!--> [[yes2]]\n`<!--` [[yes3]]\n<!--\n\n[[no3]]\n-->\n[[yes4]] <!-- never closed [[yes5]]\n"
+	want := []string{"yes", "yes2", "yes3", "yes4", "yes5"}
+	if got := targets(ParseNote([]byte(body))); !reflect.DeepEqual(got, want) {
+		t.Errorf("%v, want %v", got, want)
+	}
+}

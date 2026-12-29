@@ -193,8 +193,14 @@ func (s *Store) Find(ref string) (Vault, error) {
 	if ref == "" && len(list) == 1 {
 		return list[0], nil
 	}
+	// IDs first: a name must not stand for another vault's ID.
 	for _, v := range list {
-		if ref != "" && (v.Name == ref || v.ID == ref) {
+		if v.ID == ref {
+			return v, nil
+		}
+	}
+	for _, v := range list {
+		if ref != "" && v.Name == ref {
 			return v, nil
 		}
 	}
@@ -220,6 +226,9 @@ func (s *Store) Add(dir, name string) (Vault, error) {
 	// anything is written, the lock included.
 	if within(resolvedSoFar(s.dir), root) {
 		return Vault{}, fmt.Errorf("%s holds the folder where mnemos keeps its indexes", dir)
+	}
+	if vaultID.MatchString(name) {
+		return Vault{}, fmt.Errorf("%q has the form of a vault ID; choose another name with --name", name)
 	}
 	unlock, err := s.lock("vaults")
 	if err != nil {

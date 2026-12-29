@@ -91,3 +91,24 @@ func TestALinkedLockFileCreatesNothingElsewhere(t *testing.T) {
 		t.Errorf("a file was made outside: %v", err)
 	}
 }
+
+// A reference is a name or an ID; a name must not be able to stand for an ID.
+func TestANameCannotStandForAnotherVaultsID(t *testing.T) {
+	s := Open(filepath.Join(t.TempDir(), "vaults"))
+	if _, err := s.Add(t.TempDir(), "vlt_0123456789abcdef"); err == nil {
+		t.Error("a vault was named like an ID")
+	}
+	first, err := s.Add(t.TempDir(), "first")
+	if err != nil {
+		t.Fatal(err)
+	}
+	// Also in a registry written before the name was refused, the ID wins.
+	second := Vault{ID: "vlt_0000000000000001", Name: "second", Root: t.TempDir()}
+	named := Vault{ID: "vlt_0000000000000002", Name: second.ID, Root: t.TempDir()}
+	if err := writeJSON(s.registryPath(), registry{Vaults: []Vault{first, named, second}}); err != nil {
+		t.Fatal(err)
+	}
+	if got, err := s.Find(second.ID); err != nil || got.Name != "second" {
+		t.Errorf("%v %v", got.Name, err)
+	}
+}
