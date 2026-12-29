@@ -55,6 +55,8 @@ Left as they are in this first slice. None of them changes a note.
 - **A folder named as a link** is followed to where it leads, which `add` and `inspect` show.
 - **An `id:` moved from one note to another** between two runs looks the same as a moved file, so the identity goes with the `id:`.
 - **A folder above the vault that can be passed through but not listed** refuses the vault.
+- **Whoever can write Mnemos's own folder** can still lead it elsewhere: a linked store folder is followed, and a store file can be swapped
+  between its check and its opening.
 - **A process killed between writing the record and the index** leaves the record one run ahead until the next `index`.
 
 ## Not chosen
