@@ -459,8 +459,9 @@ func (m *hookMerge) entry(raw json.RawMessage, spec hookSpec) (out json.RawMessa
 	if spec.Sub == "capture" && number && timeout != own && timeout < float64(spec.Timeout) {
 		warnings = append(warnings, fmt.Sprintf("%s hook: your timeout of %gs is shorter than the %ds the capture budget needs, so capture may be cut off mid-run; removing \"timeout\" from that hook and running init again sets the right one", spec.Sub, timeout, spec.Timeout))
 	}
-	for _, f := range fields {
-		if f.key != "type" && f.key != "command" && f.key != "timeout" {
+	for at, f := range fields {
+		// A repeated key counts once, with its last value.
+		if f.key != "type" && f.key != "command" && f.key != "timeout" && lastMember(fields, f.key) == at {
 			names = append(names, printable(f.key))
 			theirs = append(theirs, f.key+"="+string(f.value))
 		}

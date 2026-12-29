@@ -383,3 +383,14 @@ func TestInitShowsTheWarning(t *testing.T) {
 		t.Errorf("no warning shown:\n%s", all)
 	}
 }
+
+// Entries are told apart by the values that count, not by every one written.
+func TestEntriesThatDifferInTheValueThatCountsStay(t *testing.T) {
+	entry := func(a, b string) string {
+		return `{"hooks":[{"type":"command","command":"/new/bin/mnemos hook recall","timeout":15,"if":"` + a + `","if":"` + b + `"}]}`
+	}
+	path := settingsFile(t, `{"hooks":{"UserPromptSubmit":[`+entry("x", "y")+`,`+entry("y", "x")+`]}}`)
+	if got := apply(t, path, "recall"); got.Changed || len(entries(t, path, "UserPromptSubmit")) != 2 {
+		t.Errorf("%v", got.Notes)
+	}
+}
