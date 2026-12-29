@@ -70,6 +70,15 @@ func runVault(args []string, f Flags, out io.Writer) error {
 	if err != nil {
 		return err
 	}
+	// A flag a command would ignore is refused: it was meant for something.
+	switch {
+	case a.name != "" && sub != "add":
+		return errors.New("the --name flag belongs to vault add; to choose a vault use --vault")
+	case a.vault != "" && (sub == "add" || sub == "list" || sub == "inspect" || sub == "remove"):
+		return fmt.Errorf("vault %s takes no --vault flag", sub)
+	case a.backlinks && sub != "links":
+		return errors.New("the --backlinks flag belongs to vault links")
+	}
 	// A dry run writes nothing, so the commands that write refuse it.
 	switch sub {
 	case "add", "index", "move", "remove":
@@ -174,11 +183,7 @@ func runVault(args []string, f Flags, out io.Writer) error {
 		if err != nil {
 			return err
 		}
-		sources, err := store.Sources(v)
-		if err != nil {
-			return err
-		}
-		return show(map[string]any{"vault": v.Name, "report": r, "sources": sources}, func(p func(string, ...any)) {
+		return show(map[string]any{"vault": v.Name, "report": r, "sources": r.Sources}, func(p func(string, ...any)) {
 			p("%s: %d added, %d changed, %d removed, %d unchanged, %d skipped",
 				v.Name, len(r.Added), len(r.Changed), len(r.Removed), r.Unchanged, len(r.Skipped))
 			printSkips(p, r.Skipped)

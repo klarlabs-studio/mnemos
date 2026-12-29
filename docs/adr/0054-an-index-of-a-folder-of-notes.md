@@ -24,6 +24,7 @@ which link to which. A link is not a statement about the world, and two notes wi
 6. **What is left out** by default: hidden files, names that usually hold secrets, every symbolic link, files that are not regular or are
    over 10 MiB (notes over 2 MiB). Each is reported with a reason. The home folder, anything above it and the file system's root cannot be a vault. A folder
    is read through handles that cannot be led elsewhere by a link swapped in while reading.
+   That holds from the file system's root down, so a vault below a folder that can be passed through but not listed is refused.
 
 7. **What is code is decided by a Markdown parser** (goldmark v2, taken over v1 because v1 gets fixes only and v2 no longer
    slows down on unclosed links), so that a link in a code block or span is never taken for a link, also

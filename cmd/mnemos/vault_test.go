@@ -150,6 +150,14 @@ func TestVaultOutputAndArguments(t *testing.T) {
 			t.Error("a failed write was reported as success")
 		}
 	}
+	if _, err := vaultOut(t, Flags{Human: true}, "add", dir); err != nil {
+		t.Fatal(err)
+	}
+	for _, args := range [][]string{{"index", "--name", "missing"}, {"index", "--backlinks"}, {"list", "--vault", "x"}, {"add", dir, "--vault", "x"}, {"remove", "notes", "--name", "x"}} {
+		if _, err := vaultOut(t, Flags{Human: true}, args...); err == nil || !strings.Contains(err.Error(), "flag") {
+			t.Errorf("%v: %v", args, err)
+		}
+	}
 	for _, args := range [][]string{{"links", "a.md", "--vault", "--backlinks"}, {"add", dir, "--name", "--vault"}} {
 		if _, err := vaultOut(t, Flags{Human: true}, args...); err == nil || !strings.Contains(err.Error(), "flag") {
 			t.Errorf("%v: %v", args, err)

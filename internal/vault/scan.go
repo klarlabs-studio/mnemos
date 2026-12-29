@@ -347,7 +347,7 @@ func (s *scanner) parse(body []byte) (n Note, ok bool) {
 //
 // A folder above that may be passed through and not listed cannot be opened,
 // and below it a swap could not be seen: such a path is refused.
-func openFolder(dir string, beforePart func(string)) (*os.Root, error) {
+func openFolder(dir string, beforePart func(string)) (found *os.Root, err error) {
 	sep := string(filepath.Separator)
 	at := filepath.VolumeName(dir) + sep
 	current, err := os.OpenRoot(at)
@@ -355,7 +355,7 @@ func openFolder(dir string, beforePart func(string)) (*os.Root, error) {
 		return nil, err
 	}
 	defer func() {
-		if err != nil && current != nil {
+		if found == nil && current != nil {
 			_ = current.Close()
 		}
 	}()

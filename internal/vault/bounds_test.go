@@ -2,6 +2,7 @@ package vault
 
 import (
 	"errors"
+	"fmt"
 	"os"
 	"path/filepath"
 	"reflect"
@@ -527,5 +528,31 @@ func TestAFailedSaveKeepsTheRecord(t *testing.T) {
 	}
 	if got := read(t, s.recordPath(v)); got != rec {
 		t.Errorf("the record ran ahead of the index:\n%s", got)
+	}
+}
+
+// Hard-wrapped notes break a link's label over lines.
+func TestALabelOverTwoLines(t *testing.T) {
+	body := "é see [the long\nname](a.md) and [[b]]\n\n[not\n\na link](c.md)\n[x](d.md)\n"
+	links := ParseNote([]byte(body)).Links
+	var got []string
+	for _, l := range links {
+		got = append(got, fmt.Sprintf("%s@%d:%d", l.Target, l.Line, l.Column))
+		if body[l.Offset:l.Offset+len(l.Raw)] != l.Raw {
+			t.Errorf("offset of %s", l.Target)
+		}
+	}
+	if want := []string{"a.md@1:7", "b@2:17", "d.md@7:1"}; !reflect.DeepEqual(got, want) {
+		t.Errorf("%v, want %v", got, want)
+	}
+}
+
+func TestIndexReturnsTheSourcesOfItsOwnRun(t *testing.T) {
+	dir := t.TempDir()
+	write(t, dir, "a.md", "x")
+	s, v := newVault(t, dir)
+	r := index(t, s, v)
+	if len(r.Sources) != 1 || r.Sources[0].Path != "a.md" || r.Sources[0].ID == "" {
+		t.Errorf("sources = %+v", r.Sources)
 	}
 }

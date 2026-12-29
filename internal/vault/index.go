@@ -47,6 +47,8 @@ type Report struct {
 	CaseClashes  [][]string          `json:"case_clashes,omitempty"`
 	// Notes whose front matter could not be read.
 	BadProperties []string `json:"bad_properties,omitempty"`
+	// Sources are the files as this run indexed them, by path.
+	Sources []Source `json:"-"`
 }
 
 // indexVersion is the format of the index file. An index of any other is
@@ -173,6 +175,10 @@ func (s *Store) Index(v Vault, opts Options) (Report, error) {
 		current[p] = entry
 	}
 	compare(&report, previous, current)
+	for _, entry := range current {
+		report.Sources = append(report.Sources, entry.source)
+	}
+	sort.Slice(report.Sources, func(i, j int) bool { return report.Sources[i].Path < report.Sources[j].Path })
 	report.Skipped = scanned.Skipped
 	// The record first: it is what a rebuild needs. Should the index then not
 	// be saved, the record goes back to what the index still says.

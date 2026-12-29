@@ -63,15 +63,27 @@ func ParseNote(body []byte) Note {
 	if n.Title == "" {
 		n.Title = heading
 	}
+	// Paragraph by paragraph: a link's label may wrap onto the next line, and
+	// never reaches over an empty one.
+	start, first := 0, line+1
+	flush := func(end int) {
+		if end > start {
+			n.Links = append(n.Links, blockLinks(text[start:end], plain[start:end], first, offset+start)...)
+		}
+	}
 	for at := 0; at < len(text); {
 		end := len(text)
 		if nl := strings.IndexByte(text[at:], '\n'); nl >= 0 {
 			end = at + nl + 1
 		}
 		line++
-		n.Links = append(n.Links, lineLinks(text[at:end], plain[at:end], line, offset+at)...)
+		if strings.TrimSpace(text[at:end]) == "" {
+			flush(at)
+			start, first = end, line+1
+		}
 		at = end
 	}
+	flush(len(text))
 	return n
 }
 
@@ -196,10 +208,10 @@ func scalar(n yaml.Node) string {
 	return strings.TrimSpace(n.Value)
 }
 
-func lineLinks(l, plain string, line, start int) []Link {
+func blockLinks(l, plain string, line, start int) []Link {
 	var out []Link
 	add := func(at int, link Link) {
-		link.Line, link.Offset = line, start+at
+		link.Offset = start + at
 		// Copies: a slice would keep the whole note in memory.
 		link.Raw, link.Target = strings.Clone(link.Raw), strings.Clone(link.Target)
 		link.Anchor, link.Label = strings.Clone(link.Anchor), strings.Clone(link.Label)
@@ -256,12 +268,17 @@ func lineLinks(l, plain string, line, start int) []Link {
 	}
 	markdown(0, len(plain))
 	sort.Slice(out, func(i, j int) bool { return out[i].Offset < out[j].Offset })
-	// Columns in one pass over the line, however many links it holds.
+	// Lines and columns in one pass over the block, however many links it holds.
 	counted, column := 0, 1
 	for i := range out {
 		at := out[i].Offset - start
-		column += utf8.RuneCountInString(l[counted:at])
-		counted, out[i].Column = at, column
+		passed := l[counted:at]
+		if nl := strings.LastIndexByte(passed, '\n'); nl >= 0 {
+			line += strings.Count(passed, "\n")
+			passed, column = passed[nl+1:], 1
+		}
+		column += utf8.RuneCountInString(passed)
+		counted, out[i].Line, out[i].Column = at, line, column
 	}
 	return out
 }
