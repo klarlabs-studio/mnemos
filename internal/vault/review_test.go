@@ -360,3 +360,22 @@ func TestALongLineOfLinksIsReadAtOnce(t *testing.T) {
 		t.Errorf("took %v", d)
 	}
 }
+
+// On a file system that ignores case, two spellings are one folder.
+func TestOneFolderIsOneVaultHoweverSpelled(t *testing.T) {
+	dir := filepath.Join(t.TempDir(), "Notes")
+	if err := os.Mkdir(dir, 0o750); err != nil {
+		t.Fatal(err)
+	}
+	other := filepath.Join(filepath.Dir(dir), "notes")
+	if _, err := os.Stat(other); err != nil {
+		t.Skip("this file system tells the spellings apart")
+	}
+	s := Open(filepath.Join(t.TempDir(), "vaults"))
+	if _, err := s.Add(dir, "a"); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.Add(other, "b"); err == nil {
+		t.Error("one folder was added twice")
+	}
+}

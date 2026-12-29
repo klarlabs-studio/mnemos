@@ -161,8 +161,13 @@ func (s *Store) Add(dir, name string) (Vault, error) {
 	if err != nil {
 		return Vault{}, err
 	}
+	added, err := os.Stat(root)
+	if err != nil {
+		return Vault{}, err
+	}
 	for _, v := range list {
-		if v.Root == root {
+		// The same folder under another spelling is the same vault.
+		if other, err := os.Stat(v.Root); v.Root == root || (err == nil && os.SameFile(added, other)) {
 			return Vault{}, fmt.Errorf("%s is already the vault %q", dir, v.Name)
 		}
 		if v.Name == name {
