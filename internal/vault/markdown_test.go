@@ -2,6 +2,7 @@ package vault
 
 import (
 	"reflect"
+	"runtime"
 	"strings"
 	"testing"
 	"time"
@@ -76,5 +77,32 @@ func TestALargeNoteIsLeftOut(t *testing.T) {
 	}
 	if !reflect.DeepEqual(paths(got.Files), []string{"big.pdf", "ok.md"}) || reasons(got.Skipped) != "big.md=too_large" {
 		t.Errorf("%v %v", paths(got.Files), got.Skipped)
+	}
+}
+
+// The YAML library's own decoding compares every pair of keys.
+func TestAHeaderOfRepeatedKeysCostsLittle(t *testing.T) {
+	for name, keys := range map[string]string{
+		"within the bound": strings.Repeat("a:\n", 5_000),
+		"beyond it":        strings.Repeat("a:\n", 300_000),
+	} {
+		var before, after runtime.MemStats
+		runtime.ReadMemStats(&before)
+		n := ParseNote([]byte("---\nid: x\n" + keys + "---\n[[y]]\n"))
+		runtime.ReadMemStats(&after)
+		if used := (after.TotalAlloc - before.TotalAlloc) >> 20; used > 100 {
+			t.Errorf("%s: %d MiB allocated", name, used)
+		}
+		if !n.BadProperties || n.ID != "" || len(n.Links) != 1 {
+			t.Errorf("%s: bad=%v id=%q links=%d", name, n.BadProperties, n.ID, len(n.Links))
+		}
+	}
+	for _, header := range []string{"id: a\nid: b\n", "- a list\n"} {
+		if n := ParseNote([]byte("---\n" + header + "---\n")); !n.BadProperties || n.ID != "" {
+			t.Errorf("%q: %+v", header, n)
+		}
+	}
+	if n := ParseNote([]byte("---\n# only a comment\n---\n")); n.BadProperties {
+		t.Error("an empty header is not a bad one")
 	}
 }

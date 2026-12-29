@@ -52,12 +52,8 @@ func ParseNote(body []byte) Note {
 		offset, text = len(text)-len(rest), rest
 	}
 	if front, rest, ok := frontMatter(text); ok {
-		var p map[string]yaml.Node
-		if yaml.Unmarshal([]byte(front), &p) == nil {
-			n.ID, n.Type, n.Title = scalar(p["id"]), scalar(p["type"]), scalar(p["title"])
-		} else {
-			n.BadProperties = true
-		}
+		p, ok := properties(front)
+		n.ID, n.Type, n.Title, n.BadProperties = scalar(p["id"]), scalar(p["type"]), scalar(p["title"]), !ok
 		head := text[:len(text)-len(rest)]
 		offset += len(head)
 		line = strings.Count(head, "\n")
@@ -158,6 +154,34 @@ func frontMatter(text string) (front, rest string, ok bool) {
 		i = next
 	}
 	return "", text, false
+}
+
+// maxHeader bounds the front matter that is read.
+const maxHeader = 64 << 10
+
+// properties reads front matter without the library's decoding into a map,
+// which compares every pair of keys and keeps an error for each repeat.
+func properties(front string) (map[string]yaml.Node, bool) {
+	var doc yaml.Node
+	if len(front) > maxHeader || yaml.Unmarshal([]byte(front), &doc) != nil {
+		return nil, false
+	}
+	if len(doc.Content) == 0 {
+		return nil, true // nothing but comments
+	}
+	m := doc.Content[0]
+	if m.Kind != yaml.MappingNode {
+		return nil, m.Tag == "!!null"
+	}
+	out := make(map[string]yaml.Node, len(m.Content)/2)
+	for i := 0; i+1 < len(m.Content); i += 2 {
+		key := m.Content[i].Value
+		if _, twice := out[key]; twice {
+			return nil, false
+		}
+		out[key] = *m.Content[i+1]
+	}
+	return out, true
 }
 
 // scalar is a property as it is written, so that a date stays the text it is.
