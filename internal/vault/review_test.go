@@ -1,6 +1,7 @@
 package vault
 
 import (
+	"errors"
 	"os"
 	"path/filepath"
 	"reflect"
@@ -112,8 +113,10 @@ func TestRemoveLeavesNothingBehind(t *testing.T) {
 	if err := s.Remove(v); err != nil {
 		t.Fatal(err)
 	}
-	left, _ := filepath.Glob(filepath.Join(s.dir, v.ID+"*"))
-	if len(left) != 0 || strings.Join(left, "") != "" {
+	// The lock file stays: removing one that another process may hold would
+	// let two writers in.
+	left, _ := filepath.Glob(filepath.Join(s.dir, v.ID+".[dr]*"))
+	if len(left) != 0 {
 		t.Errorf("left: %v", left)
 	}
 	if _, err := os.Stat(filepath.Join(dir, "a.md")); err != nil {
@@ -377,5 +380,18 @@ func TestOneFolderIsOneVaultHoweverSpelled(t *testing.T) {
 	}
 	if _, err := s.Add(other, "b"); err == nil {
 		t.Error("one folder was added twice")
+	}
+}
+
+// A lock file that is unlinked can be held twice.
+func TestAFailedRemoveKeepsTheLockFile(t *testing.T) {
+	dir := t.TempDir()
+	write(t, dir, "a.md", "x")
+	s, v := newVault(t, dir)
+	index(t, s, v)
+	s.failRegistry = errors.New("disk full")
+	_ = s.Remove(v)
+	if _, err := os.Stat(filepath.Join(s.dir, v.ID+".lock")); err != nil {
+		t.Error(err)
 	}
 }

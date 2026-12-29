@@ -41,7 +41,7 @@ func parseVaultArgs(args []string) (vaultArgs, error) {
 		// An unset shell variable must not mean "the only vault".
 		case arg == "" || (strings.HasPrefix(arg, "--") && i+1 < len(args) && args[i+1] == ""):
 			return a, errors.New("an argument is empty; use: " + vaultUsage)
-		case (arg == "--name" || arg == "--vault") && i+1 < len(args):
+		case (arg == "--name" || arg == "--vault") && i+1 < len(args) && !strings.HasPrefix(args[i+1], "-"):
 			i++
 			if arg == "--name" {
 				a.name = args[i]
@@ -85,15 +85,18 @@ func runVault(args []string, f Flags, out io.Writer) error {
 		}
 		// Names and link text come from files: nothing of theirs may steer
 		// the terminal.
+		var failed error
 		text(func(format string, values ...any) {
 			for i, value := range values {
 				if s, ok := value.(string); ok {
 					values[i] = clean(s)
 				}
 			}
-			_, _ = fmt.Fprintf(out, format+"\n", values...)
+			if _, err := fmt.Fprintf(out, format+"\n", values...); err != nil && failed == nil {
+				failed = err
+			}
 		})
-		return nil
+		return failed
 	}
 	want := func(n int) error {
 		if len(a.rest) != n {
@@ -152,8 +155,8 @@ func runVault(args []string, f Flags, out io.Writer) error {
 		for _, file := range got.Files {
 			files = append(files, file.Path)
 		}
-		return show(map[string]any{"files": files, "skipped": got.Skipped}, func(p func(string, ...any)) {
-			p("%d to index, %d skipped; nothing written", len(files), len(got.Skipped))
+		return show(map[string]any{"root": root, "files": files, "skipped": got.Skipped}, func(p func(string, ...any)) {
+			p("%s: %d to index, %d skipped; nothing written", root, len(files), len(got.Skipped))
 			for _, file := range files {
 				p("  %s", file)
 			}

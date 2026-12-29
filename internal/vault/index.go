@@ -174,11 +174,23 @@ func (s *Store) Index(v Vault, opts Options) (Report, error) {
 	}
 	compare(&report, previous, current)
 	report.Skipped = scanned.Skipped
-	// The record first: it is what a rebuild needs.
+	// The record first: it is what a rebuild needs. Should the index then not
+	// be saved, the record goes back to what the index still says.
+	before, err := s.readRecord(v)
+	if err != nil {
+		return report, err
+	}
 	if err := s.writeRecord(v, rec); err != nil {
 		return report, err
 	}
-	return report, save(db, current, report)
+	err = s.failSave
+	if err == nil {
+		err = save(db, current, report)
+	}
+	if err != nil {
+		return report, errors.Join(err, s.writeRecord(v, before))
+	}
+	return report, nil
 }
 
 // keptFor reports whether a path's last indexed state stays: it, or a folder
@@ -416,18 +428,27 @@ func (s *Store) Links(v Vault, p string, back bool) ([]Edge, error) {
 		return nil, err
 	}
 	defer func() { _ = db.Close() }()
+	// One transaction: the file that is found and its links are of one run.
+	tx, err := db.Begin()
+	if err != nil {
+		return nil, err
+	}
+	defer func() { _ = tx.Rollback() }()
 	var known int
-	if err := db.QueryRow(`SELECT COUNT(*) FROM sources WHERE path = ?`, p).Scan(&known); err != nil {
+	if err := tx.QueryRow(`SELECT COUNT(*) FROM sources WHERE path = ?`, p).Scan(&known); err != nil {
 		return nil, err
 	}
 	if known == 0 {
 		return nil, errors.New("no indexed file at that path (paths are relative to the vault)")
 	}
+	if s.between != nil {
+		s.between()
+	}
 	column := "source"
 	if back {
 		column = "resolved"
 	}
-	return edges(db, `WHERE l.`+column+` = ?`, p)
+	return edges(tx, `WHERE l.`+column+` = ?`, p)
 }
 
 func edges(db querier, where string, args ...any) ([]Edge, error) {

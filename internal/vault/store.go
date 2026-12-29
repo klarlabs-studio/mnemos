@@ -33,6 +33,7 @@ type Store struct {
 	opening      func() // for tests: between finding an index and opening it
 	between      func() // for tests: between the two reads of Check
 	failRegistry error  // for tests
+	failSave     error  // for tests
 }
 
 // Open uses dir for the store. Nothing is created until something is written.
@@ -179,6 +180,12 @@ func (s *Store) Add(dir, name string) (Vault, error) {
 		return Vault{}, err
 	}
 	defer unlock()
+	// What could not be indexed is not registered.
+	folder, err := openFolder(root, nil)
+	if err != nil {
+		return Vault{}, err
+	}
+	_ = folder.Close()
 	// The index must never lie inside what it indexes.
 	if store, err := filepath.EvalSymlinks(s.dir); err == nil && within(store, root) {
 		return Vault{}, fmt.Errorf("%s holds the folder where mnemos keeps its indexes", dir)
@@ -219,11 +226,9 @@ func (s *Store) Remove(v Vault) error {
 	if err != nil {
 		return err
 	}
-	// The lock file goes last and unheld: Windows cannot remove an open file.
-	defer func() {
-		release()
-		_ = os.Remove(filepath.Join(s.dir, v.ID+".lock"))
-	}()
+	// The lock file stays: once unlinked, one process could hold the old file
+	// and another a new one at the same path.
+	defer release()
 	unlock, err := s.lock("vaults")
 	if err != nil {
 		return err

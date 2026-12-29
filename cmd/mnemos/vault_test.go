@@ -3,6 +3,7 @@ package main
 import (
 	"bytes"
 	"encoding/json"
+	"errors"
 	"os"
 	"path/filepath"
 	"runtime"
@@ -118,5 +119,40 @@ func TestVaultDryRunWritesNothing(t *testing.T) {
 	}
 	if out, err := vaultOut(t, dry, "list"); err != nil || !strings.Contains(out, "notes") {
 		t.Errorf("list --dry-run: %v %s", err, out)
+	}
+}
+
+type full struct{}
+
+func (full) Write([]byte) (int, error) { return 0, errors.New("disk full") }
+
+func TestVaultOutputAndArguments(t *testing.T) {
+	home := t.TempDir()
+	t.Setenv("HOME", home)
+	t.Setenv("XDG_DATA_HOME", filepath.Join(home, "data"))
+	dir := filepath.Join(home, "notes")
+	if err := os.MkdirAll(dir, 0o750); err != nil {
+		t.Fatal(err)
+	}
+	link := filepath.Join(home, "linked")
+	if err := os.Symlink(dir, link); err != nil {
+		t.Skip("no symbolic links here")
+	}
+	real, err := filepath.EvalSymlinks(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if out, err := vaultOut(t, Flags{Human: true}, "inspect", link); err != nil || !strings.Contains(out, real) {
+		t.Errorf("inspect does not say which folder it read: %v %s", err, out)
+	}
+	for _, f := range []Flags{{Human: true}, {JSON: true}} {
+		if err := runVault([]string{"inspect", dir}, f, full{}); err == nil {
+			t.Error("a failed write was reported as success")
+		}
+	}
+	for _, args := range [][]string{{"links", "a.md", "--vault", "--backlinks"}, {"add", dir, "--name", "--vault"}} {
+		if _, err := vaultOut(t, Flags{Human: true}, args...); err == nil || !strings.Contains(err.Error(), "flag") {
+			t.Errorf("%v: %v", args, err)
+		}
 	}
 }

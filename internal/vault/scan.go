@@ -345,9 +345,8 @@ func (s *scanner) parse(body []byte) (n Note, ok bool) {
 // link, or was swapped between its check and its open, is refused, however
 // the swaps are timed.
 //
-// A folder that may be passed through and not listed, as some home folders'
-// parents are, cannot be opened on its own. It is not ours to change either,
-// so what is below it is checked and opened by its full path.
+// A folder above that may be passed through and not listed cannot be opened,
+// and below it a swap could not be seen: such a path is refused.
 func openFolder(dir string, beforePart func(string)) (*os.Root, error) {
 	sep := string(filepath.Separator)
 	at := filepath.VolumeName(dir) + sep
@@ -361,47 +360,30 @@ func openFolder(dir string, beforePart func(string)) (*os.Root, error) {
 		}
 	}()
 	parts := strings.FieldsFunc(strings.TrimPrefix(filepath.Clean(dir), at), func(r rune) bool { return r == filepath.Separator })
-	for i, part := range parts {
+	for _, part := range parts {
 		at = filepath.Join(at, part)
-		var listed fs.FileInfo
-		if current != nil {
-			listed, err = current.Lstat(part)
-		} else {
-			listed, err = os.Lstat(at)
-		}
+		listed, err := current.Lstat(part)
 		if err != nil {
 			return nil, err
 		}
 		if beforePart != nil {
 			beforePart(at)
 		}
-		var next *os.Root
-		switch {
-		case !listed.IsDir():
-			err = errReplaced
-		case current != nil:
-			next, err = current.OpenRoot(part + "/.")
-		default:
-			next, err = os.OpenRoot(at)
+		if !listed.IsDir() {
+			return nil, fmt.Errorf("%s: %w", dir, errReplaced)
 		}
-		if errors.Is(err, os.ErrPermission) && i < len(parts)-1 {
-			next, err = nil, nil
-		}
-		if err == nil && next != nil {
-			if opened, errStat := next.Stat("."); errStat != nil || !os.SameFile(listed, opened) {
-				_ = next.Close()
-				err = errReplaced
-			}
+		next, err := current.OpenRoot(part + "/.")
+		if errors.Is(err, os.ErrPermission) {
+			return nil, fmt.Errorf("%s cannot be listed, so the path to the vault cannot be checked: %w", at, err)
 		}
 		if err != nil {
-			if errors.Is(err, errReplaced) {
-				err = fmt.Errorf("%s: %w", dir, err)
-			}
 			return nil, err
 		}
-		if current != nil {
-			_ = current.Close()
+		if opened, err := next.Stat("."); err != nil || !os.SameFile(listed, opened) {
+			_ = next.Close()
+			return nil, fmt.Errorf("%s: %w", dir, errReplaced)
 		}
+		_ = current.Close()
 		current = next
 	}
 	return current, nil

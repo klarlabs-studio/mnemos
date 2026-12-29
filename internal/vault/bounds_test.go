@@ -264,7 +264,7 @@ func TestAReaderRacingRemoveLeavesNothing(t *testing.T) {
 	if _, err := s.Check(v); err == nil {
 		t.Error("checked a removed vault")
 	}
-	if left, _ := filepath.Glob(filepath.Join(s.dir, v.ID+"*")); len(left) != 0 {
+	if left, _ := filepath.Glob(filepath.Join(s.dir, v.ID+".[dr]*")); len(left) != 0 {
 		t.Errorf("left: %v", left)
 	}
 }
@@ -456,7 +456,8 @@ func TestAnAncestorSwappedWhileItIsOpened(t *testing.T) {
 	}
 }
 
-// A home folder may be passed through and not listed.
+// Below a folder that cannot be listed a swap cannot be seen, so such a path
+// is refused, when the vault is added.
 func TestAnAncestorThatCannotBeListed(t *testing.T) {
 	base := filepath.Join(t.TempDir(), "closed")
 	write(t, base, "notes/a.md", "x")
@@ -464,8 +465,67 @@ func TestAnAncestorThatCannotBeListed(t *testing.T) {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { _ = os.Chmod(base, 0o700) }) //nolint:gosec // the test's own folder
-	got, err := Scan(filepath.Join(base, "notes"), Options{})
-	if err != nil || len(got.Files) != 1 {
-		t.Errorf("%v %v", paths(got.Files), err)
+	if f, err := os.Open(base); err == nil {
+		_ = f.Close()
+		t.Skip("this user can list it anyway")
+	}
+	notes := filepath.Join(base, "notes")
+	_, errScan := Scan(notes, Options{})
+	_, errAdd := Open(filepath.Join(t.TempDir(), "vaults")).Add(notes, "n")
+	for _, err := range []error{errScan, errAdd} {
+		if err == nil || !strings.Contains(err.Error(), "cannot be listed") {
+			t.Errorf("err = %v", err)
+		}
+	}
+}
+
+func TestLinksShowsOneRun(t *testing.T) {
+	dir := t.TempDir()
+	write(t, dir, "a.md", "[[b]]")
+	write(t, dir, "b.md", "x")
+	s, v := newVault(t, dir)
+	index(t, s, v)
+	done := make(chan error, 1)
+	s.between = func() {
+		if err := os.Remove(filepath.Join(dir, "a.md")); err != nil {
+			t.Fatal(err)
+		}
+		go func() { _, err := s.Index(v, Options{}); done <- err }()
+		time.Sleep(500 * time.Millisecond)
+	}
+	got, err := s.Links(v, "a.md", false)
+	if err != nil || len(got) != 1 {
+		t.Errorf("the note was found and then had no links: %v %v", got, err)
+	}
+	select {
+	case err := <-done:
+		if err != nil {
+			t.Error(err)
+		}
+	case <-time.After(parseLimit):
+		t.Error("no run was started")
+	}
+}
+
+func TestNestedParenthesesInADestination(t *testing.T) {
+	got := targets(ParseNote([]byte("[n](Plan(foo(bar)).md) [m](a(b(c(d)))).md)\n")))
+	if len(got) == 0 || got[0] != "Plan(foo(bar)).md" {
+		t.Errorf("targets = %q", got)
+	}
+}
+
+func TestAFailedSaveKeepsTheRecord(t *testing.T) {
+	dir := t.TempDir()
+	write(t, dir, "z.md", "---\nid: A\n---\n")
+	s, v := newVault(t, dir)
+	index(t, s, v)
+	rec := read(t, s.recordPath(v))
+	write(t, dir, "z.md", "no id now")
+	s.failSave = errors.New("disk full")
+	if _, err := s.Index(v, Options{}); err == nil {
+		t.Fatal("saved")
+	}
+	if got := read(t, s.recordPath(v)); got != rec {
+		t.Errorf("the record ran ahead of the index:\n%s", got)
 	}
 }
