@@ -23,7 +23,10 @@ type record struct {
 	Retired  []string          `json:"retired,omitempty"`
 }
 
-type claim struct{ path, explicit string }
+type claim struct {
+	path, explicit string
+	unread         bool // its properties could not be read: its id: is not known to be gone
+}
 
 // vaultPath reads a typed path the way a scan writes paths: relative to the
 // vault, with "/", cleaned and in NFC.
@@ -153,7 +156,9 @@ func (r *record) assign(vaultID string, files []claim) map[string]string {
 	carried, carries := map[string]bool{}, map[string]string{}
 	for _, f := range files {
 		carried[f.explicit] = true // also while a copy makes it count for none
-		carries[out[f.path]] = explicit(f)
+		if !f.unread {
+			carries[out[f.path]] = explicit(f)
+		}
 	}
 	for value, id := range r.Explicit {
 		if now, here := carries[id]; here && now != value && !carried[value] {

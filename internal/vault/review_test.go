@@ -293,3 +293,22 @@ func TestNoVaultSaysHowToAddOne(t *testing.T) {
 		t.Errorf("err = %v", err)
 	}
 }
+
+func TestAHeaderThatCannotBeReadKeepsTheID(t *testing.T) {
+	dir := t.TempDir()
+	write(t, dir, "z.md", "---\nid: A\n---\n")
+	s, v := newVault(t, dir)
+	index(t, s, v)
+	first := ids(t, s, v)["z.md"]
+	write(t, dir, "z.md", "---\ntitle: Re: plan\nid: A\n---\n")
+	r := index(t, s, v)
+	if !reflect.DeepEqual(r.BadProperties, []string{"z.md"}) || ids(t, s, v)["z.md"] != first {
+		t.Errorf("report %+v", r.BadProperties)
+	}
+	write(t, dir, "z.md", "---\nid: A\n---\n")
+	move(t, dir, "z.md", "renamed.md")
+	index(t, s, v)
+	if ids(t, s, v)["renamed.md"] != first {
+		t.Error("the id: no longer keeps the note's identity")
+	}
+}

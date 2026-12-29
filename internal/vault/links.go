@@ -30,6 +30,7 @@ type Link struct {
 type Note struct {
 	ID, Type, Title string
 	Links           []Link
+	BadProperties   bool // front matter that could not be read
 }
 
 var (
@@ -51,6 +52,8 @@ func ParseNote(body []byte) Note {
 		var p map[string]yaml.Node
 		if yaml.Unmarshal([]byte(front), &p) == nil {
 			n.ID, n.Type, n.Title = scalar(p["id"]), scalar(p["type"]), scalar(p["title"])
+		} else {
+			n.BadProperties = true
 		}
 		head := text[:len(text)-len(rest)]
 		offset += len(head)

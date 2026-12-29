@@ -279,6 +279,9 @@ func printReportProblems(p func(string, ...any), r vault.Report) {
 	for _, id := range ids {
 		p("  the id %s is in several files, so it counts for none: %s", id, strings.Join(r.DuplicateIDs[id], ", "))
 	}
+	for _, p2 := range r.BadProperties {
+		p("  the front matter of %s cannot be read", p2)
+	}
 	for _, clash := range r.CaseClashes {
 		p("  paths differ only in case: %s", strings.Join(clash, ", "))
 	}

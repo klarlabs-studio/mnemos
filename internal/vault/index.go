@@ -43,6 +43,8 @@ type Report struct {
 	Skipped      []Skip              `json:"skipped"`
 	DuplicateIDs map[string][]string `json:"duplicate_ids,omitempty"`
 	CaseClashes  [][]string          `json:"case_clashes,omitempty"`
+	// Notes whose front matter could not be read.
+	BadProperties []string `json:"bad_properties,omitempty"`
 }
 
 const schema = `
@@ -80,6 +82,7 @@ func (s *Store) db(v Vault) (*sql.DB, error) {
 type indexed struct {
 	source Source
 	links  []Link
+	unread bool
 }
 
 // Index reads the vault and replaces its index in one transaction. A file that
@@ -126,6 +129,9 @@ func (s *Store) Index(v Vault, opts Options) (Report, error) {
 		if f.Note {
 			n := ParseNote(f.Body)
 			entry.source.Type, entry.source.Title, entry.source.Explicit, entry.links = n.Type, n.Title, n.ID, n.Links
+			if entry.unread = n.BadProperties; entry.unread {
+				report.BadProperties = append(report.BadProperties, f.Path)
+			}
 			if entry.source.Title == "" {
 				entry.source.Title = strings.TrimSuffix(path.Base(f.Path), path.Ext(f.Path))
 			}
@@ -138,7 +144,7 @@ func (s *Store) Index(v Vault, opts Options) (Report, error) {
 		}
 	}
 	for p, entry := range current {
-		claims = append(claims, claim{p, entry.source.Explicit})
+		claims = append(claims, claim{p, entry.source.Explicit, entry.unread})
 	}
 	report.DuplicateIDs = duplicates(claims)
 	ids := rec.assign(v.ID, claims)
