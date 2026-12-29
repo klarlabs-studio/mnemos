@@ -235,13 +235,39 @@ func TestABackupTakesAFreeName(t *testing.T) {
 	}
 }
 
-// In a group shared with another program the matcher stays as it is, so an
-// entry there does not stand for one that fires on more occasions.
-func TestAnOldMatcherInASharedGroupStandsForNothingElse(t *testing.T) {
-	path := settingsFile(t, `{"hooks":{"SessionStart":[{"matcher":"startup|resume","hooks":[{"type":"command","command":"/x"},{"type":"command","command":"/new/bin/mnemos hook brief","timeout":25}]},{"matcher":"startup|resume|clear|compact","hooks":[{"type":"command","command":"/new/bin/mnemos hook brief","timeout":25}]}]}}`)
+// A group shared with another program keeps its matcher, so an entry that
+// needs today's moves to a group of its own, with what the user put on it.
+func TestAnOldMatcherInASharedGroupMovesOursOut(t *testing.T) {
+	shared := `{"matcher":"startup|resume","hooks":[{"type":"command","command":"/x"},{"type":"command","command":"/new/bin/mnemos hook brief","timeout":25,"if":"y"}]}`
+	path := settingsFile(t, `{"hooks":{"SessionStart":[`+shared+`]}}`)
 	got := apply(t, path, "brief")
-	if len(entries(t, path, "SessionStart")) != 3 || got.Changed {
+	wantEntries(t, path, "SessionStart",
+		`{"command":"/x","matcher":"startup|resume","type":"command"}`,
+		`{"command":"/new/bin/mnemos hook brief","if":"y","matcher":"startup|resume|clear|compact","timeout":25,"type":"command"}`)
+	said(t, got, "its own group")
+}
+
+// The last of a repeated matcher is the one that counts.
+func TestTheMatcherThatCountsDecidesWhatIsADuplicate(t *testing.T) {
+	path := settingsFile(t, `{"hooks":{"SessionStart":[{"matcher":"startup|resume","matcher":"startup","hooks":[{"type":"command","command":"/new/bin/mnemos hook brief","timeout":25}]},{"matcher":"startup|resume|clear|compact","hooks":[{"type":"command","command":"/new/bin/mnemos hook brief","timeout":25}]}]}}`)
+	if got := apply(t, path, "brief"); got.Changed || len(entries(t, path, "SessionStart")) != 2 {
 		t.Errorf("%v %v", got.Notes, entries(t, path, "SessionStart"))
+	}
+}
+
+// Only a command hook runs a command.
+func TestAnEntryThatCannotRunDoesNotCount(t *testing.T) {
+	path := settingsFile(t, `{"hooks":{"UserPromptSubmit":[{"hooks":[{"type":"prompt","command":"/new/bin/mnemos hook recall"}]}]}}`)
+	apply(t, path, "recall")
+	wantEntries(t, path, "UserPromptSubmit",
+		`{"command":"/new/bin/mnemos hook recall","type":"prompt"}`,
+		`{"command":"/new/bin/mnemos hook recall","timeout":15,"type":"command"}`)
+}
+
+func TestAnEventNameIsPrintedSafely(t *testing.T) {
+	path := settingsFile(t, `{"hooks":{"Odd\n[ok] done":[{"hooks":[{"type":"command","command":"/new/bin/mnemos hook recall"}]}]}}`)
+	if all := strings.Join(apply(t, path, "recall").Notes, "|"); strings.Contains(all, "\n") {
+		t.Errorf("%q", all)
 	}
 }
 

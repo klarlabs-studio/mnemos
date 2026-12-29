@@ -207,6 +207,16 @@ func installHooks(settingsPath, bin, dsn string, specs []hookSpec, inlineDSN boo
 		}
 		hooks[event] = kept
 	}
+	for _, moved := range m.moved {
+		group, err := encodeJSON(struct {
+			Matcher string            `json:"matcher,omitempty"`
+			Hooks   []json.RawMessage `json:"hooks"`
+		}{moved.spec.Matcher, []json.RawMessage{moved.entry}})
+		if err != nil {
+			return result, err
+		}
+		hooks[moved.spec.Event] = append(hooks[moved.spec.Event], group)
+	}
 	for i, spec := range specs {
 		if m.have[i] != nil {
 			continue
@@ -251,8 +261,15 @@ type hookMerge struct {
 	inlineDSN bool
 	specs     []hookSpec
 	have      map[int]map[string]bool // by spec: the user's additions of the entries kept
+	moved     []movedEntry            // entries that need a group of their own
 	changed   bool
 	notes     []string
+}
+
+// movedEntry is one of ours taken out of a group it shared.
+type movedEntry struct {
+	spec  hookSpec
+	entry json.RawMessage
 }
 
 func (m *hookMerge) note(format string, args ...any) {
@@ -281,11 +298,13 @@ var (
 // ours returns the sub-command of an entry that is one of ours.
 func (m *hookMerge) ours(raw json.RawMessage) (sub string, ok bool) {
 	var h struct {
+		Type    string `json:"type"`
 		Command string `json:"command"`
 		Args    []any  `json:"args"`
 	}
-	// We never write args, so a hook that has them is not ours.
-	if json.Unmarshal(raw, &h) != nil || h.Args != nil || !isMnemosHookCommand(h.Command, m.bin) {
+	// We never write args, so a hook that has them is not ours, and only a
+	// command hook runs its command.
+	if json.Unmarshal(raw, &h) != nil || h.Type != "command" || h.Args != nil || !isMnemosHookCommand(h.Command, m.bin) {
 		return "", false
 	}
 	sub = ourCommand.FindStringSubmatch(h.Command)[2]
@@ -320,7 +339,7 @@ func (m *hookMerge) group(event string, group json.RawMessage) (json.RawMessage,
 		i := slices.IndexFunc(m.specs, func(s hookSpec) bool { return s.Event == event && s.Sub == sub })
 		if i < 0 {
 			changed = true
-			m.note("%s hook on %s: removed", sub, event)
+			m.note("%s hook on %s: removed", sub, printable(event))
 			continue
 		}
 		entry, additions, updated, notes, err := m.entry(raw, m.specs[i])
@@ -329,7 +348,7 @@ func (m *hookMerge) group(event string, group json.RawMessage) (json.RawMessage,
 		}
 		// Entries are one and the same only if they also fire on the same
 		// occasions.
-		key := matcherOf(members, m.specs[i], !foreign) + "\x00" + additions
+		key := matcherOf(members, m.specs[i]) + "\x00" + additions
 		if m.have[i] == nil {
 			m.have[i] = map[string]bool{}
 		} else if m.have[i][key] {
@@ -340,6 +359,13 @@ func (m *hookMerge) group(event string, group json.RawMessage) (json.RawMessage,
 		m.have[i][key] = true
 		m.notes = append(m.notes, notes...)
 		changed = changed || updated
+		// The matcher of a shared group is not ours to change.
+		if foreign && outdated(members, m.specs[i]) {
+			changed = true
+			m.moved = append(m.moved, movedEntry{m.specs[i], entry})
+			m.note("%s hook: moved to its own group, so that it fires on %s", sub, m.specs[i].Matcher)
+			continue
+		}
 		kept, mine = append(kept, entry), append(mine, i)
 	}
 	// The matcher is ours to set only where the group holds nothing but ours.
@@ -385,13 +411,7 @@ func (m *hookMerge) entry(raw json.RawMessage, spec hookSpec) (out json.RawMessa
 		}
 		updated = true
 		// A repeated key counts with its last value, so that one is changed.
-		last := -1
-		for i, f := range fields {
-			if f.key == key {
-				last = i
-			}
-		}
-		if last >= 0 {
+		if last := lastMember(fields, key); last >= 0 {
 			fields[last].value = value
 		} else {
 			fields = append(fields, member{key, value})
@@ -456,24 +476,45 @@ func (m *hookMerge) entry(raw json.RawMessage, spec hookSpec) (out json.RawMessa
 	return out, strings.Join(theirs, "\n"), true, notes, err
 }
 
-// matcherOf is a group's matcher, with one an earlier init wrote read as
-// today's.
-func matcherOf(members []member, spec hookSpec, ours bool) string {
-	at := slices.IndexFunc(members, func(f member) bool { return f.key == "matcher" })
+// lastMember is the field that counts where a key is repeated, -1 if none.
+func lastMember(members []member, key string) int {
+	for i := len(members) - 1; i >= 0; i-- {
+		if members[i].key == key {
+			return i
+		}
+	}
+	return -1
+}
+
+// groupMatcher is a group's matcher; one that is not a string is returned as
+// written.
+func groupMatcher(members []member) string {
+	at := lastMember(members, "matcher")
 	have := ""
 	if at >= 0 && json.Unmarshal(members[at].value, &have) != nil {
 		return string(members[at].value)
 	}
-	if ours && slices.Contains(ownMatchers[spec.Sub], have) {
+	return have
+}
+
+// outdated says whether the group's matcher is one an earlier init wrote.
+func outdated(members []member, spec hookSpec) bool {
+	return slices.Contains(ownMatchers[spec.Sub], groupMatcher(members))
+}
+
+// matcherOf is a group's matcher, with an outdated one read as today's: its
+// entry is brought to that.
+func matcherOf(members []member, spec hookSpec) string {
+	if outdated(members, spec) {
 		return spec.Matcher
 	}
-	return have
+	return groupMatcher(members)
 }
 
 // matcher replaces a matcher an earlier init wrote with today's, and keeps one
 // the user chose.
 func (m *hookMerge) matcher(members *[]member, spec hookSpec) (changed bool, err error) {
-	at := slices.IndexFunc(*members, func(f member) bool { return f.key == "matcher" })
+	at := lastMember(*members, "matcher")
 	have := ""
 	if at >= 0 && json.Unmarshal((*members)[at].value, &have) != nil {
 		return false, nil
@@ -603,6 +644,10 @@ func backupAndWrite(path string, was []byte, top map[string]json.RawMessage) (ba
 	}
 	if backup, err = backupNew(path, was); err != nil {
 		return "", err
+	}
+	// Looked at again: saving the backup takes a moment.
+	if now, err := os.ReadFile(path); err != nil || !bytes.Equal(now, was) { //nolint:gosec // operator's settings path
+		return backup, fmt.Errorf("%s was changed while init was running; nothing was written (run it again)", path)
 	}
 	return backup, writeSettings(path, top)
 }
