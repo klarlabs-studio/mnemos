@@ -297,17 +297,16 @@ var (
 
 // ours returns the sub-command of an entry that is one of ours.
 func (m *hookMerge) ours(raw json.RawMessage) (sub string, ok bool) {
-	var h struct {
-		Type    string `json:"type"`
-		Command string `json:"command"`
-		Args    []any  `json:"args"`
-	}
+	f := exactFields(raw)
+	var kind, command string
 	// We never write args, so a hook that has them is not ours, and only a
 	// command hook runs its command.
-	if json.Unmarshal(raw, &h) != nil || h.Type != "command" || h.Args != nil || !isMnemosHookCommand(h.Command, m.bin) {
+	_, args := f["args"]
+	if args || json.Unmarshal(f["type"], &kind) != nil || kind != "command" ||
+		json.Unmarshal(f["command"], &command) != nil || !isMnemosHookCommand(command, m.bin) {
 		return "", false
 	}
-	sub = ourCommand.FindStringSubmatch(h.Command)[2]
+	sub = ourCommand.FindStringSubmatch(command)[2]
 	if today, old := subNames[sub]; old {
 		sub = today
 	}
@@ -321,7 +320,7 @@ func (m *hookMerge) group(event string, group json.RawMessage) (json.RawMessage,
 	if !ok {
 		return group, nil
 	}
-	at := slices.IndexFunc(members, func(f member) bool { return f.key == "hooks" })
+	at := lastMember(members, "hooks")
 	var all []json.RawMessage
 	if at < 0 || json.Unmarshal(members[at].value, &all) != nil {
 		return group, nil
@@ -376,7 +375,7 @@ func (m *hookMerge) group(event string, group json.RawMessage) (json.RawMessage,
 		}
 		if moved {
 			changed = true
-			at = slices.IndexFunc(members, func(f member) bool { return f.key == "hooks" })
+			at = lastMember(members, "hooks")
 		}
 	}
 	if !changed {
@@ -418,17 +417,16 @@ func (m *hookMerge) entry(raw json.RawMessage, spec hookSpec) (out json.RawMessa
 		}
 		return nil
 	}
-	var have struct {
-		Command string          `json:"command"`
-		Timeout json.RawMessage `json:"timeout"`
-	}
-	if err := json.Unmarshal(raw, &have); err != nil {
+	exact := exactFields(raw)
+	var command string
+	if json.Unmarshal(exact["command"], &command) != nil {
 		return raw, "", false, nil, nil
 	}
+	given := exact["timeout"]
 	var timeout float64
-	missing := len(have.Timeout) == 0 || string(have.Timeout) == "null"
-	number := !missing && json.Unmarshal(have.Timeout, &timeout) == nil
-	if want := buildHookCommand(m.bin, m.dsn, spec.Sub, m.inlineDSN); have.Command != want {
+	missing := len(given) == 0 || string(given) == "null"
+	number := !missing && json.Unmarshal(given, &timeout) == nil
+	if want := buildHookCommand(m.bin, m.dsn, spec.Sub, m.inlineDSN); command != want {
 		if err := set("command", want); err != nil {
 			return nil, "", false, nil, err
 		}
@@ -454,7 +452,7 @@ func (m *hookMerge) entry(raw json.RawMessage, spec hookSpec) (out json.RawMessa
 		}
 	case !number:
 		say("kept your timeout, which is not a number")
-		theirs = append(theirs, "timeout="+string(have.Timeout))
+		theirs = append(theirs, "timeout="+string(given))
 	case timeout != float64(spec.Timeout):
 		say("kept your timeout of %gs (mnemos would set %ds)", timeout, spec.Timeout)
 		theirs = append(theirs, fmt.Sprintf("timeout=%g", timeout))
@@ -500,6 +498,21 @@ func groupMatcher(members []member) string {
 // outdated says whether the group's matcher is one an earlier init wrote.
 func outdated(members []member, spec hookSpec) bool {
 	return slices.Contains(ownMatchers[spec.Sub], groupMatcher(members))
+}
+
+// exactFields are an object's fields by their exact names, the last of a
+// repeated one counting, as Claude Code reads them. Decoding into a struct
+// would also take "Command" for "command".
+func exactFields(raw json.RawMessage) map[string]json.RawMessage {
+	fields := map[string]json.RawMessage{}
+	members, ok := objectMembers(raw)
+	if !ok {
+		return fields
+	}
+	for _, f := range members {
+		fields[f.key] = f.value
+	}
+	return fields
 }
 
 // matcherOf is a group's matcher, with an outdated one read as today's: its

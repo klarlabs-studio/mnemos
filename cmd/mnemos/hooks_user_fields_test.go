@@ -311,3 +311,17 @@ func TestASettingsFileChangedMeanwhileIsNotReplaced(t *testing.T) {
 		t.Errorf("%s", data)
 	}
 }
+
+// Keys are read as Claude Code reads them: exactly, the last one counting.
+func TestKeysAreReadAsWritten(t *testing.T) {
+	path := settingsFile(t, `{"hooks":{"UserPromptSubmit":[{"hooks":[{"type":"command","command":"/old/mnemos hook recall","Command":"/x","timeout":15}]}]}}`)
+	apply(t, path, "recall")
+	if again := apply(t, path, "recall"); again.Changed {
+		t.Errorf("rewritten every run: %v", again.Notes)
+	}
+	path = settingsFile(t, `{"hooks":{"UserPromptSubmit":[{"hooks":[{"type":"command","command":"/new/bin/mnemos hook recall","timeout":15}],"hooks":[]}]}}`)
+	apply(t, path, "recall")
+	if got := entries(t, path, "UserPromptSubmit"); len(got) != 1 {
+		t.Errorf("no runnable hook: %v", got)
+	}
+}
