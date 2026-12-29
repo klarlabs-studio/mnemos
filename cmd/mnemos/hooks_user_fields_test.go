@@ -394,3 +394,11 @@ func TestEntriesThatDifferInTheValueThatCountsStay(t *testing.T) {
 		t.Errorf("%v", got.Notes)
 	}
 }
+
+// A matcher that is no string is not the string it looks like.
+func TestAMalformedMatcherStandsForNothingElse(t *testing.T) {
+	path := settingsFile(t, `{"hooks":{"UserPromptSubmit":[{"matcher":123,"hooks":[{"type":"command","command":"/new/bin/mnemos hook recall","timeout":15}]},{"matcher":"123","hooks":[{"type":"command","command":"/new/bin/mnemos hook recall","timeout":15}]}]}}`)
+	if got := apply(t, path, "recall"); got.Changed {
+		t.Errorf("%v", got.Notes)
+	}
+}

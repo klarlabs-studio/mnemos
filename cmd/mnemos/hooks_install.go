@@ -493,7 +493,7 @@ func groupMatcher(members []member) string {
 	at := lastMember(members, "matcher")
 	have := ""
 	if at >= 0 && json.Unmarshal(members[at].value, &have) != nil {
-		return string(members[at].value)
+		return "\x00" + string(members[at].value) // never equal to a string
 	}
 	return have
 }
