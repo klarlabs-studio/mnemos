@@ -249,7 +249,7 @@ func runVault(args []string, f Flags, out io.Writer) error {
 				p("recorded %s -> %s; run: mnemos vault index %s", pair[0], pair[1], v.Name)
 			}
 			for _, pair := range already {
-				p("nothing to record for %s -> %s: the new path is already known by its id:", pair[0], pair[1])
+				p("nothing to record for %s -> %s: an index run already followed the file", pair[0], pair[1])
 			}
 		})
 	case "remove":

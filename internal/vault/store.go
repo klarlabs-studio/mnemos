@@ -28,9 +28,11 @@ type Vault struct {
 // Store keeps the registry and, per vault, the index, the record and the lock,
 // all in one folder that only the user can read.
 type Store struct {
-	dir     string
-	DryRun  bool   // nothing is written, also not to bring an index up to date
-	opening func() // for tests: between finding an index and opening it
+	dir          string
+	DryRun       bool   // nothing is written, also not to bring an index up to date
+	opening      func() // for tests: between finding an index and opening it
+	between      func() // for tests: between the two reads of Check
+	failRegistry error  // for tests
 }
 
 // Open uses dir for the store. Nothing is created until something is written.
@@ -237,12 +239,20 @@ func (s *Store) Remove(v Vault) error {
 			kept = append(kept, other)
 		}
 	}
+	// The registry first: should it fail, nothing of the vault is lost. Files
+	// left behind by a later failure belong to no vault.
+	if s.failRegistry != nil {
+		return s.failRegistry
+	}
+	if err := writeJSON(s.registryPath(), registry{Vaults: kept}); err != nil {
+		return err
+	}
 	for _, p := range []string{s.indexPath(v), s.recordPath(v)} {
 		if err := os.Remove(p); err != nil && !errors.Is(err, os.ErrNotExist) {
 			return err
 		}
 	}
-	return writeJSON(s.registryPath(), registry{Vaults: kept})
+	return nil
 }
 
 // registered says whether the vault still is: it may have been removed while

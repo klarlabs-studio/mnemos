@@ -205,7 +205,21 @@ func lineLinks(l, plain string, line, start int) []Link {
 		link.Anchor, link.Label = strings.Clone(link.Anchor), strings.Clone(link.Label)
 		out = append(out, link)
 	}
+	// A bracket after an odd number of backslashes is text.
+	escaped := func(at int) bool {
+		n := 0
+		for at > n && l[at-n-1] == '\\' {
+			n++
+		}
+		return n%2 == 1
+	}
 	for _, m := range wikiLink.FindAllStringIndex(plain, -1) {
+		if escaped(m[0]) {
+			if l[m[0]] != '!' {
+				continue
+			}
+			m[0]++ // "\![[x]]" is "!" and a link
+		}
 		raw := l[m[0]:m[1]]
 		inner := strings.TrimSuffix(strings.SplitN(raw, "[[", 2)[1], "]]")
 		target, label, _ := strings.Cut(inner, "|")
@@ -220,6 +234,12 @@ func lineLinks(l, plain string, line, start int) []Link {
 		for _, m := range mdLink.FindAllStringSubmatchIndex(plain[from:to], -1) {
 			at, raw := from+m[0], l[from+m[0]:from+m[1]]
 			markdown(from+m[2], from+m[3]) // a linked picture is two links
+			if escaped(at) {
+				if raw[0] != '!' {
+					continue
+				}
+				at, raw = at+1, raw[1:]
+			}
 			dest := strings.Trim(l[from+m[4]:from+m[5]], "<>")
 			if scheme.MatchString(dest) || strings.HasPrefix(dest, "//") {
 				continue

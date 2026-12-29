@@ -269,7 +269,12 @@ func load(db *sql.DB) (map[string]indexed, error) {
 	return out, err
 }
 
-func rows(db *sql.DB, each func(func(...any) error) error, query string, args ...any) error {
+// querier is a database or one transaction on it.
+type querier interface {
+	Query(query string, args ...any) (*sql.Rows, error)
+}
+
+func rows(db querier, each func(func(...any) error) error, query string, args ...any) error {
 	r, err := db.Query(query, args...)
 	if err != nil {
 		return err
@@ -425,7 +430,7 @@ func (s *Store) Links(v Vault, p string, back bool) ([]Edge, error) {
 	return edges(db, `WHERE l.`+column+` = ?`, p)
 }
 
-func edges(db *sql.DB, where string, args ...any) ([]Edge, error) {
+func edges(db querier, where string, args ...any) ([]Edge, error) {
 	var out []Edge
 	err := rows(db, func(scan func(...any) error) error {
 		var source, link, resolution string
@@ -460,7 +465,13 @@ func (s *Store) Check(v Vault) (Problems, error) {
 		return out, err
 	}
 	defer func() { _ = db.Close() }()
-	all, err := edges(db, "")
+	// One transaction: the findings and the report are of the same run.
+	tx, err := db.Begin()
+	if err != nil {
+		return out, err
+	}
+	defer func() { _ = tx.Rollback() }()
+	all, err := edges(tx, "")
 	if err != nil {
 		return out, err
 	}
@@ -473,8 +484,11 @@ func (s *Store) Check(v Vault) (Problems, error) {
 		case Explicit:
 		}
 	}
+	if s.between != nil {
+		s.between()
+	}
 	var body string
-	if err := db.QueryRow(`SELECT body FROM report WHERE id = 1`).Scan(&body); err != nil {
+	if err := tx.QueryRow(`SELECT body FROM report WHERE id = 1`).Scan(&body); err != nil {
 		return out, err
 	}
 	return out, json.Unmarshal([]byte(body), &out.Report)

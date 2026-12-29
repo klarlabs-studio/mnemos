@@ -80,6 +80,7 @@ type Options struct {
 	// part of its path may have become a link.
 	Resolved   bool
 	beforeRoot func()            // for tests
+	beforePart func(string)      // for tests
 	afterRoot  func()            // for tests
 	parse      func([]byte) Note // for tests
 
@@ -131,19 +132,25 @@ func Scan(dir string, opts Options) (Scanned, error) {
 	if opts.MaxSize == 0 {
 		opts.MaxSize = DefaultMaxSize
 	}
+	if !opts.Resolved {
+		abs, err := filepath.Abs(dir)
+		if err != nil {
+			return Scanned{}, err
+		}
+		if dir, err = filepath.EvalSymlinks(abs); err != nil {
+			return Scanned{}, err
+		}
+	}
 	if opts.beforeRoot != nil {
 		opts.beforeRoot()
 	}
-	root, err := os.OpenRoot(dir)
+	root, err := openFolder(dir, opts.beforePart)
 	if err != nil {
 		return Scanned{}, err
 	}
 	defer func() { _ = root.Close() }()
 	if opts.afterRoot != nil {
 		opts.afterRoot()
-	}
-	if err := stillThere(root, dir, opts.Resolved); err != nil {
-		return Scanned{}, err
 	}
 	s := &scanner{opts: opts}
 	if err := s.folder(root, ""); err != nil {
@@ -333,27 +340,71 @@ func (s *scanner) parse(body []byte) (n Note, ok bool) {
 	return ParseNote(body), true
 }
 
-// stillThere refuses a root that is not the folder its name leads to: it was
-// swapped for a link around the moment it was opened.
-func stillThere(root *os.Root, dir string, resolved bool) error {
-	opened, err := root.Stat(".")
+// openFolder opens dir, an absolute path without links, one folder at a time
+// from the top, each the way the folders inside a vault are opened: what is a
+// link, or was swapped between its check and its open, is refused, however
+// the swaps are timed.
+//
+// A folder that may be passed through and not listed, as some home folders'
+// parents are, cannot be opened on its own. It is not ours to change either,
+// so what is below it is checked and opened by its full path.
+func openFolder(dir string, beforePart func(string)) (*os.Root, error) {
+	sep := string(filepath.Separator)
+	at := filepath.VolumeName(dir) + sep
+	current, err := os.OpenRoot(at)
 	if err != nil {
-		return err
+		return nil, err
 	}
-	named, err := os.Lstat(dir)
-	if err != nil {
-		return err
-	}
-	changed := !os.SameFile(opened, named)
-	if resolved && !changed {
-		now, err := filepath.EvalSymlinks(dir)
-		if err != nil {
-			return err
+	defer func() {
+		if err != nil && current != nil {
+			_ = current.Close()
 		}
-		changed = now != dir
+	}()
+	parts := strings.FieldsFunc(strings.TrimPrefix(filepath.Clean(dir), at), func(r rune) bool { return r == filepath.Separator })
+	for i, part := range parts {
+		at = filepath.Join(at, part)
+		var listed fs.FileInfo
+		if current != nil {
+			listed, err = current.Lstat(part)
+		} else {
+			listed, err = os.Lstat(at)
+		}
+		if err != nil {
+			return nil, err
+		}
+		if beforePart != nil {
+			beforePart(at)
+		}
+		var next *os.Root
+		switch {
+		case !listed.IsDir():
+			err = errReplaced
+		case current != nil:
+			next, err = current.OpenRoot(part + "/.")
+		default:
+			next, err = os.OpenRoot(at)
+		}
+		if errors.Is(err, os.ErrPermission) && i < len(parts)-1 {
+			next, err = nil, nil
+		}
+		if err == nil && next != nil {
+			if opened, errStat := next.Stat("."); errStat != nil || !os.SameFile(listed, opened) {
+				_ = next.Close()
+				err = errReplaced
+			}
+		}
+		if err != nil {
+			if errors.Is(err, errReplaced) {
+				err = fmt.Errorf("%s: %w", dir, err)
+			}
+			return nil, err
+		}
+		if current != nil {
+			_ = current.Close()
+		}
+		current = next
 	}
-	if changed {
-		return fmt.Errorf("%s was replaced while it was opened; nothing was read", dir)
-	}
-	return nil
+	return current, nil
 }
+
+var errReplaced = errors.New("replaced while it was opened; nothing was read")

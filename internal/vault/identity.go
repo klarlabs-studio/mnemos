@@ -22,6 +22,9 @@ type record struct {
 	Paths    map[string]string `json:"paths"`
 	Explicit map[string]string `json:"explicit"`
 	Retired  []string          `json:"retired,omitempty"`
+	// Followed holds paths an index run saw a file leave by its id:, with
+	// that file's ID, so that recording the move later is not taken for a typo.
+	Followed map[string]string `json:"followed,omitempty"`
 }
 
 type claim struct {
@@ -45,6 +48,9 @@ func (r *record) init() {
 	}
 	if r.Explicit == nil {
 		r.Explicit = map[string]string{}
+	}
+	if r.Followed == nil {
+		r.Followed = map[string]string{}
 	}
 }
 
@@ -121,8 +127,16 @@ func (r *record) assign(vaultID string, files []claim) map[string]string {
 		}
 		return f.explicit
 	}
+	// A note whose header could not be read may still carry the id: it had, so
+	// no other note takes its ID.
+	held := map[string]string{}
 	for _, f := range files {
-		if id, known := r.Explicit[explicit(f)]; known && !claimed[id] {
+		if id, known := r.Paths[f.path]; known && f.unread && f.explicit == "" {
+			held[id] = f.path
+		}
+	}
+	for _, f := range files {
+		if id, known := r.Explicit[explicit(f)]; known && !claimed[id] && (held[id] == "" || held[id] == f.path) {
 			give(f.path, id)
 		}
 	}
@@ -144,11 +158,13 @@ func (r *record) assign(vaultID string, files []claim) map[string]string {
 	for path, id := range r.Paths {
 		if claimed[id] && out[path] != id {
 			delete(r.Paths, path)
+			r.Followed[path] = id
 		}
 	}
 	for _, f := range files {
 		r.Paths[f.path] = out[f.path]
-		if value := explicit(f); value != "" {
+		delete(r.Followed, f.path)
+		if value := explicit(f); value != "" && (held[r.Explicit[value]] == "" || held[r.Explicit[value]] == f.path) {
 			r.Explicit[value] = out[f.path]
 		}
 	}
@@ -172,7 +188,7 @@ func (r *record) assign(vaultID string, files []claim) map[string]string {
 
 // move records that the files at the first path of each pair are now at the
 // second. The pairs apply at once, so two files can swap. It returns the pairs
-// there was nothing to record for: the new path is already known by its id:.
+// there was nothing to record for: an index run already followed that file.
 func (r *record) move(pairs [][2]string) (already [][2]string, err error) {
 	r.init()
 	if len(pairs) == 0 {
@@ -187,13 +203,9 @@ func (r *record) move(pairs [][2]string) (already [][2]string, err error) {
 			pairs[i][j] = clean
 		}
 	}
-	byID := map[string]bool{}
-	for _, id := range r.Explicit {
-		byID[id] = true
-	}
 	var open [][2]string
 	for _, p := range pairs {
-		if _, known := r.Paths[p[0]]; !known && byID[r.Paths[p[1]]] {
+		if id, followed := r.Followed[p[0]]; followed && r.Paths[p[1]] == id {
 			already = append(already, p)
 			continue
 		}

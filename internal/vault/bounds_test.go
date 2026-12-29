@@ -1,6 +1,7 @@
 package vault
 
 import (
+	"errors"
 	"os"
 	"path/filepath"
 	"reflect"
@@ -8,6 +9,7 @@ import (
 	"strconv"
 	"strings"
 	"testing"
+	"time"
 )
 
 // The result of a scan must not hold the notes: a vault of any size is read.
@@ -325,5 +327,145 @@ func TestAParentSwappedForALinkIsNotFollowed(t *testing.T) {
 	}})
 	if err == nil {
 		t.Errorf("read %v", paths(got.Files))
+	}
+}
+
+func TestCheckShowsOneRun(t *testing.T) {
+	dir := t.TempDir()
+	write(t, dir, "a.md", "[[gone]]")
+	s, v := newVault(t, dir)
+	index(t, s, v)
+	index(t, s, v)
+	done := make(chan error, 1)
+	s.between = func() {
+		write(t, dir, "a.md", "no links")
+		write(t, dir, "new.md", "x")
+		go func() { _, err := s.Index(v, Options{}); done <- err }()
+		time.Sleep(500 * time.Millisecond)
+	}
+	got, err := s.Check(v)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := <-done; err != nil {
+		t.Errorf("the run that waited: %v", err)
+	}
+	if len(got.Unresolved) != 1 || len(got.Report.Added) != 0 {
+		t.Errorf("findings of one run with the report of another: %d unresolved, added %v", len(got.Unresolved), got.Report.Added)
+	}
+}
+
+func TestARemoveThatCannotBeRecordedDeletesNothing(t *testing.T) {
+	dir := t.TempDir()
+	write(t, dir, "a.md", "x")
+	s, v := newVault(t, dir)
+	index(t, s, v)
+	rec := read(t, s.recordPath(v))
+	s.failRegistry = errors.New("disk full")
+	if err := s.Remove(v); err == nil {
+		t.Fatal("removed")
+	}
+	if read(t, s.recordPath(v)) != rec {
+		t.Error("the record is gone")
+	}
+}
+
+func TestOnlyAFollowedMoveNeedsNoRecording(t *testing.T) {
+	dir := t.TempDir()
+	write(t, dir, "a.md", "---\nid: A\n---\n")
+	write(t, dir, "other.md", "---\nid: O\n---\n")
+	s, v := newVault(t, dir)
+	index(t, s, v)
+	move(t, dir, "a.md", "a2.md")
+	index(t, s, v)
+	for _, pair := range [][2]string{{"typo.md", "a2.md"}, {"a.md", "other.md"}} {
+		if _, err := s.Move(v, [][2]string{pair}); err == nil {
+			t.Errorf("%v was accepted", pair)
+		}
+	}
+	if already, err := s.Move(v, [][2]string{{"a.md", "a2.md"}}); err != nil || len(already) != 1 {
+		t.Errorf("%v %v", already, err)
+	}
+}
+
+func TestAnUnreadableHeaderKeepsItsIDFromAnotherNote(t *testing.T) {
+	dir := t.TempDir()
+	write(t, dir, "z.md", "---\nid: A\n---\n")
+	s, v := newVault(t, dir)
+	index(t, s, v)
+	first := ids(t, s, v)["z.md"]
+	write(t, dir, "z.md", "---\ntitle: Re: plan\nid: A\n---\n")
+	write(t, dir, "a.md", "---\nid: A\n---\n")
+	index(t, s, v)
+	if got := ids(t, s, v); got["z.md"] != first || got["a.md"] == first {
+		t.Fatalf("a took the ID: %v", got)
+	}
+	if err := os.Remove(filepath.Join(dir, "a.md")); err != nil {
+		t.Fatal(err)
+	}
+	write(t, dir, "z.md", "---\nid: A\n---\n")
+	move(t, dir, "z.md", "renamed.md")
+	index(t, s, v)
+	if ids(t, s, v)["renamed.md"] != first {
+		t.Error("the id: no longer leads to the note")
+	}
+}
+
+func TestEscapedBracketsAreNotLinks(t *testing.T) {
+	for body, want := range map[string][]string{
+		`\[[no]] [[yes]]`:         {"yes"},
+		`\\[[yes]]`:               {"yes"}, // an escaped backslash
+		`\[no](a.md) [yes](b.md)`: {"b.md"},
+		`\![yes](c.md)`:           {"c.md"},
+	} {
+		if got := targets(ParseNote([]byte(body))); !reflect.DeepEqual(got, want) {
+			t.Errorf("%q: %v, want %v", body, got, want)
+		}
+	}
+}
+
+// An ancestor swapped between its check and its open is refused, so no timing
+// of further swaps can make a later check agree with the wrong tree.
+func TestAnAncestorSwappedWhileItIsOpened(t *testing.T) {
+	outside := t.TempDir()
+	write(t, outside, "notes/private.md", "x")
+	base := filepath.Join(t.TempDir(), "p")
+	write(t, base, "notes/a.md", "x")
+	root, err := CheckRoot(filepath.Join(base, "notes"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	parent := filepath.Dir(root)
+	restore := func() {
+		_ = os.Remove(parent)
+		_ = os.Rename(parent+".moved", parent)
+	}
+	got, err := Scan(root, Options{Resolved: true, beforePart: func(part string) {
+		if part == parent {
+			if err := os.Rename(parent, parent+".moved"); err != nil {
+				t.Fatal(err)
+			}
+			if err := os.Symlink(outside, parent); err != nil {
+				t.Fatal(err)
+			}
+		}
+	}})
+	restore()
+	if err == nil {
+		t.Errorf("read %v", paths(got.Files))
+	}
+}
+
+// A home folder may be passed through and not listed.
+func TestAnAncestorThatCannotBeListed(t *testing.T) {
+	base := filepath.Join(t.TempDir(), "closed")
+	write(t, base, "notes/a.md", "x")
+	if err := os.Chmod(base, 0o100); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = os.Chmod(base, 0o700) }) //nolint:gosec // the test's own folder
+	got, err := Scan(filepath.Join(base, "notes"), Options{})
+	if err != nil || len(got.Files) != 1 {
+		t.Errorf("%v %v", paths(got.Files), err)
 	}
 }
