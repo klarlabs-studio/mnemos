@@ -14,6 +14,8 @@ notable changes.
   matcher of your own on a Mnemos hook stays, and `init` says what it changed and what it kept. Each
   run that changes the settings leaves a new backup of the file as it was (`.bak-mnemos`,
   `.bak-mnemos.2`, …). A run with nothing to change writes nothing.
+  One exception: a capture timeout of 300 s or more that no longer covers your capture budget is
+  raised to fit it, and `init` says from what.
 
 ### Added
 
