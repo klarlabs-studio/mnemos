@@ -279,3 +279,17 @@ func TestCheckAfterARunThatSavedNothing(t *testing.T) {
 		t.Errorf("err = %v", err)
 	}
 }
+
+func TestBracketsInALinkLabel(t *testing.T) {
+	got := targets(ParseNote([]byte("[see [1]](a.md) [![i [2]](p.png)](b.md) [plain] (c.md)\n")))
+	if !reflect.DeepEqual(got, []string{"a.md", "b.md", "p.png"}) {
+		t.Errorf("targets = %q", got)
+	}
+}
+
+func TestNoVaultSaysHowToAddOne(t *testing.T) {
+	s := Open(filepath.Join(t.TempDir(), "vaults"))
+	if _, err := s.Find(""); err == nil || !strings.Contains(err.Error(), "vault add") {
+		t.Errorf("err = %v", err)
+	}
+}

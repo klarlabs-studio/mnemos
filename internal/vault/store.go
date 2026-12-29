@@ -130,6 +130,9 @@ func (s *Store) Find(ref string) (Vault, error) {
 			return v, nil
 		}
 	}
+	if len(list) == 0 {
+		return Vault{}, errors.New("no vault is registered; add one with: mnemos vault add <dir>")
+	}
 	if ref == "" {
 		return Vault{}, fmt.Errorf("%d vaults are registered; name one with --vault", len(list))
 	}
