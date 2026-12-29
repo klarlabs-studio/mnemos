@@ -41,7 +41,7 @@ var (
 	mdLink   = regexp.MustCompile(`!?\[((?:[^\[\]]|!?\[(?:[^\[\]]|\[[^\[\]]*\])*\](?:\([^()]*\))?)*)\]\((<[^<>]*>|(?:\\[^\s]|[^()\\\s]|\((?:[^()\s]|\((?:[^()\s]|\([^()\s]*\))*\))*\))*)(?:\s+(?:"[^"]*"|'[^']*'|\([^()]*\)))?\)`)
 	escape   = regexp.MustCompile(`\\([!-/:-@\[-\x60{-~])`) // a backslash before punctuation
 	htmlTag  = regexp.MustCompile(`<[A-Za-z][A-Za-z0-9-]*(?:\s+[A-Za-z_:][A-Za-z0-9_.:-]*(?:\s*=\s*(?:"[^"]*"|'[^']*'|[^\s"'=<>\x60]+))?)*\s*/?>`)
-	quoted   = regexp.MustCompile(`"[^"]*"|'[^']*'`)
+	attrVal  = regexp.MustCompile(`=\s*(?:"[^"]*"|'[^']*'|[^\s"'=<>\x60]+)`)
 	scheme   = regexp.MustCompile(`^[A-Za-z][A-Za-z0-9+.-]*:`)
 )
 
@@ -187,7 +187,7 @@ func withoutCode(body string) (plain, heading string, blocks map[int]bool) {
 	return string(out), heading, blocks
 }
 
-// withoutAttributes blanks the quoted values in HTML tags, keeping positions.
+// withoutAttributes blanks the values of attributes in HTML tags, keeping positions.
 // The tags themselves stay: "<a b.md>" may be a link's destination.
 func withoutAttributes(plain string) string {
 	if !strings.Contains(plain, "<") {
@@ -195,7 +195,7 @@ func withoutAttributes(plain string) string {
 	}
 	out := []byte(plain)
 	for _, tag := range htmlTag.FindAllStringIndex(plain, -1) {
-		for _, value := range quoted.FindAllStringIndex(plain[tag[0]:tag[1]], -1) {
+		for _, value := range attrVal.FindAllStringIndex(plain[tag[0]:tag[1]], -1) {
 			for i := tag[0] + value[0]; i < tag[0]+value[1]; i++ {
 				if out[i] != '\n' && out[i] != '\r' {
 					out[i] = ' '

@@ -137,7 +137,7 @@ func TestLinksInCommentsAreNotLinks(t *testing.T) {
 }
 
 func TestLinksInTagAttributesAreNotLinks(t *testing.T) {
-	body := "<span title=\"[[no]]\">[[yes]]</span> <a href='[x](no.md)' data-x=\"1\">[a](yes.md)</a>\n" +
+	body := "<span title=\"[[no]]\">[[yes]]</span> <a href='[x](no.md)' data-x=1 data-y=[[no2]] data-z = [n](no3.md)>[a](yes.md)</a>\n" +
 		"[angle](<a b.md>) <!--> [[yes2]] <!-- c --> [[yes3]] a < b \"[[yes4]]\"\n"
 	want := []string{"yes", "yes.md", "a b.md", "yes2", "yes3", "yes4"}
 	if got := targets(ParseNote([]byte(body))); !reflect.DeepEqual(got, want) {

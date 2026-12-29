@@ -36,7 +36,8 @@ type claim struct {
 // vault, with "/", cleaned and in NFC.
 func vaultPath(typed string) (string, error) {
 	p := path.Clean(norm.NFC.String(filepath.ToSlash(typed)))
-	if typed == "" || p == "." || p == ".." || path.IsAbs(p) || strings.HasPrefix(p, "../") {
+	// A drive or a share (Windows) is a place of its own.
+	if typed == "" || filepath.VolumeName(typed) != "" || p == "." || p == ".." || path.IsAbs(p) || strings.HasPrefix(p, "../") {
 		return "", fmt.Errorf("%q is not a path inside the vault", typed)
 	}
 	return p, nil
