@@ -140,6 +140,7 @@ func (s *Store) Index(v Vault, opts Options) (Report, error) {
 	}
 	for p, old := range previous {
 		if _, ok := current[p]; !ok && keptFor(p, scanned.Skipped) {
+			old.unread = true // so nothing about it counts as gone
 			current[p] = old
 		}
 	}

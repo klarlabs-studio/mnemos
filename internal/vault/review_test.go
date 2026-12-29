@@ -312,3 +312,23 @@ func TestAHeaderThatCannotBeReadKeepsTheID(t *testing.T) {
 		t.Error("the id: no longer keeps the note's identity")
 	}
 }
+
+// A run that could not read the note at all must not forget it either.
+func TestANoteNotReadThisTimeKeepsItsID(t *testing.T) {
+	dir := t.TempDir()
+	write(t, dir, "z.md", "---\nid: A\n---\n")
+	s, v := newVault(t, dir)
+	index(t, s, v)
+	first := ids(t, s, v)["z.md"]
+	write(t, dir, "z.md", "---\ntitle: Re: plan\nid: A\n---\n")
+	index(t, s, v)
+	if _, err := s.Index(v, Options{beforeRead: func(string) { write(t, dir, "z.md", "changing while it is read") }}); err != nil {
+		t.Fatal(err)
+	}
+	write(t, dir, "z.md", "---\nid: A\n---\n")
+	move(t, dir, "z.md", "renamed.md")
+	index(t, s, v)
+	if ids(t, s, v)["renamed.md"] != first {
+		t.Error("the id: no longer keeps the note's identity")
+	}
+}
