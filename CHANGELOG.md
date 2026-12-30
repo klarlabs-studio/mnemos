@@ -11,10 +11,9 @@ notable changes.
 ### Fixed
 
 - **`mnemos vault` leaves out notes named for passwords (#673).** `passwords.md` was indexed. Names
-  with `password`, `passwd`, `passphrase`, `passwort`, `kennwort` or `zugangsdaten` are now left out
+  containing `password`, `passwd`, `passphrase`, `passwort`, `kennwort` or `zugangsdaten` are now left out
   and listed like other secret names; the next `vault index` removes those already indexed. A note
-  about the topic can be let in with `mnemos vault include <file>`. A password word run together with
-  another (`Passwortliste`) is not recognised.
+  about the topic can be let in with `mnemos vault include <file>`.
 
 ## [0.145.0] — 2026-12-29
 

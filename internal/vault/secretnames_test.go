@@ -16,13 +16,16 @@ func TestNamesThatSpeakOfPasswordsAreLeftOut(t *testing.T) {
 		"myPassword.md", "router password 2.md", "password2.md", "passwd.md", "pass-wd.md", "passphrase.md", "Pass Phrases.md",
 		"passwort.md", "WLAN-Passwort.md", "Passworte.md", "alte Passwörter.md", "alte Passwo\u0308rter.md", "passwoerter.md",
 		"Kennwort.md", "Kennworte.md", "Kennworten.md", "kenn_wort.md", "Kennwörter.md", "Zugangsdaten.md", "zugangs-daten.md", "Zugangs Daten.md",
-		"passwords.pdf", "passwords",
+		"passwords.pdf", "passwords", "myPass word.md",
+		// Written in one piece the word counts anywhere in a name.
+		"Passwortliste.md", "Wlanpasswort.md", "mypasswords.md", "Passwörterliste.md", "Passwoerterliste.md", "Passwo\u0308rterliste.md",
+		"Kennwortliste.md", "Hauptkennwoerter.md", "Hauptkennwörter.md", "meinezugangsdaten2.md", "serverpassphrases.md", "rootpasswd.md",
 	}
 	in := []string{
 		"compass.md", "passage.md", "compass word.md", "word pass.md", "pass the salt.md", "passport.md", "daten.md",
 		"zugang.md", "Kennzahlen.md", "pass.word.md", "pass, word by word.md",
-		// One word to the eye: only whole word parts count (ADR 0054).
-		"Passwortliste.md", "Wlanpasswort.md",
+		// With something between, only whole word parts count.
+		"compass wort.md", "pass wordsmith.md", "Zugangs Datenblatt.md",
 	}
 	for _, name := range out {
 		if got := skipByName(name); got != SecretName {

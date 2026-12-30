@@ -323,19 +323,29 @@ func skipByName(name string) Reason {
 	return ""
 }
 
-// passwordName finds the words for a password, in English and German, as whole
-// word parts: "pass" in "compass word" is no part of one. What belongs to such
-// a word may be written with "-", "_" or blanks between.
-var passwordName = regexp.MustCompile(`(?:^|\P{L})(?:pass[-_\t\p{Z}]*(?:words?|wds?|phrases?|wort(?:e|es|en|s)?|w(?:ö|oe)rtern?)|` +
-	`kenn[-_\t\p{Z}]*(?:wort(?:e|es|en|s)?|w(?:ö|oe)rtern?)|zugangs[-_\t\p{Z}]*daten)(?:\P{L}|$)`)
+// The words for a password, in English and German. Written in one piece they
+// are long enough to count anywhere in a name: Wlanpasswort.
+var passwordWords = []string{
+	"password", "passwd", "passphrase", "passwort", "passwoert", "passwört",
+	"kennwort", "kennwoert", "kennwört", "zugangsdaten",
+}
+
+// splitPasswordName finds them written with "-", "_" or blanks inside, there
+// as whole word parts only: "pass" in "compass word" is no part of one.
+var splitPasswordName = regexp.MustCompile(`(?:^|\P{L})(?:pass[-_\t\p{Z}]+(?:words?|wds?|phrases?|wort(?:e|es|en|s)?|w(?:ö|oe)rtern?)|` +
+	`kenn[-_\t\p{Z}]+(?:wort(?:e|es|en|s)?|w(?:ö|oe)rtern?)|zugangs[-_\t\p{Z}]+daten)(?:\P{L}|$)`)
 
 var camelHump = regexp.MustCompile(`(\p{Ll})(\p{Lu})`)
 
 func namesAPassword(name string) bool {
 	name = norm.NFC.String(name) // macOS stores "ö" as two characters
-	// A capital inside a name starts a word part too: myPassword.
-	return passwordName.MatchString(strings.ToLower(name)) ||
-		passwordName.MatchString(strings.ToLower(camelHump.ReplaceAllString(name, "$1 $2")))
+	low := strings.ToLower(name)
+	if slices.ContainsFunc(passwordWords, func(word string) bool { return strings.Contains(low, word) }) {
+		return true
+	}
+	// A capital inside a name starts a word part too: myPass word.
+	return splitPasswordName.MatchString(low) ||
+		splitPasswordName.MatchString(strings.ToLower(camelHump.ReplaceAllString(name, "$1 $2")))
 }
 
 func isNote(name string) bool {
