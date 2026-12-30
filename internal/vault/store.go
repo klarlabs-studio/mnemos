@@ -415,7 +415,7 @@ func (s *Store) setInclude(v Vault, p string, change func(Vault, string) ([]stri
 		return v, err
 	}
 	include, err := change(v, p)
-	if err != nil {
+	if err != nil || slices.Equal(include, v.Include) {
 		return v, err
 	}
 	unlock, err := s.lock("vaults")

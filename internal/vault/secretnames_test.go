@@ -125,6 +125,16 @@ func TestLettingANoteInByName(t *testing.T) {
 		t.Errorf("twice: %v %v", v.Include, err)
 	}
 
+	// Nothing to change needs no lock on the registry of all vaults.
+	held, err := s.lock("vaults")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.Include(v, "topics/password managers.md"); err != nil {
+		t.Errorf("asked again while the registry is in use: %v", err)
+	}
+	held()
+
 	for p, why := range map[string]string{
 		"topics/*.md":                  "no indexed file",
 		"topics/old password.md":       "no such file",
