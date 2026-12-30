@@ -181,7 +181,11 @@ func runVault(args []string, f Flags, out io.Writer) error {
 			return err
 		}
 		for _, v := range list {
-			if there, err := os.Lstat(v.Root); err == nil && os.SameFile(here, there) {
+			// A root that index would refuse lends its list to nothing.
+			if at, err := vault.CheckRoot(v.Root); err != nil || at != v.Root {
+				continue
+			}
+			if there, err := os.Stat(v.Root); err == nil && os.SameFile(here, there) {
 				include = v.Include
 			}
 		}

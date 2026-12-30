@@ -224,6 +224,24 @@ func TestVaultInclude(t *testing.T) {
 	if err := os.Rename(moved, dir); err != nil {
 		t.Fatal(err)
 	}
+	// The same when a folder above the vault became a link.
+	deep := filepath.Join(home, "above", "deep")
+	if err := os.MkdirAll(deep, 0o750); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(deep, "passwords.md"), []byte("x\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	run("deep", "add", deep)
+	run("passwords.md", "include", "passwords.md", "--vault", "deep")
+	elsewhere := filepath.Join(home, "elsewhere")
+	if err := os.Rename(filepath.Join(home, "above"), elsewhere); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink(elsewhere, filepath.Join(home, "above")); err == nil {
+		run("0 to index", "inspect", filepath.Join(elsewhere, "deep"))
+	}
+	run("removed", "remove", "deep")
 	run("passwords.md", "include", "passwords.md", "--remove")
 	run("1 removed", "index")
 	if _, err := vaultOut(t, human, "index", "--remove"); err == nil {

@@ -18,6 +18,7 @@ import (
 	"slices"
 	"sort"
 	"strings"
+	"unicode"
 	"unicode/utf8"
 
 	"golang.org/x/text/unicode/norm"
@@ -335,8 +336,19 @@ var passwordWords = []string{
 var splitPasswordName = regexp.MustCompile(`(?:^|\P{L})(?:pass[-_\t\p{Z}]+(?:words?|wds?|phrases?|wort(?:e|es|en|s)?|w(?:ö|oe)rt(?:e|er|ern)?)|` +
 	`kenn[-_\t\p{Z}]+(?:wort(?:e|es|en|s)?|w(?:ö|oe)rt(?:e|er|ern)?)|zugangs[-_\t\p{Z}]+daten)(?:\P{L}|$)`)
 
-// camelHump is where a capital starts a word: myPass, WLANPass.
-var camelHump = regexp.MustCompile(`(\p{Ll})(\p{Lu})|(\p{Lu})(\p{Lu}\p{Ll})`)
+// humps puts a blank where a capital starts a word: myPass, WLANPass.
+func humps(name string) string {
+	runes := []rune(name)
+	var out strings.Builder
+	for i, r := range runes {
+		if i > 0 && unicode.IsUpper(r) && (unicode.IsLower(runes[i-1]) ||
+			unicode.IsUpper(runes[i-1]) && i+1 < len(runes) && unicode.IsLower(runes[i+1])) {
+			out.WriteByte(' ')
+		}
+		out.WriteRune(r)
+	}
+	return out.String()
+}
 
 func namesAPassword(name string) bool {
 	name = norm.NFC.String(name) // macOS stores "ö" as two characters
@@ -346,7 +358,7 @@ func namesAPassword(name string) bool {
 	}
 	// A capital inside a name starts a word part too.
 	return splitPasswordName.MatchString(low) ||
-		splitPasswordName.MatchString(strings.ToLower(camelHump.ReplaceAllString(name, "$1$3 $2$4")))
+		splitPasswordName.MatchString(strings.ToLower(humps(name)))
 }
 
 func isNote(name string) bool {
