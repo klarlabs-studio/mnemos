@@ -13,7 +13,7 @@ func TestNamesThatSpeakOfPasswordsAreLeftOut(t *testing.T) {
 		"passwords.md", "Password.md", "PASSWORDS.md", "pass-word list.md", "pass_word.md", "Pass Word.md", "PassWords.md",
 		"myPassword.md", "router password 2.md", "password2.md", "passwd.md", "pass-wd.md", "passphrase.md", "Pass Phrases.md",
 		"passwort.md", "WLAN-Passwort.md", "Passworte.md", "alte Passwörter.md", "alte Passwo\u0308rter.md", "passwoerter.md",
-		"Kennwort.md", "kenn_wort.md", "Kennwörter.md", "Zugangsdaten.md", "zugangs-daten.md", "Zugangs Daten.md",
+		"Kennwort.md", "Kennworte.md", "Kennworten.md", "kenn_wort.md", "Kennwörter.md", "Zugangsdaten.md", "zugangs-daten.md", "Zugangs Daten.md",
 		"passwords.pdf", "passwords",
 	}
 	in := []string{
@@ -45,6 +45,24 @@ func TestANameThatIsNowLeftOutGoesFromTheIndex(t *testing.T) {
 		t.Fatal(err)
 	}
 	index(t, s, v)
+	// What an earlier run left behind in free pages, as 0.145.0 did.
+	old, err := s.openDB(v)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, q := range []string{
+		`CREATE TABLE old (body TEXT)`, `INSERT INTO old VALUES (replace(hex(zeroblob(3000)), '00', 'axolotl '))`, `DROP TABLE old`,
+	} {
+		if _, err := old.Exec(q); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := old.Close(); err != nil {
+		t.Fatal(err)
+	}
+	if stored, err := os.ReadFile(s.indexPath(v)); err != nil || !bytes.Contains(stored, []byte("axolotl")) {
+		t.Fatalf("nothing left behind to clear: %v", err)
+	}
 	if got := links(t, s, v, "passwords.md", false); len(got) != 1 {
 		t.Fatalf("let in, its links are read: %v", got)
 	}
@@ -68,7 +86,7 @@ func TestANameThatIsNowLeftOutGoesFromTheIndex(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	for _, text := range []string{"zebracrossing", "The Vintage Router"} {
+	for _, text := range []string{"zebracrossing", "The Vintage Router", "axolotl"} {
 		if bytes.Contains(stored, []byte(text)) {
 			t.Errorf("the index file still holds %q", text)
 		}

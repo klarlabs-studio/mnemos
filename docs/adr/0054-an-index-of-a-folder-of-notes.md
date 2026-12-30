@@ -32,7 +32,7 @@ which link to which. A link is not a statement about the world, and two notes wi
 
    A note about such a topic is let in one by one: `vault include <file>`, taken back with `--remove`. The exact path is kept in the
    vault's entry; there are no patterns. A folder left out stays out with all that is in it. A note that is left out on a later run is
-   removed from the index, and its text is overwritten in the index file. The home folder, anything above it and the file system's root cannot be a vault. A folder
+   removed from the index, and every run rewrites the index file so that nothing removed stays readable in it. The home folder, anything above it and the file system's root cannot be a vault. A folder
    is read through handles that cannot be led elsewhere by a link swapped in while reading.
    That holds from the file system's root down, so a vault below a folder that can be passed through but not listed is refused.
 
