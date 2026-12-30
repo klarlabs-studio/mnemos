@@ -10,7 +10,7 @@ Mnemos is the **local-first evidence layer** of the cognitive stack (Mnemos → 
 - **Technical design**: `TDD.md` (covers MVP domain — Phase 2+ schema lives in `sql/sqlite/schema.sql` + ADRs)
 - **Architecture decisions**: `docs/adr/` (currently `0001-multi-backend-storage.md`)
 - **Roadmap**: `Roadmap.md` — phase status: 1, 2A, 2B, A, F, axi-go all SHIPPED; Phase 3 (v1.0) FUTURE
-- **Execution state**: GitHub issues and milestones (the consolidation program is #382)
+- **Execution state**: roady, in `.roady/`; the open tasks are imported from the GitHub issues (owner's decision of 2026-12-27 that every component moves, replacing #382 and #433 on this point)
 - **Architecture overview for AI agents**: `CLAUDE.md`
 
 ## Build, test, lint

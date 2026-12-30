@@ -55,10 +55,9 @@ sbom-out/
 findings.json
 ai.inventory.json
 
-# Local planning/release tool state (roady, relicta). Untracked in #382
-# Phase 6: both were abandoned (last touched June/May 2026) and planning now
-# lives in GitHub issues. Git history keeps the old snapshots.
-.roady/
+# Local release tool state (relicta). Untracked in #382 Phase 6.
+# .roady/ was untracked with it (#433) and is tracked again: the owner
+# decided on 2026-12-27 that every component keeps its tasks in roady.
 .relicta/
 
 # Phase A benchmark data (#441): downloaded, pinned by sha256 in phase_a/datasets.py

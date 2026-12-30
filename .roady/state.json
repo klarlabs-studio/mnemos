@@ -1,0 +1,22 @@
+{
+  "project_id": "mnemos",
+  "version": 5,
+  "task_states": {
+    "task-gh-635": {
+      "status": "pending",
+      "path": "",
+      "elapsed_minutes": 0
+    },
+    "task-gh-639": {
+      "status": "pending",
+      "path": "",
+      "elapsed_minutes": 0
+    },
+    "task-gh-642": {
+      "status": "pending",
+      "path": "",
+      "elapsed_minutes": 0
+    }
+  },
+  "updated_at": "2026-12-30T11:03:45.334986+01:00"
+}

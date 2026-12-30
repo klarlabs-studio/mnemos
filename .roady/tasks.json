@@ -1,0 +1,24 @@
+{
+  "format": 2,
+  "groups": [
+    {"name":"Type","description":"What kind of work it is"}
+  ],
+  "labels": [
+    {"name":"Bug","group":"Type","description":"Something does not work as it should"},
+    {"name":"Feature","group":"Type","description":"Something new"},
+    {"name":"Improvement","group":"Type","description":"Something that exists gets better"},
+    {"name":"Maintenance","group":"Type","description":"Upkeep: dependencies, docs, tooling"},
+    {"name":"Security","group":"Type","description":"Protects the project or its users"}
+  ],
+  "tasks": {
+    "task-gh-633": {"labels":["Feature"],"triage":{"status":"accepted","since":"2026-12-30T10:03:45.246499Z","accepted_by":"agent:supervisor","accepted_at":"2026-12-30T10:03:45.246499Z"}},
+    "task-gh-635": {"labels":["Maintenance"],"triage":{"status":"accepted","since":"2026-12-30T10:03:45.330251Z","accepted_by":"agent:supervisor","accepted_at":"2026-12-30T10:03:45.330251Z"}},
+    "task-gh-639": {"labels":["Maintenance"],"triage":{"status":"accepted","since":"2026-12-30T10:03:45.302145Z","accepted_by":"agent:supervisor","accepted_at":"2026-12-30T10:03:45.302145Z"}},
+    "task-gh-642": {"labels":["Maintenance"],"triage":{"status":"accepted","since":"2026-12-30T10:03:45.276423Z","accepted_by":"agent:supervisor","accepted_at":"2026-12-30T10:03:45.276423Z"}},
+    "task-gh-654": {"labels":["Feature"],"triage":{"status":"accepted","since":"2026-12-30T10:03:45.246499Z","accepted_by":"agent:supervisor","accepted_at":"2026-12-30T10:03:45.246499Z"}},
+    "task-gh-655": {"labels":["Feature"],"triage":{"status":"accepted","since":"2026-12-30T10:03:45.246499Z","accepted_by":"agent:supervisor","accepted_at":"2026-12-30T10:03:45.246499Z"}},
+    "task-gh-658": {"labels":["Feature"],"triage":{"status":"accepted","since":"2026-12-30T10:03:45.246499Z","accepted_by":"agent:supervisor","accepted_at":"2026-12-30T10:03:45.246499Z"}},
+    "task-gh-662": {"labels":["Feature"],"triage":{"status":"accepted","since":"2026-12-30T10:03:45.246499Z","accepted_by":"agent:supervisor","accepted_at":"2026-12-30T10:03:45.246499Z"}},
+    "task-gh-674": {"labels":["Feature"],"triage":{"status":"accepted","since":"2026-12-30T10:03:45.246499Z","accepted_by":"agent:supervisor","accepted_at":"2026-12-30T10:03:45.246499Z"}}
+  }
+}
