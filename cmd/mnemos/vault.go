@@ -175,8 +175,13 @@ func runVault(args []string, f Flags, out io.Writer) error {
 		if err != nil {
 			warning = "the list of vaults cannot be read, so notes let in by name are not counted: " + err.Error()
 		}
+		// The same folder under another spelling is the same vault, as for add.
+		here, err := os.Stat(root)
+		if err != nil {
+			return err
+		}
 		for _, v := range list {
-			if v.Root == root {
+			if there, err := os.Stat(v.Root); err == nil && os.SameFile(here, there) {
 				include = v.Include
 			}
 		}

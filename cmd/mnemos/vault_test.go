@@ -204,6 +204,11 @@ func TestVaultInclude(t *testing.T) {
 	run("passwords.md", "include", "passwords.md")
 	run("let in by name: passwords.md", "list")
 	run("1 to index", "inspect", dir)
+	// Where capitals do not tell folders apart, it is the same folder.
+	other := filepath.Join(home, "NOTES")
+	if _, err := os.Stat(other); err == nil {
+		run("1 to index", "inspect", other)
+	}
 	run("1 added", "index")
 	run("passwords.md", "include", "passwords.md", "--remove")
 	run("1 removed", "index")
