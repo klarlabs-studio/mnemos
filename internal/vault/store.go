@@ -41,6 +41,7 @@ type Store struct {
 	between      func() // for tests: between the two reads of Check
 	failRegistry error  // for tests
 	failSave     error  // for tests
+	failCompact  error  // for tests
 }
 
 // Open uses dir for the store. Nothing is created until something is written.

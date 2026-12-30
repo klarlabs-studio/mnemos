@@ -97,7 +97,8 @@ func (s *Store) openDB(v Vault) (*sql.DB, error) {
 	}
 	// A reader and an index run wait for each other instead of failing.
 	db.SetMaxOpenConns(1)
-	if _, err := db.Exec(`PRAGMA busy_timeout = 5000`); err != nil {
+	// What a run deletes is overwritten in the same transaction.
+	if _, err := db.Exec(`PRAGMA busy_timeout = 5000; PRAGMA secure_delete = ON`); err != nil {
 		_ = db.Close()
 		return nil, err
 	}
@@ -205,7 +206,11 @@ func (s *Store) Index(v Vault, opts Options) (Report, error) {
 	}
 	// Rows that were deleted stay readable in the file's free pages, those of
 	// earlier runs too. Rewriting it leaves only what is indexed now.
-	if _, err := db.Exec(`VACUUM`); err != nil {
+	err = s.failCompact
+	if err == nil {
+		_, err = db.Exec(`VACUUM`)
+	}
+	if err != nil {
 		return report, fmt.Errorf("the index is saved, but what it no longer holds could not be cleared from its file; run index again: %w", err)
 	}
 	return report, nil

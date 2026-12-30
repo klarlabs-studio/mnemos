@@ -2,6 +2,7 @@ package vault
 
 import (
 	"bytes"
+	"errors"
 	"os"
 	"path/filepath"
 	"runtime"
@@ -52,7 +53,7 @@ func TestANameThatIsNowLeftOutGoesFromTheIndex(t *testing.T) {
 		t.Fatal(err)
 	}
 	for _, q := range []string{
-		`CREATE TABLE old (body TEXT)`, `INSERT INTO old VALUES (replace(hex(zeroblob(3000)), '00', 'axolotl '))`, `DROP TABLE old`,
+		`PRAGMA secure_delete = OFF`, `CREATE TABLE old (body TEXT)`, `INSERT INTO old VALUES (replace(hex(zeroblob(3000)), '00', 'axolotl '))`, `DROP TABLE old`,
 	} {
 		if _, err := old.Exec(q); err != nil {
 			t.Fatal(err)
@@ -175,5 +176,31 @@ func TestALeftOutNameGoesAlsoWhenItsFolderCannotBeRead(t *testing.T) {
 	}
 	if _, ok := got["work/plan.md"]; !ok {
 		t.Error("its neighbour is kept as before")
+	}
+}
+
+// A run cut off after it saved, before it rewrote the file.
+func TestWhatIsRemovedIsOverwrittenWithTheSave(t *testing.T) {
+	dir := t.TempDir()
+	write(t, dir, "passwords.md", "See [[zebracrossing]].\n")
+	s, v := newVault(t, dir)
+	v, err := s.Include(v, "passwords.md")
+	if err != nil {
+		t.Fatal(err)
+	}
+	index(t, s, v)
+	if v, err = s.Exclude(v, "passwords.md"); err != nil {
+		t.Fatal(err)
+	}
+	s.failCompact = errors.New("cut off")
+	if _, err := s.Index(v, Options{}); !errors.Is(err, s.failCompact) {
+		t.Fatalf("err = %v", err)
+	}
+	stored, err := os.ReadFile(s.indexPath(v))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if bytes.Contains(stored, []byte("zebracrossing")) {
+		t.Error("the removed link is still in the file")
 	}
 }
