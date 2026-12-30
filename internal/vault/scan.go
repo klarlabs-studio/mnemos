@@ -335,7 +335,8 @@ var passwordWords = []string{
 var splitPasswordName = regexp.MustCompile(`(?:^|\P{L})(?:pass[-_\t\p{Z}]+(?:words?|wds?|phrases?|wort(?:e|es|en|s)?|w(?:ö|oe)rt(?:e|er|ern)?)|` +
 	`kenn[-_\t\p{Z}]+(?:wort(?:e|es|en|s)?|w(?:ö|oe)rt(?:e|er|ern)?)|zugangs[-_\t\p{Z}]+daten)(?:\P{L}|$)`)
 
-var camelHump = regexp.MustCompile(`(\p{Ll})(\p{Lu})`)
+// camelHump is where a capital starts a word: myPass, WLANPass.
+var camelHump = regexp.MustCompile(`(\p{Ll})(\p{Lu})|(\p{Lu})(\p{Lu}\p{Ll})`)
 
 func namesAPassword(name string) bool {
 	name = norm.NFC.String(name) // macOS stores "ö" as two characters
@@ -343,9 +344,9 @@ func namesAPassword(name string) bool {
 	if slices.ContainsFunc(passwordWords, func(word string) bool { return strings.Contains(low, word) }) {
 		return true
 	}
-	// A capital inside a name starts a word part too: myPass word.
+	// A capital inside a name starts a word part too.
 	return splitPasswordName.MatchString(low) ||
-		splitPasswordName.MatchString(strings.ToLower(camelHump.ReplaceAllString(name, "$1 $2")))
+		splitPasswordName.MatchString(strings.ToLower(camelHump.ReplaceAllString(name, "$1$3 $2$4")))
 }
 
 func isNote(name string) bool {

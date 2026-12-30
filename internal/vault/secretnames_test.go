@@ -16,7 +16,7 @@ func TestNamesThatSpeakOfPasswordsAreLeftOut(t *testing.T) {
 		"myPassword.md", "router password 2.md", "password2.md", "passwd.md", "pass-wd.md", "passphrase.md", "Pass Phrases.md",
 		"passwort.md", "WLAN-Passwort.md", "Passworte.md", "alte Passwörter.md", "alte Passwo\u0308rter.md", "passwoerter.md",
 		"Kennwort.md", "Kennworte.md", "Kennworten.md", "kenn_wort.md", "Kennwörter.md", "Zugangsdaten.md", "zugangs-daten.md", "Zugangs Daten.md",
-		"passwords.pdf", "passwords", "myPass word.md", "pass-woert.md", "kenn wört.md", "Kenn_Woerter.md", "pass wörtern.md",
+		"passwords.pdf", "passwords", "myPass word.md", "WLANPass word.md", "pass-woert.md", "kenn wört.md", "Kenn_Woerter.md", "pass wörtern.md",
 		// Written in one piece the word counts anywhere in a name.
 		"Passwortliste.md", "Wlanpasswort.md", "mypasswords.md", "Passwörterliste.md", "Passwoerterliste.md", "Passwo\u0308rterliste.md",
 		"Kennwortliste.md", "Hauptkennwoerter.md", "Hauptkennwörter.md", "meinezugangsdaten2.md", "serverpassphrases.md", "rootpasswd.md",

@@ -181,7 +181,7 @@ func runVault(args []string, f Flags, out io.Writer) error {
 			return err
 		}
 		for _, v := range list {
-			if there, err := os.Stat(v.Root); err == nil && os.SameFile(here, there) {
+			if there, err := os.Lstat(v.Root); err == nil && os.SameFile(here, there) {
 				include = v.Include
 			}
 		}

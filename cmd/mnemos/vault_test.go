@@ -210,6 +210,20 @@ func TestVaultInclude(t *testing.T) {
 		run("1 to index", "inspect", other)
 	}
 	run("1 added", "index")
+	// A vault whose folder is now a link lends its exceptions to nothing.
+	moved := filepath.Join(home, "moved")
+	if err := os.Rename(dir, moved); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink(moved, dir); err == nil {
+		run("0 to index", "inspect", moved)
+		if err := os.Remove(dir); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := os.Rename(moved, dir); err != nil {
+		t.Fatal(err)
+	}
 	run("passwords.md", "include", "passwords.md", "--remove")
 	run("1 removed", "index")
 	if _, err := vaultOut(t, human, "index", "--remove"); err == nil {
