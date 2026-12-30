@@ -14,7 +14,7 @@ import (
 	"go.klarlabs.de/mnemos/internal/vault"
 )
 
-const vaultUsage = "vault add <dir> [--name <n>] | list | inspect <dir> | index [name] | links <file> [--backlinks] | check [name] | move <old> <new> | remove <name>"
+const vaultUsage = "vault add <dir> [--name <n>] | list | inspect <dir> | index [name] | links <file> [--backlinks] | check [name] | move <old> <new> | include <file> [--remove] | remove <name>"
 
 // probesModel reports whether a command may look for a local model before it
 // runs. The vault commands read files and nothing else.
@@ -31,6 +31,7 @@ func handleVault(args []string, f Flags) {
 type vaultArgs struct {
 	name, vault string
 	backlinks   bool
+	remove      bool
 	rest        []string
 }
 
@@ -52,6 +53,8 @@ func parseVaultArgs(args []string) (vaultArgs, error) {
 			}
 		case arg == "--backlinks":
 			a.backlinks = true
+		case arg == "--remove":
+			a.remove = true
 		case strings.HasPrefix(arg, "-"):
 			return a, fmt.Errorf("unknown or incomplete flag %q; use: %s", arg, vaultUsage)
 		default:
@@ -82,10 +85,12 @@ func runVault(args []string, f Flags, out io.Writer) error {
 		return fmt.Errorf("vault %s takes no --vault flag", sub)
 	case a.backlinks && sub != "links":
 		return errors.New("the --backlinks flag belongs to vault links")
+	case a.remove && sub != "include":
+		return errors.New("the --remove flag belongs to vault include")
 	}
 	// A dry run writes nothing, so the commands that write refuse it.
 	switch sub {
-	case "add", "index", "move", "remove":
+	case "add", "index", "move", "include", "remove":
 		if f.DryRun {
 			return fmt.Errorf("vault %s has no --dry-run; 'vault inspect <dir>' shows what would be indexed", sub)
 		}
@@ -150,6 +155,9 @@ func runVault(args []string, f Flags, out io.Writer) error {
 		return show(map[string]any{"vaults": list}, func(p func(string, ...any)) {
 			for _, v := range list {
 				p("%s  %s", v.Name, v.Root)
+				for _, in := range v.Include {
+					p("  let in by name: %s", in)
+				}
 			}
 		})
 	case "inspect":
@@ -160,7 +168,18 @@ func runVault(args []string, f Flags, out io.Writer) error {
 		if err != nil {
 			return err
 		}
-		got, err := vault.Scan(root, vault.Options{Resolved: true})
+		// A registered folder is shown as it would be indexed.
+		var include []string
+		list, err := store.List()
+		if err != nil {
+			return err
+		}
+		for _, v := range list {
+			if v.Root == root {
+				include = v.Include
+			}
+		}
+		got, err := vault.Scan(root, vault.Options{Resolved: true, Include: include})
 		if err != nil {
 			return err
 		}
@@ -263,6 +282,28 @@ func runVault(args []string, f Flags, out io.Writer) error {
 			for _, pair := range already {
 				p("nothing to record for %s -> %s: an index run already followed the file", pair[0], pair[1])
 			}
+		})
+	case "include":
+		if err := want(1); err != nil {
+			return err
+		}
+		v, err := chosen()
+		if err != nil {
+			return err
+		}
+		set := store.Include
+		if a.remove {
+			set = store.Exclude
+		}
+		if v, err = set(v, a.rest[0]); err != nil {
+			return err
+		}
+		return show(map[string]any{"vault": v.Name, "include": v.Include}, func(p func(string, ...any)) {
+			if a.remove {
+				p("%s is left out again; run: mnemos vault index %s", a.rest[0], v.Name)
+				return
+			}
+			p("%s is let in despite its name; run: mnemos vault index %s", a.rest[0], v.Name)
 		})
 	case "remove":
 		if err := want(1); err != nil {

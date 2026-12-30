@@ -96,7 +96,8 @@ func (s *Store) openDB(v Vault) (*sql.DB, error) {
 	}
 	// A reader and an index run wait for each other instead of failing.
 	db.SetMaxOpenConns(1)
-	if _, err := db.Exec(`PRAGMA busy_timeout = 5000`); err != nil {
+	// What leaves the index is overwritten, not left in the file's free pages.
+	if _, err := db.Exec(`PRAGMA busy_timeout = 5000; PRAGMA secure_delete = ON`); err != nil {
 		_ = db.Close()
 		return nil, err
 	}
@@ -118,7 +119,7 @@ func (s *Store) Index(v Vault, opts Options) (Report, error) {
 		return report, err
 	}
 	defer release()
-	if err := s.registered(v); err != nil {
+	if v, err = s.registered(v); err != nil {
 		return report, err
 	}
 	root, err := CheckRoot(v.Root)
@@ -134,7 +135,7 @@ func (s *Store) Index(v Vault, opts Options) (Report, error) {
 	if err != nil {
 		return report, err
 	}
-	opts.Parse, opts.Resolved = true, true
+	opts.Parse, opts.Resolved, opts.Include = true, true, v.Include
 	scanned, err := Scan(root, opts)
 	if err != nil {
 		return report, err

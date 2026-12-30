@@ -164,3 +164,38 @@ func TestVaultOutputAndArguments(t *testing.T) {
 		}
 	}
 }
+
+func TestVaultInclude(t *testing.T) {
+	home := t.TempDir()
+	t.Setenv("HOME", home)
+	t.Setenv("XDG_DATA_HOME", filepath.Join(home, "data"))
+	dir := filepath.Join(home, "notes")
+	if err := os.MkdirAll(dir, 0o750); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(dir, "passwords.md"), []byte("x\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	human := Flags{Human: true}
+	run := func(want string, args ...string) {
+		t.Helper()
+		out, err := vaultOut(t, human, args...)
+		if err != nil || !strings.Contains(out, want) {
+			t.Fatalf("vault %v: %v\n%s", args, err, out)
+		}
+	}
+	run("notes", "add", dir)
+	run("passwords.md (secret_name)", "index")
+	if _, err := vaultOut(t, Flags{DryRun: true}, "include", "passwords.md"); err == nil {
+		t.Error("a dry run writes nothing")
+	}
+	run("passwords.md", "include", "passwords.md")
+	run("let in by name: passwords.md", "list")
+	run("1 to index", "inspect", dir)
+	run("1 added", "index")
+	run("passwords.md", "include", "passwords.md", "--remove")
+	run("1 removed", "index")
+	if _, err := vaultOut(t, human, "index", "--remove"); err == nil {
+		t.Error("--remove belongs to include")
+	}
+}
