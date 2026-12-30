@@ -403,11 +403,20 @@ func (s *Store) setInclude(v Vault, p string, change func(Vault, string) ([]stri
 	if err != nil {
 		return v, err
 	}
+	// The vault's own lock is what guards its list, so that reading the vault
+	// does not hold up the registry of all the others.
 	release, err := s.lock(v.ID)
 	if err != nil {
 		return v, err
 	}
 	defer release()
+	if v, err = s.registered(v); err != nil {
+		return v, err
+	}
+	include, err := change(v, p)
+	if err != nil {
+		return v, err
+	}
 	unlock, err := s.lock("vaults")
 	if err != nil {
 		return v, err
@@ -419,9 +428,7 @@ func (s *Store) setInclude(v Vault, p string, change func(Vault, string) ([]stri
 	}
 	for i := range list {
 		if list[i].ID == v.ID {
-			if list[i].Include, err = change(list[i], p); err != nil {
-				return v, err
-			}
+			list[i].Include = include
 			return list[i], writeJSON(s.registryPath(), registry{Vaults: list})
 		}
 	}

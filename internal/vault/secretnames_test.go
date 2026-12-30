@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"testing"
 )
@@ -141,5 +142,38 @@ func TestLettingANoteInByName(t *testing.T) {
 	}
 	if _, err := os.Stat(filepath.Join(dir, "topics", "password managers.md")); err != nil {
 		t.Error("the note is not touched")
+	}
+}
+
+// A folder that cannot be read keeps what was indexed, but never a note that
+// its name leaves out now.
+func TestALeftOutNameGoesAlsoWhenItsFolderCannotBeRead(t *testing.T) {
+	if runtime.GOOS == "windows" || os.Geteuid() == 0 {
+		t.Skip("needs a folder that cannot be read")
+	}
+	dir := t.TempDir()
+	write(t, dir, "work/passwords.md", "x\n")
+	write(t, dir, "work/plan.md", "y\n")
+	s, v := newVault(t, dir)
+	v, err := s.Include(v, "work/passwords.md")
+	if err != nil {
+		t.Fatal(err)
+	}
+	index(t, s, v)
+	if v, err = s.Exclude(v, "work/passwords.md"); err != nil {
+		t.Fatal(err)
+	}
+	folder := filepath.Join(dir, "work")
+	if err := os.Chmod(folder, 0o000); err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = os.Chmod(folder, 0o700) }() //nolint:gosec // a folder needs the execute bit
+	r := index(t, s, v)
+	got := ids(t, s, v)
+	if _, ok := got["work/passwords.md"]; ok || strings.Join(r.Removed, " ") != "work/passwords.md" {
+		t.Errorf("still indexed: %v, removed %v", got, r.Removed)
+	}
+	if _, ok := got["work/plan.md"]; !ok {
+		t.Error("its neighbour is kept as before")
 	}
 }

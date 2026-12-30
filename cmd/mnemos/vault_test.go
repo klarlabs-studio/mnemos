@@ -184,6 +184,18 @@ func TestVaultInclude(t *testing.T) {
 			t.Fatalf("vault %v: %v\n%s", args, err, out)
 		}
 	}
+	registry := filepath.Join(home, "data", "mnemos", "vaults", "vaults.json")
+	if err := os.MkdirAll(filepath.Dir(registry), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(registry, []byte("damaged"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	// Looking at a folder needs no registry; that it cannot be read is said.
+	run("cannot be read", "inspect", dir)
+	if err := os.Remove(registry); err != nil {
+		t.Fatal(err)
+	}
 	run("notes", "add", dir)
 	run("passwords.md (secret_name)", "index")
 	if _, err := vaultOut(t, Flags{DryRun: true}, "include", "passwords.md"); err == nil {

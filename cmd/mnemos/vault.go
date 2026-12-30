@@ -170,9 +170,10 @@ func runVault(args []string, f Flags, out io.Writer) error {
 		}
 		// A registered folder is shown as it would be indexed.
 		var include []string
+		var warning string
 		list, err := store.List()
 		if err != nil {
-			return err
+			warning = "the list of vaults cannot be read, so notes let in by name are not counted: " + err.Error()
 		}
 		for _, v := range list {
 			if v.Root == root {
@@ -187,7 +188,14 @@ func runVault(args []string, f Flags, out io.Writer) error {
 		for _, file := range got.Files {
 			files = append(files, file.Path)
 		}
-		return show(map[string]any{"root": root, "files": files, "skipped": got.Skipped}, func(p func(string, ...any)) {
+		result := map[string]any{"root": root, "files": files, "skipped": got.Skipped}
+		if warning != "" {
+			result["warning"] = warning
+		}
+		return show(result, func(p func(string, ...any)) {
+			if warning != "" {
+				p("%s", warning)
+			}
 			p("%s: %d to index, %d skipped; nothing written", root, len(files), len(got.Skipped))
 			for _, file := range files {
 				p("  %s", file)

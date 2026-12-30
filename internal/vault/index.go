@@ -9,6 +9,7 @@ import (
 	"os"
 	"path"
 	"path/filepath"
+	"slices"
 	"sort"
 	"strings"
 
@@ -166,7 +167,7 @@ func (s *Store) Index(v Vault, opts Options) (Report, error) {
 		current[f.Path] = entry
 	}
 	for p, old := range previous {
-		if _, ok := current[p]; !ok && keptFor(p, scanned.Skipped) {
+		if _, ok := current[p]; !ok && keptFor(p, scanned.Skipped) && !leftOutByName(p, v.Include) {
 			old.unread = true // so nothing about it counts as gone
 			current[p] = old
 		}
@@ -208,6 +209,22 @@ func (s *Store) Index(v Vault, opts Options) (Report, error) {
 		return report, fmt.Errorf("the index is saved, but what it no longer holds could not be cleared from its file; run index again: %w", err)
 	}
 	return report, nil
+}
+
+// leftOutByName reports whether the path, or a folder above it, is now left out
+// for its name. That needs no reading, so nothing keeps such an entry.
+func leftOutByName(p string, include []string) bool {
+	parts := strings.Split(p, "/")
+	for i, part := range parts {
+		why := skipByName(part)
+		if why == SecretName && i == len(parts)-1 && slices.Contains(include, p) {
+			continue
+		}
+		if why != "" {
+			return true
+		}
+	}
+	return false
 }
 
 // keptFor reports whether a path's last indexed state stays: it, or a folder
