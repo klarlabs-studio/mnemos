@@ -332,8 +332,8 @@ var passwordWords = []string{
 
 // splitPasswordName finds them written with "-", "_" or blanks inside, there
 // as whole word parts only: "pass" in "compass word" is no part of one.
-var splitPasswordName = regexp.MustCompile(`(?:^|\P{L})(?:pass[-_\t\p{Z}]+(?:words?|wds?|phrases?|wort(?:e|es|en|s)?|w(?:ö|oe)rtern?)|` +
-	`kenn[-_\t\p{Z}]+(?:wort(?:e|es|en|s)?|w(?:ö|oe)rtern?)|zugangs[-_\t\p{Z}]+daten)(?:\P{L}|$)`)
+var splitPasswordName = regexp.MustCompile(`(?:^|\P{L})(?:pass[-_\t\p{Z}]+(?:words?|wds?|phrases?|wort(?:e|es|en|s)?|w(?:ö|oe)rt(?:e|er|ern)?)|` +
+	`kenn[-_\t\p{Z}]+(?:wort(?:e|es|en|s)?|w(?:ö|oe)rt(?:e|er|ern)?)|zugangs[-_\t\p{Z}]+daten)(?:\P{L}|$)`)
 
 var camelHump = regexp.MustCompile(`(\p{Ll})(\p{Lu})`)
 
