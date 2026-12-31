@@ -5,13 +5,22 @@ import (
 	"database/sql"
 	"encoding/json"
 	"fmt"
+	"io"
 	"os"
 	"path/filepath"
 	"strings"
 
 	"go.klarlabs.de/mnemos/internal/auth"
 	"go.klarlabs.de/mnemos/internal/store"
+	"go.klarlabs.de/mnemos/internal/updatecheck"
 )
+
+// doctorReport is the JSON output of `mnemos doctor --json`.
+type doctorReport struct {
+	Healthy bool               `json:"healthy"`
+	Checks  []healthCheck      `json:"checks"`
+	Update  updatecheck.Result `json:"update"`
+}
 
 // handleDoctor implements `mnemos doctor [--json]`. Surfaces every
 // subsystem the reliability work cares about — DB, providers, JWT
@@ -30,19 +39,33 @@ func handleDoctor(args []string, f Flags) {
 		exitWithMnemosError(false, NewUserError("unknown doctor flag %q", a))
 		return
 	}
-	jsonOut := f.JSON
 
-	report := runDoctorChecks(context.Background())
-	if jsonOut {
-		enc := json.NewEncoder(os.Stdout)
-		enc.SetIndent("", "  ")
-		_ = enc.Encode(report)
-	} else {
-		printDoctorHuman(report)
-	}
-	if !report.Healthy {
+	if !runDoctor(context.Background(), os.Stdout, os.Stderr, f.JSON, updateChecker) {
 		os.Exit(int(ExitError))
 	}
+}
+
+func runDoctor(ctx context.Context, stdout, stderr io.Writer, jsonOut bool, checkFn func(context.Context) updatecheck.Result) bool {
+	report := runDoctorChecks(ctx)
+	upd := updatecheck.Result{Status: updatecheck.StatusNotChecked}
+	if checkFn != nil {
+		upd = checkFn(ctx)
+	}
+	if jsonOut {
+		enc := json.NewEncoder(stdout)
+		enc.SetIndent("", "  ")
+		_ = enc.Encode(doctorReport{
+			Healthy: report.Healthy,
+			Checks:  report.Checks,
+			Update:  upd,
+		})
+	} else {
+		writeDoctorHuman(stdout, report)
+		if notice := upd.Notice(); notice != "" {
+			_, _ = fmt.Fprintln(stderr, notice)
+		}
+	}
+	return report.Healthy
 }
 
 // runDoctorChecks runs every probe doctor cares about. Each result
@@ -211,7 +234,11 @@ func probeDoctorDB(ctx context.Context) (healthCheck, *store.Conn) {
 }
 
 func printDoctorHuman(r healthCheckResult) {
-	fmt.Printf("mnemos doctor — %s\n\n", strings.ToUpper(ternary(r.Healthy, "ok", "degraded")))
+	writeDoctorHuman(os.Stdout, r)
+}
+
+func writeDoctorHuman(w io.Writer, r healthCheckResult) {
+	_, _ = fmt.Fprintf(w, "mnemos doctor — %s\n\n", strings.ToUpper(ternary(r.Healthy, "ok", "degraded")))
 	for _, c := range r.Checks {
 		mark := "✓"
 		switch c.Status {
@@ -222,12 +249,12 @@ func printDoctorHuman(r healthCheckResult) {
 		case "warn":
 			mark = "⚠"
 		}
-		fmt.Printf("  %s %-16s %-8s %s\n", mark, c.Name, c.Status, c.Detail)
+		_, _ = fmt.Fprintf(w, "  %s %-16s %-8s %s\n", mark, c.Name, c.Status, c.Detail)
 	}
-	fmt.Println()
+	_, _ = fmt.Fprintln(w)
 	if !r.Healthy {
-		fmt.Println("at least one check failed; mnemos may not be fully operational")
+		_, _ = fmt.Fprintln(w, "at least one check failed; mnemos may not be fully operational")
 	} else {
-		fmt.Println("all required subsystems healthy")
+		_, _ = fmt.Fprintln(w, "all required subsystems healthy")
 	}
 }

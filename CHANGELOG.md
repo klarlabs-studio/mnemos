@@ -8,6 +8,13 @@ notable changes.
 
 ## [Unreleased]
 
+### Added
+
+- **`mnemos version` and `mnemos doctor` say when a newer release is out (#658).** One line on stderr, with a
+  note when a release in between fixes a security problem; `--json` gets an `update` field. It asks GitHub at
+  most once a day, never in CI or without a terminal, sends nothing about you, and installs nothing.
+  `update_check: off` or `MNEMOS_UPDATE_CHECK=off` switches it off. `mnemos version` is new.
+
 ### Fixed
 
 - **`mnemos vault` leaves out notes named for passwords (#673).** `passwords.md` was indexed. Names

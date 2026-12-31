@@ -35,3 +35,8 @@ import "path/filepath"
 func durabilityCacheDir() string {
 	return filepath.Join(dataDir(), "cache", "durability")
 }
+
+// updateCheckCachePath is where the daily release check keeps its answer.
+func updateCheckCachePath() string {
+	return filepath.Join(dataDir(), "cache", "update-check.json")
+}

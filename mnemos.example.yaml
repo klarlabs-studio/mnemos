@@ -210,3 +210,9 @@ log:
 #   global-wins         the vetted global (neocortex) tier wins (curated products)
 #   surface-dissonance  keep both and flag the disagreement for the agent
 precedence:            # MNEMOS_PRECEDENCE (default tenant-wins)
+
+# Whether `mnemos version` and `mnemos doctor` check the public GitHub releases
+# feed for a newer release (at most once a day, cached locally; never in CI,
+# without a terminal, or during queries/serving). Only tells; never downloads
+# or installs anything.
+update_check:          # MNEMOS_UPDATE_CHECK (on|off, default on)

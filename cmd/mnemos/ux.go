@@ -207,7 +207,7 @@ func printFirstRunHints() {
 // failure (cli_commands_guard_test.go), which is what "keep in sync" needed to
 // mean all along.
 var commands = []string{
-	"init", "setup", "doctor",
+	"init", "setup", "doctor", "version",
 	"mcp", "serve",
 	"ingest", "extract", "relate", "process", "claim",
 	"query", "entities", "extract-entities", "metrics", "quality", "curiosity", "audit",

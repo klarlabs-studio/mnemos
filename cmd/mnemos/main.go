@@ -221,7 +221,7 @@ func main() {
 		os.Exit(int(ExitSuccess))
 	}
 	if flags.Version {
-		fmt.Printf("mnemos %s (commit %s, built %s)\n", version, commit, buildDate)
+		handleVersion(nil, flags)
 		os.Exit(int(ExitSuccess))
 	}
 
@@ -269,6 +269,8 @@ func main() {
 		handleAgent(args, flags)
 	case "doctor":
 		handleDoctor(args, flags)
+	case "version":
+		handleVersion(args, flags)
 	case "reset":
 		handleReset(args, flags)
 	case "delete-claim":
@@ -1507,6 +1509,7 @@ func printUsage() {
 	fmt.Println("  init --service [--out <dir>]         Scaffold a hosted `mnemos serve` deployment (compose+config)")
 	fmt.Println("  setup                                Minimal: register only the MCP server (no hooks/config)")
 	fmt.Println("  doctor [--json]                      Diagnose brain/providers/config; exits non-zero if a check fails")
+	fmt.Println("  version [--json]                     Show version (and note on stderr when a newer release is out)")
 	fmt.Println("")
 	fmt.Println("Serving:")
 	fmt.Println("  mcp                                  MCP server over stdio (default, for local Claude Code)")

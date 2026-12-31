@@ -332,6 +332,12 @@ type Config struct {
 	// tier wins — or whether the conflict is surfaced — when a federated read
 	// turns up the same topic from both the global and the tenant/repo brain.
 	Precedence scalar `yaml:"precedence"`
+
+	// UpdateCheck controls whether `mnemos version` and `mnemos doctor` ask the
+	// public GitHub releases feed for a newer release (at most once a day, never
+	// in CI, without a terminal, or during queries/serving). On by default; set
+	// to off, false, 0, or no to switch it off.
+	UpdateCheck scalar `yaml:"update_check"`
 }
 
 // EnvOverrides flattens the config to canonical MNEMOS_* keys. Empty leaves
@@ -421,6 +427,8 @@ func (c *Config) EnvOverrides() map[string]string {
 		{"MNEMOS_LOG_LEVEL", c.Log.Level},
 
 		{"MNEMOS_PRECEDENCE", c.Precedence},
+
+		{"MNEMOS_UPDATE_CHECK", c.UpdateCheck},
 	}
 	out := make(map[string]string, len(pairs))
 	for _, p := range pairs {

@@ -265,7 +265,8 @@ The thinking behind Mnemos, in plain language and in depth:
 | `mnemos process --no-relate ...` | Skip the relate stage for fast ingest; relate later in batch |
 | `mnemos verify <claim-id> [--half-life-days N]` | Bump `last_verified` and `verify_count`; optional per-claim freshness override |
 | `mnemos init [--force]` | Create `.mnemos/mnemos.db` for the current project (otherwise resolves to XDG global) |
-| `mnemos doctor` | Health-check the install: store reachable, schema applied, env wired, LLM/embed configured |
+| `mnemos doctor` | Health-check the install: store reachable, schema applied, env wired, LLM/embed configured (notes on stderr when a newer release is out; `--json` adds `update`) |
+| `mnemos version [--json]` | Print version, commit, and build date (notes on stderr when a newer release is out; `--json` adds `update`) |
 | `mnemos quality` | Memory-quality telemetry: avg trust, avg confidence, stale/contested/contradiction counts |
 | `mnemos trust --test=<requirement-ref> [--service X --env Y --team Z]` | Rank `test_result` claims under one requirement by epistemic credibility; surface winner + rationale |
 | `mnemos incident open --title "..." [--severity sev1\|sev2\|sev3\|sev4]` / `incident close <id>` | Track incident lifecycle alongside Decisions/Outcomes |
@@ -917,6 +918,8 @@ Contributions welcome. See [PRD.md](./PRD.md) for product direction and [TDD.md]
 ## Releases
 
 Tagged releases are published with GoReleaser via `.github/workflows/release.yml`, including Homebrew formula updates and Docker images. Human-readable release history: [`CHANGELOG.md`](CHANGELOG.md).
+
+`mnemos version` and `mnemos doctor` check the public GitHub releases feed at most once a day (in interactive terminals outside CI, never during queries or serving) and write one line to `stderr` when a newer release is out — noting when an intervening release includes a security fix. Set `MNEMOS_UPDATE_CHECK=off` or `update_check: off` in `mnemos.yaml` to turn it off. Details: [`docs/update-check.md`](docs/update-check.md).
 
 ### Verifying a release archive
 
