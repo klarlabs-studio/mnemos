@@ -10,6 +10,17 @@ notable changes.
 
 ### Added
 
+- **`mnemos decision link --suggest [<id>]` finds links in a decision's text (#633).** It reads GitHub
+  addresses, `owner/repo#n` and `owner/repo@<commit>`, and stores them as `suggested`: a search leaves them
+  out unless asked, and `decision link` confirms one. A bare `#12` names no repository and is only listed.
+  One that was taken away is not suggested again. Nothing is opened, and no model is asked.
+
+- **`decision outcome --offer` knows releases and reverts (#662).** For a merged pull request or a linked
+  commit it also says in which published release the change first shipped, and whether a merged pull request
+  or a commit says it reverted it. Linked commits are looked at now. Neither proposes a result. It asks about
+  at most 10 releases for a change and names what it did not ask. The rollback of a deployment and a revert
+  written in other words are not seen.
+
 - **`mnemos version` and `mnemos doctor` say when a newer release is out (#658).** One line on stderr, with a
   note when a release in between fixes a security problem; `--json` gets an `update` field. It asks GitHub at
   most once a day, never in CI or without a terminal, sends nothing about you, and installs nothing.

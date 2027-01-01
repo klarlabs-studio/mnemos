@@ -21,6 +21,11 @@ func fakeGH(t *testing.T) (calls func() string) {
 	script := `#!/bin/sh
 echo "$*" >> "` + log + `"
 case "$*" in
+*repos/o/r/commits/aaaa*) echo '{"commit":{"committer":{"date":"2026-12-02T10:00:00Z"}}}' ;;
+*repos/o/r/pulls/3*) echo '{"merge_commit_sha":"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"}' ;;
+*repos/o/r/releases*) echo '[]' ;;
+*repos/o/r/issues/3/timeline*) echo '[]' ;;
+*search/commits*) echo '{"total_count":0,"items":[]}' ;;
 *repos/o/r/issues/1*) echo '{"state":"closed","state_reason":"completed","closed_at":"2026-12-01T10:00:00Z"}' ;;
 *repos/o/r/issues/2*) echo '{"state":"open","state_reason":"reopened","closed_at":null}' ;;
 *repos/o/r/issues/3*) echo '{"state":"closed","closed_at":"2026-12-03T10:00:00Z","pull_request":{"merged_at":"2026-12-03T10:00:00Z"}}' ;;
