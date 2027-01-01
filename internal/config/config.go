@@ -528,6 +528,20 @@ func xdgConfigPath() string {
 	return filepath.Join(base, "mnemos", "config.yaml")
 }
 
+// UserFile is the user's own config file, whether or not it exists.
+func UserFile() string { return xdgConfigPath() }
+
+// IsProjectFile reports whether path, as [Discover] found it, came with the
+// folder the command runs in: it was neither named by the user (explicit or
+// MNEMOS_CONFIG) nor is it one of the user's own files in their home.
+func IsProjectFile(explicit, path string) bool {
+	if path == "" || explicit != "" || os.Getenv(EnvConfigPath) != "" || path == xdgConfigPath() {
+		return false
+	}
+	home, err := os.UserHomeDir()
+	return err != nil || path != filepath.Join(home, ".mnemos", "mnemos.yaml")
+}
+
 // Hydrate applies the config's env overrides to the process environment
 // without clobbering variables the operator already exported. Environment
 // always wins; the file fills the gaps. It returns the keys it actually set.

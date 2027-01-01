@@ -171,7 +171,7 @@ func main() {
 	if path, applied, err := config.LoadAndHydrate(flags.Config); err != nil {
 		fmt.Fprintf(os.Stderr, "config: %s\n", err)
 		os.Exit(int(ExitConfig))
-	} else if path != "" && flags.Verbose {
+	} else if rememberConfigSource(flags.Config, path, applied); path != "" && flags.Verbose {
 		printProgress("config: loaded %s (%d value(s) applied)", path, len(applied))
 	}
 	recordModelCalls()

@@ -8,6 +8,14 @@ notable changes.
 
 ## [Unreleased]
 
+### Changed
+
+- **The registry address and its token come from the same place.** An address from a project's files
+  (`.mnemos/mnemos.yaml`, `.mnemos/config.json`) takes only `--token` or the token saved in that project,
+  and `push` and `pull` send nothing there until you have run `mnemos registry connect <url>` yourself.
+  **On upgrade:** run that once in each connected project. Where the address is in the project and the token
+  in `MNEMOS_REGISTRY_TOKEN`, as in some CI setups, set `MNEMOS_REGISTRY_URL` too.
+
 ### Added
 
 - **Every model call is recorded (#680).** Caller, model, sizes, duration and how it ended, never its

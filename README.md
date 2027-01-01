@@ -536,7 +536,12 @@ mnemos push                       # send local events/claims/relationships (deci
 mnemos pull                       # fetch remote knowledge into the local DB
 ```
 
-`registry connect` writes `.mnemos/config.json`. Resolution precedence for `push`/`pull` is **CLI flags (`--url`, `--token`) > env vars (`MNEMOS_REGISTRY_URL`, `MNEMOS_REGISTRY_TOKEN`) > config file**, so CI can override per-job without editing the file.
+`registry connect` writes `.mnemos/config.json`. The address is taken from **`--url` > `MNEMOS_REGISTRY_URL` or your config > the project's `.mnemos/config.json`**, and the token comes from the same place as the address:
+
+- An address you gave (`--url`, `MNEMOS_REGISTRY_URL`, your own config) takes your token (`--token`, `MNEMOS_REGISTRY_TOKEN`, or the one in the same config file), never one from a project's files.
+- An address from a project's files takes only `--token` or the token saved in that project. Nothing is sent to it until you have run `mnemos registry connect <url>` there yourself; a run by a coding agent does not count.
+
+In CI, set both variables.
 
 Sync is idempotent — IDs are the dedup key, so running `push`/`pull` twice is safe. Vectors transfer too: embeddings ride on the same wire as JSON float arrays and round-trip bit-exact, so semantic ranking on pulled content works without re-embedding. Claim-evidence links travel with the claims so the local query engine can resolve pulled claims back to their source events.
 

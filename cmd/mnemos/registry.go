@@ -40,38 +40,6 @@ type registrySettings struct {
 	Token string `json:"token,omitempty"`
 }
 
-// resolveRegistry returns the registry URL and token for the current project,
-// merging (in order of precedence): CLI flags > env vars > project config.
-// Returns an error only when no source provides a URL.
-func resolveRegistry(flagURL, flagToken string) (string, string, error) {
-	regURL := strings.TrimSpace(flagURL)
-	token := flagToken
-
-	if regURL == "" {
-		regURL = strings.TrimSpace(os.Getenv("MNEMOS_REGISTRY_URL"))
-	}
-	if token == "" {
-		token = os.Getenv("MNEMOS_REGISTRY_TOKEN")
-	}
-
-	if regURL == "" {
-		if cfg, err := loadProjectConfig(); err == nil {
-			regURL = strings.TrimSpace(cfg.Registry.URL)
-			if token == "" {
-				token = cfg.Registry.Token
-			}
-		}
-	}
-
-	if regURL == "" {
-		return "", "", fmt.Errorf("no registry URL configured — set MNEMOS_REGISTRY_URL, pass --url, or run 'mnemos registry connect <url>'")
-	}
-	if _, err := url.Parse(regURL); err != nil {
-		return "", "", fmt.Errorf("invalid registry URL %q: %w", regURL, err)
-	}
-	return strings.TrimRight(regURL, "/"), token, nil
-}
-
 func projectConfigPath() (string, error) {
 	_, root, ok := findProjectDB()
 	if !ok {
@@ -151,7 +119,12 @@ func handleRegistryConnect(args []string) {
 		exitWithMnemosError(false, NewUserError("invalid URL %q: %v", regURL, err))
 		return
 	}
-	cfg := registryConfig{Registry: registrySettings{URL: strings.TrimRight(regURL, "/"), Token: token}}
+	address := registryAddress(regURL)
+	// Connecting again without a token keeps the one saved for that address.
+	if saved, err := loadProjectConfig(); err == nil && token == "" && registryAddress(saved.Registry.URL) == address {
+		token = saved.Registry.Token
+	}
+	cfg := registryConfig{Registry: registrySettings{URL: address, Token: token}}
 	written, err := saveProjectConfig(cfg)
 	if err != nil {
 		exitWithMnemosError(false, NewSystemError(err, "save config"))
@@ -164,6 +137,7 @@ func handleRegistryConnect(args []string) {
 	} else {
 		fmt.Println("auth: no token (registry must allow open writes)")
 	}
+	confirmConnected(address)
 }
 
 // handlePush uploads all local events, claims, and relationships to the
@@ -171,9 +145,8 @@ func handleRegistryConnect(args []string) {
 // is safe. Reports counts per resource at the end.
 func handlePush(args []string, _ Flags) {
 	flagURL, flagToken := parseRegistryFlags(args)
-	regURL, token, err := resolveRegistry(flagURL, flagToken)
-	if err != nil {
-		exitWithMnemosError(false, NewUserError("%s", err.Error()))
+	regURL, token, ok := registryFor(flagURL, flagToken)
+	if !ok {
 		return
 	}
 
@@ -247,9 +220,8 @@ func handlePush(args []string, _ Flags) {
 // the registry's max page size (caps at 200). Idempotent.
 func handlePull(args []string, _ Flags) {
 	flagURL, flagToken := parseRegistryFlags(args)
-	regURL, token, err := resolveRegistry(flagURL, flagToken)
-	if err != nil {
-		exitWithMnemosError(false, NewUserError("%s", err.Error()))
+	regURL, token, ok := registryFor(flagURL, flagToken)
+	if !ok {
 		return
 	}
 
