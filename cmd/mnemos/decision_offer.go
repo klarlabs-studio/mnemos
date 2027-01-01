@@ -24,16 +24,19 @@ type decisionOffers struct {
 	// NotRead is the work whose state could not be read, so nobody takes a
 	// short list for a complete one.
 	NotRead []unreadWork `json:"not_read"`
-	// WithoutLink counts decisions without an outcome that name no task or
-	// pull request, so nothing can be offered for them.
+	// WithoutLink counts decisions without an outcome that name no task, pull
+	// request or commit, so nothing can be offered for them.
 	WithoutLink int `json:"without_link"`
+	// asked and failed count the references looked at and those of which
+	// nothing could be read.
+	asked, failed int
 }
 
 type decisionOffer struct {
 	DecisionID string `json:"decision_id"`
 	Statement  string `json:"statement"`
 	Reference  string `json:"reference"`
-	Seen       string `json:"seen"` // closed | closed as not planned | closed without merging | merged | reopened
+	Seen       string `json:"seen"` // closed | closed as not planned | closed without merging | merged | reopened | released in <tag> | reverted by <pull request or commit>
 	At         string `json:"at,omitempty"`
 	Command    string `json:"command"`
 }
@@ -71,44 +74,84 @@ func (g githubWork) seen() (what, at string) {
 	return "", ""
 }
 
-// readGitHubWork asks GitHub through the person's own gh. ref is owner/repo#n,
-// in the exact form the store accepts.
-func readGitHubWork(ctx context.Context, ref string) (githubWork, error) {
-	repo, number, ok := strings.Cut(ref, "#")
-	if _, name, _ := strings.Cut(repo, "/"); !ok || name == "." || name == ".." {
-		return githubWork{}, fmt.Errorf("%s names no repository on GitHub", ref)
-	}
+// githubAsk returns GitHub's answer to one REST path.
+type githubAsk func(ctx context.Context, path string) ([]byte, error)
+
+// askGitHub asks through the person's own gh.
+func askGitHub(ctx context.Context, path string) ([]byte, error) {
 	ctx, cancel := context.WithTimeout(ctx, workLookupTimeout)
 	defer cancel()
-	cmd := exec.CommandContext(ctx, "gh", "api", "--hostname", "github.com", "repos/"+repo+"/issues/"+number) //nolint:gosec // G204: the reference has GitHub's exact form
+	cmd := exec.CommandContext(ctx, "gh", "api", "--hostname", "github.com", path) //nolint:gosec // G204: built from references in GitHub's exact form and escaped tag names
 	var stderr strings.Builder
 	cmd.Stderr = &stderr
 	out, err := cmd.Output()
 	switch {
 	case ctx.Err() != nil:
-		return githubWork{}, fmt.Errorf("no answer within %s", workLookupTimeout)
+		return nil, fmt.Errorf("no answer within %s", workLookupTimeout)
 	case err != nil:
 		if line, _, _ := strings.Cut(strings.TrimSpace(stderr.String()), "\n"); line != "" {
-			return githubWork{}, errors.New(line)
+			return nil, errors.New(line)
 		}
+		return nil, err
+	}
+	return out, nil
+}
+
+// answerOf asks and reads the answer into v.
+func answerOf(ctx context.Context, ask githubAsk, path string, v any) error {
+	out, err := ask(ctx, path)
+	if err != nil {
+		return err
+	}
+	if err := json.Unmarshal(out, v); err != nil {
+		return errors.New("gh gave an answer that cannot be read")
+	}
+	return nil
+}
+
+// splitNumber reads owner/repo#number, in the exact form the store accepts.
+func splitNumber(ref string) (repo, number string, err error) {
+	repo, number, ok := strings.Cut(ref, "#")
+	if _, name, _ := strings.Cut(repo, "/"); !ok || name == "." || name == ".." {
+		return "", "", fmt.Errorf("%s names no repository on GitHub", ref)
+	}
+	return repo, number, nil
+}
+
+// readGitHubWork reads an issue or pull request. ref is owner/repo#n.
+func readGitHubWork(ctx context.Context, ask githubAsk, ref string) (githubWork, error) {
+	repo, number, err := splitNumber(ref)
+	if err != nil {
 		return githubWork{}, err
 	}
 	var work githubWork
+	out, err := ask(ctx, "repos/"+repo+"/issues/"+number)
+	if err != nil {
+		return githubWork{}, err
+	}
 	if err := json.Unmarshal(out, &work); err != nil || (work.State != "open" && work.State != "closed") {
 		return githubWork{}, errors.New("gh gave an answer that is not an issue or pull request")
 	}
 	return work, nil
 }
 
-// findDecisionOffers asks once for every task and pull request that somebody
-// gave for a decision without an outcome.
-func findDecisionOffers(ctx context.Context, decisions []decisionread.Decision, read func(context.Context, string) (githubWork, error)) decisionOffers {
+// seenWork is something that happened to linked work.
+type seenWork struct{ what, at string }
+
+// workState is what was found about one reference, and what could not be read.
+type workState struct {
+	seen   []seenWork
+	unread []string
+	// failed means the work itself could not be read at all.
+	failed bool
+}
+
+// findDecisionOffers asks once for every task, pull request and commit that
+// somebody gave for a decision without an outcome.
+func findDecisionOffers(ctx context.Context, decisions []decisionread.Decision, ask githubAsk) decisionOffers {
 	out := decisionOffers{Offers: []decisionOffer{}, NotRead: []unreadWork{}}
-	type answer struct {
-		work githubWork
-		err  error
-	}
-	answers := map[string]answer{}
+	look := lookup{ask: ask, releases: map[string]releaseList{}}
+	states := map[string]workState{}
 	for _, d := range decisions {
 		if d.OutcomeID != "" {
 			continue
@@ -116,24 +159,29 @@ func findDecisionOffers(ctx context.Context, decisions []decisionread.Decision, 
 		linked := false
 		for _, r := range d.References {
 			kind := domain.ReferenceKind(r.Kind)
-			if r.Origin != string(domain.ReferenceGiven) || (kind != domain.ReferenceTask && kind != domain.ReferencePullRequest) {
+			if r.Origin != string(domain.ReferenceGiven) || kind == domain.ReferenceADR {
 				continue
 			}
 			linked = true
-			a, asked := answers[r.Ref]
+			state, asked := states[r.Ref]
 			if !asked {
-				a.work, a.err = read(ctx, r.Ref)
-				answers[r.Ref] = a
-				if a.err != nil {
-					out.NotRead = append(out.NotRead, unreadWork{Reference: r.Ref, Reason: a.err.Error()})
+				if kind == domain.ReferenceCommit {
+					state = look.commit(ctx, r.Ref)
+				} else {
+					state = look.numbered(ctx, r.Ref)
+				}
+				states[r.Ref] = state
+				out.asked++
+				if state.failed {
+					out.failed++
+				}
+				for _, reason := range state.unread {
+					out.NotRead = append(out.NotRead, unreadWork{Reference: r.Ref, Reason: reason})
 				}
 			}
-			if a.err != nil {
-				continue
-			}
-			if what, at := a.work.seen(); what != "" {
+			for _, w := range state.seen {
 				out.Offers = append(out.Offers, decisionOffer{
-					DecisionID: d.ID, Statement: d.Statement, Reference: r.Ref, Seen: what, At: at,
+					DecisionID: d.ID, Statement: d.Statement, Reference: r.Ref, Seen: w.what, At: w.at,
 					Command: "mnemos decision outcome " + d.ID + " --result <success|failure|partial> --notes <what was seen>",
 				})
 			}
@@ -166,17 +214,15 @@ func handleDecisionOffer(ctx context.Context) {
 		return
 	}
 	_, noGH := exec.LookPath("gh")
-	asked := 0
-	offers := findDecisionOffers(ctx, decisions, func(ctx context.Context, ref string) (githubWork, error) {
-		asked++
+	offers := findDecisionOffers(ctx, decisions, func(ctx context.Context, path string) ([]byte, error) {
 		if noGH != nil {
-			return githubWork{}, errors.New("GitHub's command gh is not installed")
+			return nil, errors.New("GitHub's command gh is not installed")
 		}
-		return readGitHubWork(ctx, ref)
+		return askGitHub(ctx, path)
 	})
-	if asked > 0 && len(offers.NotRead) == asked {
+	if offers.asked > 0 && offers.failed == offers.asked {
 		first := offers.NotRead[0]
-		exitWithMnemosError(false, NewSystemError(errors.New(first.Reason), "could not read any of the %d linked tasks and pull requests with gh, the first is %s", asked, first.Reference))
+		exitWithMnemosError(false, NewSystemError(errors.New(first.Reason), "could not read any of the %d linked tasks, pull requests and commits with gh, the first is %s", offers.asked, first.Reference))
 		return
 	}
 	emitJSON(offers)

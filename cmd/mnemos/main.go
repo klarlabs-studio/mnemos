@@ -1579,7 +1579,7 @@ func printUsage() {
 	fmt.Println("  decision observe <id> <n>            Record the value that arrived for an expected outcome")
 	fmt.Println("  decision outcome <id> --result success|failure|partial [--notes <s>]")
 	fmt.Println("                                       Record how a decision turned out (--replace replaces an outcome that is there)")
-	fmt.Println("  decision outcome --offer             List decisions whose linked work is finished and that have no outcome yet")
+	fmt.Println("  decision outcome --offer             List decisions whose linked work was finished, released or reverted and that have no outcome yet")
 	fmt.Println("  decision show|attach-outcome         Show a decision, or attach an outcome to it")
 	fmt.Println("  decision history <id>                Show what a decision said before, who changed it and when")
 	fmt.Println("                                       (--deletions lists that decisions were deleted, by whom and when)")
