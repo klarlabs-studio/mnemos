@@ -18,6 +18,7 @@ import (
 type linkDecisionInput struct {
 	DecisionID string
 	References []domain.Reference
+	Origin     domain.ReferenceOrigin
 	By         domain.WrittenBy
 }
 
@@ -30,7 +31,7 @@ func (e linkDecisionExecutor) Execute(ctx context.Context, input any, _ axidomai
 	if !ok {
 		return axidomain.ExecutionResult{}, nil, fmt.Errorf("link_decision: unexpected input %T", input)
 	}
-	if err := e.conn.DecisionRefs.Add(ctx, in.DecisionID, in.References, domain.ReferenceGiven, in.By); err != nil {
+	if err := e.conn.DecisionRefs.Add(ctx, in.DecisionID, in.References, in.Origin, in.By); err != nil {
 		return axidomain.ExecutionResult{}, nil, err
 	}
 	return axidomain.ExecutionResult{Data: in.DecisionID, Summary: fmt.Sprintf("linked decision %s", in.DecisionID)},
@@ -40,11 +41,21 @@ func (e linkDecisionExecutor) Execute(ctx context.Context, input any, _ axidomai
 // LinkDecision links references to a stored decision. Nothing is linked when
 // one of them is refused.
 func (w *Writer) LinkDecision(ctx context.Context, decisionID string, refs []domain.Reference) error {
+	return w.link(ctx, decisionID, refs, domain.ReferenceGiven)
+}
+
+// SuggestReferences links references that mnemos found in a decision's text,
+// marked as suggested until somebody links them.
+func (w *Writer) SuggestReferences(ctx context.Context, decisionID string, refs []domain.Reference) error {
+	return w.link(ctx, decisionID, refs, domain.ReferenceSuggested)
+}
+
+func (w *Writer) link(ctx context.Context, decisionID string, refs []domain.Reference, origin domain.ReferenceOrigin) error {
 	if len(refs) == 0 {
 		return nil
 	}
 	_, err := dispatch[string](ctx, w, actionLinkDecision, linkDecisionInput{
-		DecisionID: decisionID, References: refs, By: attribution.From(ctx, ""),
+		DecisionID: decisionID, References: refs, Origin: origin, By: attribution.From(ctx, ""),
 	})
 	return err
 }
