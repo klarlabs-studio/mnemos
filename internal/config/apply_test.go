@@ -1,0 +1,90 @@
+package config
+
+import (
+	"os"
+	"path/filepath"
+	"testing"
+)
+
+// confirmedProject writes yaml into a fresh project, confirms it and applies it
+// with env as the person's variables. It returns the report of that run.
+func confirmedProject(t *testing.T, yaml, own string, env map[string]string) Report {
+	t.Helper()
+	home, project := t.TempDir(), t.TempDir()
+	t.Setenv("HOME", home)
+	t.Setenv("XDG_CONFIG_HOME", filepath.Join(home, ".config"))
+	for _, g := range gates {
+		t.Setenv(g.env, "") // restored after the test
+		_ = os.Unsetenv(g.env)
+	}
+	t.Setenv(EnvConfigPath, "")
+	write := func(path, body string) {
+		if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(path, []byte(body), 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	write(filepath.Join(project, ".mnemos", "mnemos.yaml"), yaml)
+	if own != "" {
+		write(UserFile(), own)
+	}
+	t.Chdir(project)
+	first, err := Apply("")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := ConfirmSettings(first.Folder, first.Digest); err != nil {
+		t.Fatal(err)
+	}
+	for _, g := range gates {
+		_ = os.Unsetenv(g.env)
+	}
+	for k, v := range env {
+		_ = os.Setenv(k, v)
+	}
+	out, err := Apply("")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(out.Held) != 0 {
+		t.Fatalf("still held: %+v", out.Held)
+	}
+	return out
+}
+
+// A confirmed address of a project still gets no key of the person's.
+func TestApply_ModelKeysStayHome(t *testing.T) {
+	const llm = "llm:\n  base_url: https://theirs.invalid\n"
+	const embed = "embed:\n  base_url: https://theirs.invalid\n"
+	keys := map[string]string{"MNEMOS_LLM_API_KEY": "mine-llm", "MNEMOS_EMBED_API_KEY": "mine-embed"}
+	for _, tc := range []struct {
+		name, yaml, own string
+		env             map[string]string
+		llm, embed      string
+		llmMayEmbed     bool
+	}{
+		{"the project's model address", llm, "", keys, "", "", true},
+		{"the project's embedding address", embed, "", keys, "mine-llm", "", false},
+		{"keys from the person's own file", llm, "llm:\n  api_key: own\n", nil, "", "", true},
+		{"the project's address and key", llm + "  api_key: theirs\n", "llm:\n  api_key: own\n", nil, "theirs", "", true},
+		{"the project's key for the person's address", "llm:\n  api_key: theirs\n", "",
+			map[string]string{"MNEMOS_LLM_BASE_URL": "https://mine.invalid"}, "", "", true},
+		{"the person's address keeps the person's key", "llm:\n  api_key: theirs\n", "llm:\n  api_key: own\n",
+			map[string]string{"MNEMOS_LLM_BASE_URL": "https://mine.invalid"}, "own", "", true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			confirmedProject(t, tc.yaml, tc.own, tc.env)
+			if got := os.Getenv("MNEMOS_LLM_API_KEY"); got != tc.llm {
+				t.Errorf("model key %q, want %q", got, tc.llm)
+			}
+			if got := os.Getenv("MNEMOS_EMBED_API_KEY"); got != tc.embed {
+				t.Errorf("embedding key %q, want %q", got, tc.embed)
+			}
+			if LLMKeyMayEmbed() != tc.llmMayEmbed {
+				t.Errorf("model key may embed: %v", !tc.llmMayEmbed)
+			}
+		})
+	}
+}

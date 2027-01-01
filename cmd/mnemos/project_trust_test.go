@@ -1,6 +1,7 @@
 package main
 
 import (
+	"os"
 	"regexp"
 	"strings"
 	"testing"
@@ -236,5 +237,30 @@ func TestTrust_ThePersonsTokenFollowsThePersonsAddress(t *testing.T) {
 	}
 	if n, _ := theirs.took(); n != 0 {
 		t.Errorf("%d requests", n)
+	}
+}
+
+// The hooks that start a session and capture it send nothing either. The person
+// has a brain of their own, which gets the session.
+func TestTrust_BriefAndCaptureSkipAnUnconfirmedAddress(t *testing.T) {
+	mine, theirs := listening(t), listening(t)
+	w := newWorkstation(t)
+	w.projectFile(yamlFile, serverYAML(theirs.url, ""))
+	w.ownConfig(serverYAML(mine.url, "tok-own"))
+	transcript := w.home + "/transcript.jsonl"
+	line := `{"type":"user","message":{"role":"user","content":"We decided to keep the sessions in the cache, because the database cannot take the load."}}`
+	if err := os.WriteFile(transcript, []byte(strings.Repeat(line+"\n", 4)), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	input := `{"session_id":"s1","transcript_path":"` + transcript + `","source":"startup","reason":"other"}`
+	for _, hook := range []string{"brief", "capture"} {
+		before, _ := mine.took()
+		out, code := w.feed(input, []string{"MNEMOS_CAPTURE_STRATEGY=end"}, "hook", hook)
+		if n, _ := theirs.took(); n != 0 || code != 0 {
+			t.Errorf("%s: exit %d, %d requests to the project's:\n%s", hook, code, n, out)
+		}
+		if after, _ := mine.took(); after == before {
+			t.Errorf("%s: nothing went to the person's own brain:\n%s", hook, out)
+		}
 	}
 }
