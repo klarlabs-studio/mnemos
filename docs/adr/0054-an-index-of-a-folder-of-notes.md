@@ -56,6 +56,14 @@ which link to which. A link is not a statement about the world, and two notes wi
 - Secrets are recognised by name only. A secret written inside a note is not detected; the index does not store note text.
 - Case-only path differences are reported, not resolved.
 
+## Amendment — 2027-01-01 (#674)
+
+The exact path and file name rules still apply first. A wiki link with no exact match
+uses Unicode case folding on the existing NFC-normalized note paths and link targets.
+One matching note gives an explicit link marked as matched without case. Several
+matches are ambiguous and their candidates are listed as usual. Matching uses the paths
+in the index, so the file system's case rules play no part.
+
 ## Limits
 
 Left as they are in this first slice. None of them changes a note.

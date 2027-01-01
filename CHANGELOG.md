@@ -17,6 +17,10 @@ notable changes.
 
 ### Fixed
 
+- **`mnemos vault` follows wiki links that differ only in case (#674).** An exact match wins.
+  A single match without case is marked in links and backlinks. Several matches are listed as
+  ambiguous.
+
 - **`mnemos vault` leaves out notes named for passwords (#673).** `passwords.md` was indexed. Names
   containing `password`, `passwd`, `passphrase`, `passwort`, `kennwort` or `zugangsdaten` are now left out
   and listed like other secret names; the next `vault index` removes those already indexed. A note

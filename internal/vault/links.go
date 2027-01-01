@@ -11,6 +11,7 @@ import (
 	"github.com/yuin/goldmark/v2/ast"
 	"github.com/yuin/goldmark/v2/parser"
 	"github.com/yuin/goldmark/v2/util"
+	"golang.org/x/text/cases"
 	"golang.org/x/text/unicode/norm"
 	"gopkg.in/yaml.v3"
 )
@@ -429,33 +430,50 @@ const (
 // Resolution is where a link leads. An ambiguous link leads nowhere: its
 // candidates are listed and none is chosen.
 type Resolution struct {
-	Status     Status   `json:"status"`
-	Path       string   `json:"path,omitempty"`
-	Candidates []string `json:"candidates,omitempty"`
-	More       int      `json:"more_candidates,omitempty"` // beyond those listed
+	Status          Status   `json:"status"`
+	Path            string   `json:"path,omitempty"`
+	Candidates      []string `json:"candidates,omitempty"`
+	More            int      `json:"more_candidates,omitempty"` // beyond those listed
+	CaseInsensitive bool     `json:"case_insensitive,omitempty"`
 }
 
 // Targets are the files links can name.
 type Targets struct {
-	paths map[string]bool
-	notes map[string][]string // a note's path without its ending
-	names map[string][]string // file name, and a note's name without its ending
+	paths       map[string]bool
+	notes       map[string][]string // a note's path without its ending
+	names       map[string][]string // file name, and a note's name without its ending
+	foldedPaths map[string][]string // note paths with and without their endings
+	foldedNames map[string][]string // note names with and without their endings
 }
 
 // NewTargets indexes the vault's paths.
 func NewTargets(paths []string) Targets {
-	t := Targets{paths: map[string]bool{}, notes: map[string][]string{}, names: map[string][]string{}}
+	t := Targets{
+		paths:       map[string]bool{},
+		notes:       map[string][]string{},
+		names:       map[string][]string{},
+		foldedPaths: map[string][]string{},
+		foldedNames: map[string][]string{},
+	}
 	sorted := append([]string(nil), paths...)
 	sort.Strings(sorted)
 	for _, p := range sorted {
 		t.paths[p] = true
 		if short, ok := noteName(p); ok {
 			t.notes[short] = append(t.notes[short], p)
+			for _, spelling := range []string{p, short} {
+				key := foldTarget(spelling)
+				t.foldedPaths[key] = append(t.foldedPaths[key], p)
+			}
 		}
 		name := path.Base(p)
 		t.names[name] = append(t.names[name], p)
 		if short, ok := noteName(name); ok {
 			t.names[short] = append(t.names[short], p)
+			for _, spelling := range []string{name, short} {
+				key := foldTarget(spelling)
+				t.foldedNames[key] = append(t.foldedNames[key], p)
+			}
 		}
 	}
 	return t
@@ -469,8 +487,15 @@ func noteName(name string) (string, bool) {
 	return "", false
 }
 
+// foldTarget is s without its case. A Caser must not be shared between
+// goroutines, so each call makes its own.
+func foldTarget(s string) string {
+	return norm.NFC.String(cases.Fold().String(s))
+}
+
 // Resolve finds what a link in the note at from names: first an exact path,
-// then a unique file name.
+// then an exact file name. A wiki link with no exact match can name a note
+// without matching its case.
 func (t Targets) Resolve(from string, l Link) Resolution {
 	target, rooted := strings.CutPrefix(l.Target, "/")
 	exact := path.Clean(target)
@@ -486,10 +511,24 @@ func (t Targets) Resolve(from string, l Link) Resolution {
 	if found := t.notes[exact]; len(found) > 0 {
 		return among(found)
 	}
-	if rooted || strings.Contains(target, "/") {
+	qualified := rooted || strings.Contains(target, "/")
+	if !qualified {
+		if found := t.names[target]; len(found) > 0 {
+			return among(found)
+		}
+	}
+	if !l.Wiki {
 		return Resolution{Status: Unresolved}
 	}
-	return among(t.names[target])
+	var found []string
+	if qualified {
+		found = t.foldedPaths[foldTarget(exact)]
+	} else {
+		found = t.foldedNames[foldTarget(target)]
+	}
+	res := among(found)
+	res.CaseInsensitive = res.Status == Explicit
+	return res
 }
 
 // among is one file, none, or several of which none is chosen.
