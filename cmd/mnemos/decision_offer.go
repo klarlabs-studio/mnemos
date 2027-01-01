@@ -81,7 +81,7 @@ type githubAsk func(ctx context.Context, path string) ([]byte, error)
 func askGitHub(ctx context.Context, path string) ([]byte, error) {
 	ctx, cancel := context.WithTimeout(ctx, workLookupTimeout)
 	defer cancel()
-	cmd := exec.CommandContext(ctx, "gh", "api", "--hostname", "github.com", path) //nolint:gosec // G204: built from references in GitHub's exact form and escaped tag names
+	cmd := childCommand(ctx, "gh", "api", "--hostname", "github.com", path) //nolint:gosec // G204: built from references in GitHub's exact form and escaped tag names
 	var stderr strings.Builder
 	cmd.Stderr = &stderr
 	out, err := cmd.Output()

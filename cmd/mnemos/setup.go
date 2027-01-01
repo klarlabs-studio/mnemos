@@ -258,7 +258,7 @@ func runClaude(claude string, args ...string) error {
 }
 
 func runClaudeOutput(claude string, args ...string) (string, error) {
-	cmd := exec.Command(claude, args...) //nolint:gosec // fixed binary, controlled args
+	cmd := childCommand(context.Background(), claude, args...) //nolint:gosec // fixed binary, controlled args
 	out, err := cmd.CombinedOutput()
 	return string(out), err
 }

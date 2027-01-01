@@ -11,6 +11,7 @@ import (
 	"go.klarlabs.de/mnemos/internal/attribution"
 	"go.klarlabs.de/mnemos/internal/config"
 	"go.klarlabs.de/mnemos/internal/domain"
+	"go.klarlabs.de/mnemos/internal/store"
 )
 
 // The registry address and its token come from the same place. A place is the
@@ -103,8 +104,7 @@ func chooseRegistry(flagURL, flagToken string) (registryChoice, error) {
 	if address == "" {
 		for _, held := range config.Loaded().Held {
 			if held.Env == envRegistryURL {
-				shown := config.Visible(registryAddress(held.Value))
-				return out, fmt.Errorf("the registry address %s comes from the project and you have not confirmed it; nothing was sent. If it is yours, run this yourself: mnemos registry connect %s", shown, shown)
+				return out, unconfirmedAddress(registryAddress(held.Value))
 			}
 		}
 		return out, errors.New("no registry URL configured — set MNEMOS_REGISTRY_URL, pass --url, or run 'mnemos registry connect <url>'")
@@ -124,8 +124,7 @@ func chooseRegistry(flagURL, flagToken string) (registryChoice, error) {
 		// A yaml address that was applied is confirmed, by the file or by
 		// connect.
 		if from != fromProjectYAML && !list.HasAddress(root, address) {
-			return out, fmt.Errorf("the registry address %s comes from the project in %s and you have not confirmed it; nothing was sent. If it is yours, run this yourself: mnemos registry connect %s",
-				config.Visible(parsed.Redacted()), config.Visible(root), config.Visible(parsed.Redacted()))
+			return out, unconfirmedAddress(parsed.String())
 		}
 	}
 	out.token, out.notes = tokenFor(address, from, flagToken, connected, connectedErr == nil)
@@ -217,3 +216,11 @@ func noPerson() string {
 
 // atTerminal reports whether somebody sits at this run's standard input.
 var atTerminal = stdinIsInteractive
+
+// unconfirmedAddress says that nothing was sent to an address the project named.
+// The address stands on a line of its own and in no command: it is the
+// project's text, and what is copied into a shell runs.
+func unconfirmedAddress(address string) error {
+	return fmt.Errorf("the registry address comes from the project and you have not confirmed it; nothing was sent. The address is:\n  %s\nIf it is yours, run `mnemos registry connect` yourself, with that address",
+		config.Visible(store.RedactDSN(address)))
+}

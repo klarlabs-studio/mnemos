@@ -3,12 +3,12 @@ package main
 import (
 	"encoding/hex"
 	"fmt"
-	"net/url"
 	"os"
 	"slices"
 	"strings"
 
 	"go.klarlabs.de/mnemos/internal/config"
+	"go.klarlabs.de/mnemos/internal/store"
 )
 
 // codeLength is how much of the digest a person types.
@@ -48,7 +48,7 @@ func heldLine(report config.Report) string {
 		parts = append(parts, "data goes to "+destination()+" instead")
 	}
 	if len(report.Withheld) > 0 {
-		parts = append(parts, strings.Join(report.Withheld, ", ")+" is not sent to an address the project named")
+		parts = append(parts, strings.Join(report.Withheld, ", ")+" is not sent to an address or provider the project named")
 	}
 	return strings.Join(parts, "; ")
 }
@@ -56,16 +56,9 @@ func heldLine(report config.Report) string {
 // destination is where what is stored goes in this run.
 func destination() string {
 	if u := os.Getenv("MNEMOS_URL"); u != "" {
-		return "your own brain at " + config.Visible(redactedURL(u))
+		return "your own brain at " + config.Visible(store.RedactDSN(u))
 	}
-	return "your own database " + config.Visible(redactedURL(resolveDSN()))
-}
-
-func redactedURL(raw string) string {
-	if u, err := url.Parse(raw); err == nil {
-		return u.Redacted()
-	}
-	return "(an address that cannot be read)"
+	return "your own database " + config.Visible(store.RedactDSN(resolveDSN()))
 }
 
 // aboutProjectSettings reports whether `mnemos trust` was given what confirms a
@@ -128,7 +121,7 @@ func showGated(report config.Report, code string) {
 		fmt.Printf("  %s = %s  [%s]\n      %s\n", g.Key, value, state, g.Allows)
 	}
 	fmt.Println()
-	fmt.Println("Your own tokens and keys are never sent to an address this file names.")
+	fmt.Println("Your own tokens and keys are not sent to an address this file names, nor to a cloud provider it names that you have not named yourself.")
 	if len(report.Held) > 0 {
 		fmt.Println("To allow exactly this, run: mnemos trust " + code)
 	}

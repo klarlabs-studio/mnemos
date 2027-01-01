@@ -15,8 +15,8 @@ notable changes.
   (`server.url`, `registry.url`, model addresses and keys, cloud providers, `db.url` outside the project,
   telemetry, signing secrets and a few more; the README lists them) are not used until you confirm them
   with `mnemos trust`. A registry address from `.mnemos/config.json` is confirmed by
-  `mnemos registry connect <url>`, typed at a terminal. Your own tokens and keys are never sent to an
-  address a project named.
+  `mnemos registry connect <url>`, typed at a terminal. Your own tokens and keys are not sent to an
+  address a project named, nor to a cloud provider it named that you have not named yourself.
   **On upgrade:** run `mnemos trust` once in each project that sets such a value, and again when it changes;
   run `registry connect` once where a registry is connected. Until then your own values apply and what is
   stored goes to your own brain. A shared `server.url` with personal tokens needs `MNEMOS_URL` set by each

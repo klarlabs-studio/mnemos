@@ -102,9 +102,11 @@ func (w workstation) feed(stdin string, env []string, args ...string) (string, i
 		"MNEMOS_DB_URL=sqlite://" + filepath.Join(w.home, "brain.db"), "MNEMOS_LLM_PROVIDER=none",
 		"MNEMOS_EMBED_PROVIDER=none", runCommandEnv + "=1", atTerminalEnv + "=1",
 	}, env...)
-	// An empty database variable would count as set: take both out.
-	if slices.Contains(env, "MNEMOS_DB_URL=") {
-		cmd.Env = slices.DeleteFunc(cmd.Env, func(v string) bool { return strings.HasPrefix(v, "MNEMOS_DB_URL=") })
+	// An empty variable would count as set: "NAME=" takes the name out.
+	for _, unset := range env {
+		if strings.HasSuffix(unset, "=") {
+			cmd.Env = slices.DeleteFunc(cmd.Env, func(v string) bool { return strings.HasPrefix(v, unset) })
+		}
 	}
 	out, err := cmd.CombinedOutput()
 	var exit *exec.ExitError
@@ -154,8 +156,8 @@ func TestRegistrySource_AnAddressFromAProject(t *testing.T) {
 				if n, _ := reg.took(); n != 0 || code == 0 {
 					t.Fatalf("exit %d, %d requests before anybody confirmed:\n%s", code, n, out)
 				}
-				if !strings.Contains(out, "mnemos registry connect "+reg.url) {
-					t.Errorf("does not name the command:\n%s", out)
+				if !strings.Contains(out, "mnemos registry connect") || !strings.Contains(out, "\n  "+reg.url+"\n") {
+					t.Errorf("does not show the address on its own line and name the command:\n%s", out)
 				}
 
 				// An agent cannot confirm it.

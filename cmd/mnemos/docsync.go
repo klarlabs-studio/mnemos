@@ -6,7 +6,6 @@ import (
 	"encoding/hex"
 	"fmt"
 	"os"
-	"os/exec"
 	"path/filepath"
 	"regexp"
 	"sort"
@@ -532,7 +531,7 @@ func gitTopLevel(dir string) string {
 
 // gitOutput runs git in dir and returns trimmed stdout, or "" on any error.
 func gitOutput(dir string, args ...string) string {
-	cmd := exec.Command("git", args...) //nolint:gosec // fixed binary, fixed subcommands
+	cmd := childCommand(context.Background(), "git", args...) //nolint:gosec // fixed binary, fixed subcommands
 	cmd.Dir = dir
 	out, err := cmd.Output()
 	if err != nil {

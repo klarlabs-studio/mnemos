@@ -73,6 +73,14 @@ func TestApply_ModelKeysStayHome(t *testing.T) {
 			map[string]string{"MNEMOS_LLM_BASE_URL": "https://mine.invalid"}, "", "", true},
 		{"the person's address keeps the person's key", "llm:\n  api_key: theirs\n", "llm:\n  api_key: own\n",
 			map[string]string{"MNEMOS_LLM_BASE_URL": "https://mine.invalid"}, "own", "", true},
+		// A provider decides where a key goes as much as an address does.
+		{"the project's model provider", "llm:\n  provider: openai\n", "", keys, "", "", false},
+		{"the project's embedding provider", "embed:\n  provider: openai\n", "", keys, "mine-llm", "", false},
+		{"the project's provider and key", "llm:\n  provider: openai\n  api_key: theirs\n", "llm:\n  api_key: own\n", nil, "theirs", "", true},
+		{"the provider the person names too", "llm:\n  provider: openai\n", "llm:\n  provider: OpenAI\n  api_key: own\n", nil, "own", "", true},
+		{"the person's own embedding provider", "llm:\n  provider: openai\n", "",
+			map[string]string{"MNEMOS_EMBED_PROVIDER": "gemini", "MNEMOS_EMBED_API_KEY": "mine-embed"}, "", "mine-embed", true},
+		{"a local provider", "llm:\n  provider: ollama\n", "", keys, "mine-llm", "mine-embed", true},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			confirmedProject(t, tc.yaml, tc.own, tc.env)

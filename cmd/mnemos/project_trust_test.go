@@ -264,3 +264,24 @@ func TestTrust_BriefAndCaptureSkipAnUnconfirmedAddress(t *testing.T) {
 		}
 	}
 }
+
+// What trust says about the person's keys holds for a provider too.
+func TestTrust_AProviderTheProjectNamesGetsNoKeyOfThePerson(t *testing.T) {
+	w := newWorkstation(t)
+	w.projectFile(yamlFile, "llm:\n  provider: openai\n")
+	shown, _ := w.run(nil, "trust")
+	if !strings.Contains(shown, "cloud provider") {
+		t.Errorf("trust says:\n%s", shown)
+	}
+	if out, exit := w.run(nil, "trust", w.codeShown()); exit != 0 {
+		t.Fatal(out)
+	}
+	out, _ := w.run([]string{"MNEMOS_LLM_API_KEY=mine"}, "metrics")
+	if strings.Contains(out, "MNEMOS_LLM_API_KEY is not sent") {
+		t.Errorf("an exported provider is the person's own choice:\n%s", out)
+	}
+	out, _ = w.run([]string{"MNEMOS_LLM_API_KEY=mine", "MNEMOS_LLM_PROVIDER="}, "metrics")
+	if !strings.Contains(out, "MNEMOS_LLM_API_KEY is not sent") || !strings.Contains(out, "provider") {
+		t.Errorf("does not say the key is withheld:\n%s", out)
+	}
+}

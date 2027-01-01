@@ -1,11 +1,13 @@
 package main
 
 import (
+	"context"
 	"flag"
 	"os"
-	"os/exec"
 	"path/filepath"
 	"strings"
+
+	"go.klarlabs.de/mnemos/internal/config"
 )
 
 // Self-execution guard for mnemos's detached background workers.
@@ -63,7 +65,7 @@ var spawnWorker = func(args []string) bool {
 	if err != nil {
 		return false
 	}
-	cmd := exec.Command(self, workerArgs(args)...) //nolint:gosec // self-exec with fixed args
+	cmd := childCommand(context.Background(), self, workerArgs(args)...) //nolint:gosec // self-exec with fixed args
 	cmd.Stdin, cmd.Stdout, cmd.Stderr = nil, nil, nil
 	cmd.SysProcAttr = detachSysProcAttr()
 	if err := cmd.Start(); err != nil {
@@ -78,7 +80,8 @@ var spawnWorker = func(args []string) bool {
 // workerArgs appends the store DSN when one is configured, so a detached worker
 // writes to the same brain the parent read.
 func workerArgs(args []string) []string {
-	if dsn := strings.TrimSpace(os.Getenv("MNEMOS_DB_URL")); dsn != "" {
+	// One from a project's file the worker reads itself.
+	if dsn := strings.TrimSpace(os.Getenv("MNEMOS_DB_URL")); dsn != "" && !config.FromProject("MNEMOS_DB_URL") {
 		return append(append([]string{}, args...), "--db", dsn)
 	}
 	return append([]string{}, args...)

@@ -620,8 +620,9 @@ working.
 
 Run `mnemos trust` in the project to see the values in full, then
 `mnemos trust <code>`, yourself and at a terminal. A changed value asks again;
-`mnemos trust --revoke` takes it back. Your own tokens and keys are never sent to
-an address a project's file names. Without a person, as in CI, give values by
+`mnemos trust --revoke` takes it back. Your own tokens and keys are not sent to an
+address a project's file names, nor to a cloud provider it names that you have
+not named yourself. Without a person, as in CI, give values by
 variable, or name the file with `MNEMOS_CONFIG` to say it is yours.
 
 ```yaml

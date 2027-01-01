@@ -1,0 +1,64 @@
+package config
+
+import (
+	"errors"
+	"os"
+	"slices"
+)
+
+// startEnv is the environment as this process was given it.
+var startEnv []string
+
+// StartEnviron is the environment from before the config file was applied. A
+// process started with it reads the files itself and decides for itself, so it
+// cannot take a project's value for the person's own variable.
+func StartEnviron() []string {
+	if startEnv == nil {
+		return os.Environ()
+	}
+	return slices.Clone(startEnv)
+}
+
+// FromProject reports whether env still holds what a project's file gave it in
+// this run. A child reads that from the file itself.
+func FromProject(env string) bool {
+	value, ok := loaded.values[env]
+	return ok && loaded.Project && slices.Contains(loaded.Applied, env) && os.Getenv(env) == value
+}
+
+// ConfirmWritten confirms the project file at path when every value in it that
+// waits is one of written, by its name in the file: what the person asked for in
+// this run. needed says whether anything waits at all.
+func ConfirmWritten(path string, written map[string]string, person bool) (confirmed, needed bool, err error) {
+	if !IsProjectFile("", path) {
+		return false, false, nil
+	}
+	cfg, err := Load(path)
+	if errors.Is(err, os.ErrNotExist) {
+		return false, false, nil
+	}
+	if err != nil {
+		return false, false, err
+	}
+	folder := projectFolder(path)
+	gated := map[string]string{}
+	asked := true
+	for env, value := range cfg.EnvOverrides() {
+		if !waits(env, value, folder) {
+			continue
+		}
+		gated[env] = value
+		for _, g := range gates {
+			if g.env == env && written[g.yaml] != value {
+				asked = false
+			}
+		}
+	}
+	if len(gated) == 0 {
+		return false, false, nil
+	}
+	if !person || !asked {
+		return false, true, nil
+	}
+	return true, true, ConfirmSettings(folder, Digest(folder, gated))
+}

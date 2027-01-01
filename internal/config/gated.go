@@ -7,7 +7,6 @@ import (
 	"fmt"
 	"maps"
 	"net/url"
-	"os"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -117,6 +116,10 @@ func outsideDatabase(value, folder string) bool {
 	if !local {
 		return true
 	}
+	// An escape may be read differently by the parser here and the store.
+	if strings.ContainsAny(rest, "%#") {
+		return true
+	}
 	u, err := url.Parse("sqlite://" + rest)
 	if err != nil {
 		return true
@@ -125,37 +128,15 @@ func outsideDatabase(value, folder string) bool {
 	if path == "" {
 		path = u.Opaque
 	}
-	return path == "" || !inside(path, folder)
-}
-
-// inside reports whether path, with links followed, lies within folder.
-func inside(path, folder string) bool {
-	abs, err := filepath.Abs(path)
-	if err != nil {
-		return false
+	if !inside(path, folder) {
+		return true
 	}
-	rel, err := filepath.Rel(RealPath(folder), RealPath(abs))
-	return err == nil && rel != ".." && !strings.HasPrefix(rel, ".."+string(filepath.Separator))
-}
-
-// RealPath follows the links of the part of path that exists.
-func RealPath(path string) string {
-	path = filepath.Clean(path)
-	if real, err := filepath.EvalSymlinks(path); err == nil {
-		return real
+	// With a namespace the store opens another file beside it.
+	if ns := u.Query().Get("namespace"); ns != "" {
+		ext := filepath.Ext(path)
+		return !inside(strings.TrimSuffix(path, ext)+"_"+ns+ext, folder)
 	}
-	parent := filepath.Dir(path)
-	if parent == path {
-		return path
-	}
-	// A link that points nowhere yet is followed by hand.
-	if target, err := os.Readlink(path); err == nil {
-		if !filepath.IsAbs(target) {
-			target = filepath.Join(parent, target)
-		}
-		return RealPath(target)
-	}
-	return filepath.Join(RealPath(parent), filepath.Base(path))
+	return false
 }
 
 // Digest is what a confirmation covers: the folder, and every held-back key with

@@ -513,6 +513,9 @@ func applyInitPlan(p initPlan) initResult {
 		default:
 			r.ok("wrote config %s (DSN stored here, 0600 — not in Claude config)", p.configPath)
 		}
+		if err == nil {
+			confirmWritten(&r, p)
+		}
 	}
 
 	// 5. Hooks. For hosted mode p.dsn is empty and inlineDSN false, so the hook
@@ -911,5 +914,19 @@ func askCaptureStrategy() string {
 	default:
 		fmt.Println("  → capture.strategy: end")
 		return captureAtEnd
+	}
+}
+
+// confirmWritten takes what this run wrote into a project's file as confirmed by
+// the person who asked for it, and otherwise says what is still to do.
+func confirmWritten(r *initResult, p initPlan) {
+	confirmed, needed, err := config.ConfirmWritten(p.configPath, p.configKV, noPerson() == "")
+	switch {
+	case err != nil:
+		r.err("confirm %s: %s", p.configPath, err)
+	case confirmed:
+		r.ok("confirmed these settings for this project")
+	case needed:
+		r.ok("not in use yet: run `mnemos trust` in this project and confirm what it shows")
 	}
 }
