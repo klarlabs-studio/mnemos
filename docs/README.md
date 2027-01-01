@@ -19,6 +19,7 @@ Four kinds of document live here, kept apart so each is trusted for what it is.
 
 - [Mnemos as a Go library](library.md)
 - [Mnemos Integration Guide](integrations.md)
+- [Indexing a folder of notes with `mnemos vault`](vault.md)
 - [Mnemos deployment & access modes](deployment-modes.md)
 - [Telemetry](telemetry.md)
 - [Release update check](update-check.md)

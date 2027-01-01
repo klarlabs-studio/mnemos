@@ -97,6 +97,72 @@ func TestVaultUsesNoModel(t *testing.T) {
 	}
 }
 
+func TestVaultWikiLinksWithoutCase(t *testing.T) {
+	home := t.TempDir()
+	t.Setenv("HOME", home)
+	t.Setenv("XDG_DATA_HOME", filepath.Join(home, "data"))
+	dir := filepath.Join(home, "notes")
+	for name, body := range map[string]string{
+		"start.md":             "[[WÖRT]] [[plants/WÖRT#Leaves|this plant]] [[MOSs]] [[missing]]\n",
+		"plants/wo\u0308rt.md": "# Leaves\n",
+		"plants/moss.md":       "Moss\n",
+		"woods/Moss.md":        "Moss\n",
+	} {
+		p := filepath.Join(dir, name)
+		if err := os.MkdirAll(filepath.Dir(p), 0o750); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(p, []byte(body), 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	run := func(f Flags, args ...string) string {
+		t.Helper()
+		out, err := vaultOut(t, f, args...)
+		if err != nil {
+			t.Fatalf("vault %v: %v", args, err)
+		}
+		return out
+	}
+	human, machine := Flags{Human: true}, Flags{JSON: true}
+	run(human, "add", dir)
+	run(human, "index")
+	if out := run(human, "links", "start.md"); strings.Count(out, "matched without case") != 2 {
+		t.Errorf("outgoing links should mark both matches without case:\n%s", out)
+	}
+	if out := run(human, "links", "plants/wört.md", "--backlinks"); strings.Count(out, "matched without case") != 2 {
+		t.Errorf("backlinks should mark both matches without case:\n%s", out)
+	}
+	if out := run(human, "check"); !strings.Contains(out, "1 unresolved, 1 ambiguous links") ||
+		!strings.Contains(out, "plants/moss.md, woods/Moss.md") {
+		t.Errorf("check should list only the missing and ambiguous links:\n%s", out)
+	}
+	out := run(machine, "links", "plants/wört.md", "--backlinks")
+	var got struct {
+		Links []struct {
+			Status          string
+			Path            string
+			Anchor          string
+			Label           string
+			CaseInsensitive bool `json:"case_insensitive"`
+		}
+	}
+	if err := json.Unmarshal([]byte(out), &got); err != nil {
+		t.Fatal(err)
+	}
+	if len(got.Links) != 2 {
+		t.Fatalf("want two backlinks, got %s", out)
+	}
+	for _, link := range got.Links {
+		if link.Status != "explicit" || link.Path != "plants/wört.md" || !link.CaseInsensitive {
+			t.Errorf("wrong backlink: %+v", link)
+		}
+	}
+	if link := got.Links[1]; link.Anchor != "Leaves" || link.Label != "this plant" {
+		t.Errorf("heading or alias was lost: %+v", link)
+	}
+}
+
 func TestVaultDryRunWritesNothing(t *testing.T) {
 	home := t.TempDir()
 	t.Setenv("HOME", home)

@@ -71,7 +71,7 @@ func TestResolve(t *testing.T) {
 		{"a/x.md", "Ada", true, "ambiguous a/Ada.md,b/Ada.md"},
 		{"x.md", "pic.png", true, "explicit img/pic.png"},
 		{"x.md", "note.v2", true, "explicit a/note.v2.md"},
-		{"x.md", "bo", true, "unresolved"},
+		{"x.md", "bo", true, "explicit a/Bo.md"},
 		{"x.md", "Nobody", true, "unresolved"},
 		{"a/x.md", "Bo.md", false, "explicit a/Bo.md"},
 		{"a/x.md", "Cy.md", false, "explicit a/Cy.md"}, // Markdown is relative to its note
@@ -90,6 +90,35 @@ func TestResolve(t *testing.T) {
 		}
 		if got != c.want {
 			t.Errorf("%s -> %q (wiki %v) = %s, want %s", c.from, c.target, c.wiki, got, c.want)
+		}
+	}
+}
+
+func TestResolveWikiWithoutCase(t *testing.T) {
+	idx := NewTargets([]string{
+		"fern.md", "plants/Fern.md", "pond/Newt.md", "woods/newt.md",
+		"plants/Moos.md", "plants/moos.md", "plants/straße.md", "img/map.png",
+	})
+	for _, tt := range []struct {
+		target string
+		wiki   bool
+		want   Resolution
+	}{
+		{"Fern", true, Resolution{Status: Explicit, Path: "plants/Fern.md"}},
+		{"FERN", true, Resolution{Status: Ambiguous, Candidates: []string{"fern.md", "plants/Fern.md"}}},
+		{"/FERN", true, Resolution{Status: Explicit, Path: "fern.md", CaseInsensitive: true}},
+		{"NEWT", true, Resolution{Status: Ambiguous, Candidates: []string{"pond/Newt.md", "woods/newt.md"}}},
+		{"plants/MOOS", true, Resolution{Status: Ambiguous, Candidates: []string{"plants/Moos.md", "plants/moos.md"}}},
+		{"plants/Moos", true, Resolution{Status: Explicit, Path: "plants/Moos.md"}},
+		{"PLANTS/fern.MD", true, Resolution{Status: Explicit, Path: "plants/Fern.md", CaseInsensitive: true}},
+		{"STRASSE", true, Resolution{Status: Explicit, Path: "plants/straße.md", CaseInsensitive: true}},
+		{"PLANTS/fern.MD", false, Resolution{Status: Unresolved}},
+		{"MAP.PNG", true, Resolution{Status: Unresolved}},
+		{"../FERN", true, Resolution{Status: Unresolved}},
+	} {
+		got := idx.Resolve("index.md", Link{Target: tt.target, Wiki: tt.wiki})
+		if !reflect.DeepEqual(got, tt.want) {
+			t.Errorf("%q (wiki %v) = %+v, want %+v", tt.target, tt.wiki, got, tt.want)
 		}
 	}
 }

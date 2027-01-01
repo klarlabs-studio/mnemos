@@ -355,6 +355,9 @@ func printEdge(p func(string, ...any), e vault.Edge) {
 			to += fmt.Sprintf(" and %d more", e.More)
 		}
 	}
+	if e.CaseInsensitive {
+		to += " (matched without case)"
+	}
 	p("%s:%d  %s  %s %s", e.Source, e.Line, e.Target, string(e.Status), to)
 }
 
