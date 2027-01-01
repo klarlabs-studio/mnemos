@@ -80,9 +80,15 @@ var spawnWorker = func(args []string) bool {
 // workerArgs appends the store DSN when one is configured, so a detached worker
 // writes to the same brain the parent read.
 func workerArgs(args []string) []string {
+	args = append([]string{}, args...)
+	// The environment a worker starts with has nothing from a file given with
+	// --config: name the file again.
+	if path := config.Loaded().Explicit; path != "" {
+		args = append(args, "--config", path)
+	}
 	// One from a project's file the worker reads itself.
 	if dsn := strings.TrimSpace(os.Getenv("MNEMOS_DB_URL")); dsn != "" && !config.FromProject("MNEMOS_DB_URL") {
-		return append(append([]string{}, args...), "--db", dsn)
+		return append(args, "--db", dsn)
 	}
-	return append([]string{}, args...)
+	return args
 }

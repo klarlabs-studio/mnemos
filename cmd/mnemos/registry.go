@@ -14,6 +14,7 @@ import (
 	"strings"
 	"time"
 
+	"go.klarlabs.de/mnemos/internal/config"
 	"go.klarlabs.de/mnemos/internal/domain"
 	"go.klarlabs.de/mnemos/internal/govwrite"
 	"go.klarlabs.de/mnemos/internal/store"
@@ -120,9 +121,21 @@ func handleRegistryConnect(args []string) {
 		return
 	}
 	address := registryAddress(regURL)
-	// Connecting again without a token keeps the one saved for that address.
-	if saved, err := loadProjectConfig(); err == nil && token == "" && registryAddress(saved.Registry.URL) == address {
-		token = saved.Registry.Token
+	// Connecting again without a token keeps the one an earlier confirmed connect
+	// saved. Any other in the file came with the project and is dropped.
+	dropped := false
+	if saved, err := loadProjectConfig(); err == nil && token == "" && registryAddress(saved.Registry.URL) == address && saved.Registry.Token != "" {
+		list, err := config.ReadTrust()
+		if err != nil {
+			exitWithMnemosError(false, NewSystemError(err, "read what you confirmed"))
+			return
+		}
+		_, root, _ := findProjectDB()
+		if list.HasToken(root, address, saved.Registry.Token) {
+			token = saved.Registry.Token
+		} else {
+			dropped = true
+		}
 	}
 	cfg := registryConfig{Registry: registrySettings{URL: address, Token: token}}
 	written, err := saveProjectConfig(cfg)
@@ -132,12 +145,15 @@ func handleRegistryConnect(args []string) {
 	}
 	fmt.Printf("connected to registry: %s\n", cfg.Registry.URL)
 	fmt.Printf("config saved: %s\n", written)
-	if token != "" {
+	if dropped {
+		fmt.Println("auth: this project's config.json held a token you did not confirm; it was not kept. " +
+			"To use yours, give it with --token, or set MNEMOS_REGISTRY_URL next to MNEMOS_REGISTRY_TOKEN.")
+	} else if token != "" {
 		fmt.Println("auth: bearer token configured")
 	} else {
 		fmt.Println("auth: no token (registry must allow open writes)")
 	}
-	confirmConnected(address)
+	confirmConnected(address, token)
 }
 
 // handlePush uploads all local events, claims, and relationships to the

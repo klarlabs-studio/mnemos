@@ -115,6 +115,9 @@ func chooseRegistry(flagURL, flagToken string) (registryChoice, error) {
 	}
 	out.address = address
 
+	// swapped is a token in the project's connection that is not the one the
+	// person confirmed with it.
+	swapped := false
 	if from.ofProject() {
 		root := projectOf(from)
 		list, err := config.ReadTrust()
@@ -126,8 +129,17 @@ func chooseRegistry(flagURL, flagToken string) (registryChoice, error) {
 		if from != fromProjectYAML && !list.HasAddress(root, address) {
 			return out, unconfirmedAddress(parsed.String())
 		}
+		saved := connected.Registry.Token
+		swapped = connectedErr == nil && saved != "" && registryAddress(connected.Registry.URL) == address &&
+			!list.HasToken(root, address, saved)
+	}
+	if swapped {
+		connected.Registry.Token = ""
 	}
 	out.token, out.notes = tokenFor(address, from, flagToken, connected, connectedErr == nil)
+	if swapped && out.token == "" && flagToken == "" {
+		out.notes = append(out.notes, "the token in this project's config.json is not one you confirmed and was not sent; connect again with --token")
+	}
 	return out, nil
 }
 
@@ -178,7 +190,7 @@ func projectOf(from source) string {
 
 // confirmConnected notes that the person connected this project to address.
 // Without a person it saves the address and confirms nothing.
-func confirmConnected(address string) {
+func confirmConnected(address, token string) {
 	if why := noPerson(); why != "" {
 		fmt.Println("address: saved, but not confirmed, because " + why + ". Nothing is sent there until you run this yourself.")
 		return
@@ -194,7 +206,7 @@ func confirmConnected(address string) {
 		}
 	}
 	for _, p := range projects {
-		if err := config.ConfirmAddress(p, address); err != nil {
+		if err := config.ConfirmAddress(p, address, token); err != nil {
 			exitWithMnemosError(false, NewSystemError(err, "confirm the registry address"))
 			return
 		}

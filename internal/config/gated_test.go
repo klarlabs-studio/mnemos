@@ -148,7 +148,7 @@ func TestTrustListKeepsEveryEntry(t *testing.T) {
 		}()
 		go func() {
 			defer wg.Done()
-			errs[2*i+1] = ConfirmAddress("/p"+strconv.Itoa(i), "https://a")
+			errs[2*i+1] = ConfirmAddress("/p"+strconv.Itoa(i), "https://a", "t")
 		}()
 	}
 	wg.Wait()

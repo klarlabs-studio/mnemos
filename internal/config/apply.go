@@ -34,6 +34,8 @@ type Report struct {
 	// Secrets the person holds that were taken out of this run, because the
 	// address they would go to was named by the project.
 	Withheld []string
+	// Explicit is the file given with --config, as an absolute path.
+	Explicit string
 	// Problems could not be read; nothing was confirmed or taken because of them.
 	Problems []string
 
@@ -52,6 +54,11 @@ func Loaded() Report { return loaded }
 func Apply(explicit string) (Report, error) {
 	loaded = Report{}
 	startEnv = os.Environ()
+	if explicit != "" {
+		if abs, err := filepath.Abs(explicit); err == nil {
+			loaded.Explicit = abs
+		}
+	}
 	path, found := Discover(explicit)
 	if !found {
 		return loaded, nil

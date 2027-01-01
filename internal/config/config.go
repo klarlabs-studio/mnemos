@@ -517,15 +517,26 @@ func walkUpForConfig() (string, bool) {
 
 // xdgConfigPath returns ~/.config/mnemos/config.yaml, honoring XDG_CONFIG_HOME.
 func xdgConfigPath() string {
+	dir := UserDir()
+	if dir == "" {
+		return ""
+	}
+	return filepath.Join(dir, "config.yaml")
+}
+
+// UserDir is the person's own folder for mnemos, empty where they have none. A
+// relative folder counts as none: it would be one in whatever directory a
+// command runs in.
+func UserDir() string {
 	base := os.Getenv("XDG_CONFIG_HOME")
-	if base == "" {
+	if !filepath.IsAbs(base) {
 		home, err := os.UserHomeDir()
-		if err != nil {
+		if err != nil || !filepath.IsAbs(home) {
 			return ""
 		}
 		base = filepath.Join(home, ".config")
 	}
-	return filepath.Join(base, "mnemos", "config.yaml")
+	return filepath.Join(base, "mnemos")
 }
 
 // UserFile is the user's own config file, whether or not it exists.
@@ -535,7 +546,7 @@ func UserFile() string { return xdgConfigPath() }
 // that counts first: the one in their home, then [UserFile].
 func UserFiles() []string {
 	var out []string
-	if home, err := os.UserHomeDir(); err == nil {
+	if home, err := os.UserHomeDir(); err == nil && filepath.IsAbs(home) {
 		out = append(out, filepath.Join(home, ".mnemos", "mnemos.yaml"))
 	}
 	return append(out, UserFile())

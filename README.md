@@ -620,7 +620,8 @@ working.
 
 Run `mnemos trust` in the project to see the values in full, then
 `mnemos trust <code>`, yourself and at a terminal. A changed value asks again;
-`mnemos trust --revoke` takes it back. Your own tokens and keys are not sent to an
+`mnemos trust --revoke` takes it back. `registry connect` keeps a token from
+`.mnemos/config.json` only if an earlier confirmed connect was given it. Your own tokens and keys are not sent to an
 address a project's file names, nor to a cloud provider it names that you have
 not named yourself. Without a person, as in CI, give values by
 variable, or name the file with `MNEMOS_CONFIG` to say it is yours.

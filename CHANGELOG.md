@@ -18,7 +18,8 @@ notable changes.
   `mnemos registry connect <url>`, typed at a terminal. Your own tokens and keys are not sent to an
   address a project named, nor to a cloud provider it named that you have not named yourself.
   **On upgrade:** run `mnemos trust` once in each project that sets such a value, and again when it changes;
-  run `registry connect` once where a registry is connected. Until then your own values apply and what is
+  run `registry connect <url> --token <token>` once where a registry is connected: a token already in
+  `.mnemos/config.json` is kept only after such a confirmed connect. Until then your own values apply and what is
   stored goes to your own brain. A shared `server.url` with personal tokens needs `MNEMOS_URL` set by each
   person. In CI, set the address by variable next to its token, or point `MNEMOS_CONFIG` at the file.
 
