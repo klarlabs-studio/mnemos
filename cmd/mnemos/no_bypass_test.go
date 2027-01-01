@@ -51,6 +51,8 @@ var storageReadMethods = map[string]bool{
 	"CountClaimsBelowTrust": true,
 	// Decision versions and the lines deletions leave (SELECTs).
 	"ListStoredVersions": true, "ListDeletions": true,
+	// The changes to a decision's links (a SELECT in every store).
+	"History": true,
 	// Read-only searches / scorers (no row mutation).
 	"SearchByText": true, "SearchClaimsByVector": true, "AverageTrust": true,
 }
