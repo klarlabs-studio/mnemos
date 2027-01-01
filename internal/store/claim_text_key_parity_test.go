@@ -3,6 +3,7 @@ package store_test
 import (
 	"context"
 	"database/sql"
+	"path/filepath"
 	"testing"
 	"time"
 
@@ -81,7 +82,9 @@ func TestListLiveByTextKeys_BackfillsLegacyRowsOnOpen(t *testing.T) {
 	at := time.Date(2026, 9, 19, 12, 0, 0, 0, time.UTC)
 	const text = "The legacy brain predates the text key"
 
-	for _, b := range openBackends(t) {
+	for _, b := range openBackendsWithPaths(t, func(t *testing.T) string {
+		return filepath.Join(t.TempDir(), "legacy.db")
+	}) {
 		raw, ok := b.conn.Raw.(interface {
 			ExecContext(context.Context, string, ...any) (sql.Result, error)
 		})

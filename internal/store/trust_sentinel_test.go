@@ -4,7 +4,6 @@ import (
 	"context"
 	"fmt"
 	"os"
-	"path/filepath"
 	"testing"
 	"time"
 
@@ -30,13 +29,18 @@ type backendConn struct {
 
 func openBackends(t *testing.T) []backendConn {
 	t.Helper()
+	return openBackendsWithPaths(t, parityStorePath)
+}
+
+func openBackendsWithPaths(t *testing.T, path func(*testing.T) string) []backendConn {
+	t.Helper()
 	ctx := context.Background()
 	ns := fmt.Sprintf("mnemos_test_%d", time.Now().UnixNano())
 
 	dsns := []struct{ name, dsn, drop string }{
 		{name: "memory", dsn: "memory://trust-sentinel"},
-		{name: "sqlite", dsn: "sqlite://" + filepath.Join(t.TempDir(), "trust.db")},
-		{name: "libsql", dsn: "libsql://" + filepath.Join(t.TempDir(), "trust-libsql.db")},
+		{name: "sqlite", dsn: "sqlite://" + path(t)},
+		{name: "libsql", dsn: "libsql://" + path(t)},
 	}
 	if pg := os.Getenv("TEST_POSTGRES_DSN"); pg != "" {
 		dsns = append(dsns, struct{ name, dsn, drop string }{
