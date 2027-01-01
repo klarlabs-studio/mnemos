@@ -128,7 +128,6 @@ func (l lookup) released(ctx context.Context, repo, sha string, since time.Time,
 	if len(list.releases) == releasesPerPage && !earlierSeen {
 		out.unread = append(out.unread, fmt.Sprintf("releases: only the newest %d were listed, an earlier one may contain it", releasesPerPage))
 	}
-	unanswered := ""
 	for i, r := range later {
 		if i == maxReleasesAsked {
 			out.unread = append(out.unread, fmt.Sprintf("releases: asked %d of %d published since the change, none of those contains it", maxReleasesAsked, len(later)))
@@ -138,7 +137,7 @@ func (l lookup) released(ctx context.Context, repo, sha string, since time.Time,
 			Status string `json:"status"`
 		}
 		if err := answerOf(ctx, l.ask, "repos/"+repo+"/compare/"+sha+"..."+url.PathEscape(r.TagName)+"?per_page=1", &compared); err != nil {
-			unanswered = fmt.Sprintf("releases: could not compare with %s: %v", r.TagName, err)
+			out.unread = append(out.unread, fmt.Sprintf("releases: could not compare with %s: %v", r.TagName, err))
 			continue
 		}
 		if compared.Status == "ahead" || compared.Status == "identical" {
@@ -146,20 +145,21 @@ func (l lookup) released(ctx context.Context, repo, sha string, since time.Time,
 			break
 		}
 	}
-	if unanswered != "" {
-		out.unread = append(out.unread, unanswered)
-	}
 }
 
-// revertedByPull adds merged pull requests that say they revert this one, as
-// GitHub's revert button writes it.
+// revertedByPull adds merged pull requests of the same repository that say they
+// revert this one, as GitHub's revert button writes it. A pull request of
+// another repository can say anything about this one's numbers.
 func (l lookup) revertedByPull(ctx context.Context, repo, number string, out *workState) {
 	var events []struct {
 		Event  string `json:"event"`
 		Source struct {
 			Issue struct {
-				Number      int    `json:"number"`
-				Body        string `json:"body"`
+				Number     int    `json:"number"`
+				Body       string `json:"body"`
+				Repository struct {
+					FullName string `json:"full_name"`
+				} `json:"repository"`
 				PullRequest *struct {
 					MergedAt string `json:"merged_at"`
 				} `json:"pull_request"`
@@ -170,10 +170,10 @@ func (l lookup) revertedByPull(ctx context.Context, repo, number string, out *wo
 		out.unread = append(out.unread, "reverts by pull request: "+err.Error())
 		return
 	}
-	want := "reverts " + repo + "#" + number
+	want := strings.ToLower("reverts " + repo + "#" + number)
 	for _, e := range events {
 		by := e.Source.Issue
-		if e.Event != "cross-referenced" || by.PullRequest == nil || by.PullRequest.MergedAt == "" {
+		if e.Event != "cross-referenced" || by.PullRequest == nil || by.PullRequest.MergedAt == "" || !strings.EqualFold(by.Repository.FullName, repo) {
 			continue
 		}
 		_, after, said := strings.Cut(strings.ToLower(by.Body), want)

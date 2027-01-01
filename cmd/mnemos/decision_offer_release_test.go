@@ -62,9 +62,9 @@ func TestDecisionOffer_ReleasedAndReverted(t *testing.T) {
 		"repos/o/r/compare/" + shaA + "...rel%2F1?per_page=1": `{"status":"diverged"}`,
 		"repos/o/r/compare/" + shaA + "...v2?per_page=1":      `{"status":"ahead"}`,
 		"repos/o/r/issues/3/timeline?per_page=100": `[{"event":"labeled"},
-			{"event":"cross-referenced","source":{"issue":{"number":9,"body":"Reverts O/R#3","pull_request":{"merged_at":"2026-12-12T10:00:00Z"}}}},
-			{"event":"cross-referenced","source":{"issue":{"number":10,"body":"Reverts o/r#30","pull_request":{"merged_at":"2026-12-12T10:00:00Z"}}}},
-			{"event":"cross-referenced","source":{"issue":{"number":11,"body":"Reverts o/r#3","pull_request":{"merged_at":null}}}}]`,
+			{"event":"cross-referenced","source":{"issue":{"number":9,"body":"Reverts O/R#3","repository":{"full_name":"O/r"},"pull_request":{"merged_at":"2026-12-12T10:00:00Z"}}}},
+			{"event":"cross-referenced","source":{"issue":{"number":10,"body":"Reverts o/r#30","repository":{"full_name":"o/r"},"pull_request":{"merged_at":"2026-12-12T10:00:00Z"}}}},
+			{"event":"cross-referenced","source":{"issue":{"number":11,"body":"Reverts o/r#3","repository":{"full_name":"o/r"},"pull_request":{"merged_at":null}}}}]`,
 		searchPath(shaA): noCommits,
 	}
 	got := findDecisionOffers(context.Background(), []decisionread.Decision{linked("dc", domain.ReferencePullRequest, "o/r#3")}, github(answers, &asked))
@@ -150,5 +150,47 @@ func TestDecisionOffer_LooksFurtherOnlyWhereSomethingWasMerged(t *testing.T) {
 		github(map[string]string{"repos/o/r/issues/1": `{"state":"closed","closed_at":"2026-12-01T10:00:00Z"}`}, &asked))
 	if !slices.Equal(asked, []string{"repos/o/r/issues/1"}) || got.WithoutLink != 1 {
 		t.Errorf("asked %v, without link %d", asked, got.WithoutLink)
+	}
+}
+
+// A pull request elsewhere can say anything about this repository's numbers.
+func TestDecisionOffer_OnlyTheRepositoryItselfReverts(t *testing.T) {
+	merged := `"pull_request":{"merged_at":"2026-12-12T10:00:00Z"}`
+	answers := map[string]string{
+		"repos/Owner/Repo/issues/3":              mergedPR,
+		"repos/Owner/Repo/pulls/3":               `{"merge_commit_sha":"` + shaA + `"}`,
+		"repos/Owner/Repo/releases?per_page=100": `[]`,
+		"repos/Owner/Repo/issues/3/timeline?per_page=100": `[
+			{"event":"cross-referenced","source":{"issue":{"number":5,"body":"Reverts Owner/Repo#3","repository":{"full_name":"stranger/fork"},` + merged + `}}},
+			{"event":"cross-referenced","source":{"issue":{"number":6,"body":"Reverts Owner/Repo#3",` + merged + `}}},
+			{"event":"cross-referenced","source":{"issue":{"number":7,"body":"Reverts Owner/Repo#3","repository":{"full_name":"Owner/Repo"},` + merged + `}}}]`,
+		"search/commits?per_page=20&q=repo%3AOwner%2FRepo+%22This+reverts+commit+" + shaA + "%22": noCommits,
+	}
+	var asked []string
+	got := findDecisionOffers(context.Background(), []decisionread.Decision{linked("dc", domain.ReferencePullRequest, "Owner/Repo#3")}, github(answers, &asked))
+	if want := []string{"dc: merged", "dc: reverted by Owner/Repo#7"}; !slices.Equal(offered(got), want) || len(got.NotRead) != 0 {
+		t.Fatalf("offered %v, not read %+v; want %v", offered(got), got.NotRead, want)
+	}
+}
+
+// Each comparison that failed is named, not only the last one.
+func TestDecisionOffer_NamesEveryFailedComparison(t *testing.T) {
+	answers := map[string]string{
+		"repos/o/r/commits/" + shaA:       `{"commit":{"committer":{"date":"2026-11-15T10:00:00Z"}}}`,
+		"repos/o/r/releases?per_page=100": releases,
+		searchPath(shaA):                  noCommits,
+	}
+	var asked []string
+	got := findDecisionOffers(context.Background(), []decisionread.Decision{linked("dc", domain.ReferenceCommit, "o/r@"+shaA)}, github(answers, &asked))
+	var named []string
+	for _, u := range got.NotRead {
+		for _, tag := range []string{"rel/1", "v2", "v3"} {
+			if strings.Contains(u.Reason, "compare with "+tag+":") {
+				named = append(named, tag)
+			}
+		}
+	}
+	if want := []string{"rel/1", "v2", "v3"}; !slices.Equal(named, want) {
+		t.Errorf("not read %+v", got.NotRead)
 	}
 }
