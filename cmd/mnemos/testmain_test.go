@@ -36,8 +36,16 @@ import (
 // Tests that specifically exercise DSN resolution still override with
 // t.Setenv("MNEMOS_DB_URL", "") and point HOME / XDG_DATA_HOME at temp dirs,
 // so they keep testing the fallback without touching the real brain.
+// atTerminalEnv makes a command run by a test believe somebody is there.
+const atTerminalEnv = "MNEMOS_TEST_AT_TERMINAL"
+
 func TestMain(m *testing.M) {
 	if os.Getenv(runCommandEnv) != "" {
+		// A test stands in for a person's terminal. Only the test binary reads
+		// this.
+		if os.Getenv(atTerminalEnv) == "1" {
+			atTerminal = func() bool { return true }
+		}
 		main()
 		return
 	}

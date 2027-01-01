@@ -168,11 +168,11 @@ func main() {
 	// reads MNEMOS_* variables. Exported env vars always win; the file only
 	// fills gaps. A missing explicit --config/MNEMOS_CONFIG file is fatal;
 	// an implicit discovery miss is silently fine.
-	if path, applied, err := config.LoadAndHydrate(flags.Config); err != nil {
-		fmt.Fprintf(os.Stderr, "config: %s\n", err)
+	if report, err := config.Apply(flags.Config); err != nil {
+		fmt.Fprintf(os.Stderr, "config: %s\n", config.Visible(err.Error()))
 		os.Exit(int(ExitConfig))
-	} else if rememberConfigSource(flags.Config, path, applied); path != "" && flags.Verbose {
-		printProgress("config: loaded %s (%d value(s) applied)", path, len(applied))
+	} else if report.Path != "" && flags.Verbose {
+		printProgress("config: loaded %s (%d value(s) applied)", config.Visible(report.Path), len(report.Applied))
 	}
 	recordModelCalls()
 
@@ -197,6 +197,8 @@ func main() {
 	if flags.DB != "" {
 		_ = os.Setenv("MNEMOS_DB_URL", flags.DB)
 	}
+	// After --db, so that the line can say where the data goes.
+	sayHeld(args)
 
 	// Default to human-readable output in interactive terminals.
 	if !flags.Human && !flags.JSON {
@@ -339,7 +341,11 @@ func main() {
 		// Phase A) — both re-confirm claims/beliefs against fresh evidence.
 		handleVerify(args, flags)
 	case "trust":
-		handleTrust(args, flags)
+		if aboutProjectSettings(args) {
+			handleProjectTrust(args)
+		} else {
+			handleTrust(args, flags)
+		}
 	case "decision":
 		handleDecision(args, flags)
 	case "incident":
@@ -1605,6 +1611,7 @@ func printUsage() {
 	fmt.Println("Truth Maintenance:")
 	fmt.Println("  resolve <winner> --over <loser>      Resolve a contradiction: winner -> resolved, loser -> deprecated")
 	fmt.Println("  resolve <new> --supersedes <old>     Temporal supersession: close old.valid_to at new.valid_from")
+	fmt.Println("  trust [<code> | --revoke]            Confirm what this project's mnemos.yaml may set")
 	fmt.Println("  trust --test <requirement-ref>       Rank test_result claims for a requirement and pick a winner")
 	fmt.Println("  verify <claim-id> [--half-life-days N] Mark a claim re-verified (refreshes freshness/trust)")
 	fmt.Println("")

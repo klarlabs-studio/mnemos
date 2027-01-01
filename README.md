@@ -539,7 +539,7 @@ mnemos pull                       # fetch remote knowledge into the local DB
 `registry connect` writes `.mnemos/config.json`. The address is taken from **`--url` > `MNEMOS_REGISTRY_URL` or your config > the project's `.mnemos/config.json`**, and the token comes from the same place as the address:
 
 - An address you gave (`--url`, `MNEMOS_REGISTRY_URL`, your own config) takes your token (`--token`, `MNEMOS_REGISTRY_TOKEN`, or the one in the same config file), never one from a project's files.
-- An address from a project's files takes only `--token` or the token saved in that project. Nothing is sent to it until you have run `mnemos registry connect <url>` there yourself; a run by a coding agent does not count.
+- An address from a project's files takes only `--token` or the token saved in that project. Nothing is sent to it until you have run `mnemos registry connect <url>` there yourself, at a terminal, or confirmed the project file with `mnemos trust`.
 
 In CI, set both variables.
 
@@ -605,6 +605,24 @@ Mnemos discovers the file in this order (first match wins):
 A file requested explicitly (via `--config` or `MNEMOS_CONFIG`) that is missing
 or malformed is a fatal error; an implicit-discovery miss is silently fine.
 Unknown keys are rejected so typos surface instead of being ignored.
+
+#### What a project's file may set
+
+A `.mnemos/mnemos.yaml` that comes with a folder is not used as it is. These wait
+until you have confirmed them for that project: `server.url` and `.token`,
+`registry.url` and `.token`, `llm` and `embed` `base_url` and `api_key`, a
+provider that is not local, `db.url` unless it is a file inside the project,
+`telemetry`, `auth.jwt_secret`, `.jwt_prev_secret` and `.dir`, the `serve`
+settings that open or secure a server, `federation.enabled`, `kernel.evidence_log`
+outside the project and `floatback.on_capture`. Until then your own value or the
+default applies, one line says so, and `mnemos doctor` lists them. Hooks keep
+working.
+
+Run `mnemos trust` in the project to see the values in full, then
+`mnemos trust <code>`, yourself and at a terminal. A changed value asks again;
+`mnemos trust --revoke` takes it back. Your own tokens and keys are never sent to
+an address a project's file names. Without a person, as in CI, give values by
+variable, or name the file with `MNEMOS_CONFIG` to say it is yours.
 
 ```yaml
 # mnemos.yaml — every key is optional; omit what you don't need.

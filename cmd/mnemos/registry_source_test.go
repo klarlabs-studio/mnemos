@@ -8,6 +8,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"slices"
 	"strings"
 	"sync"
 	"testing"
@@ -77,8 +78,15 @@ func (w workstation) ownConfig(content string) {
 	w.write(filepath.Join(w.home, ".config", "mnemos", "config.yaml"), content)
 }
 
-// run is a command typed by the person in the project; env adds to a clean one.
+// run is a command typed by the person at a terminal in the project; env adds
+// to a clean one.
 func (w workstation) run(env []string, args ...string) (string, int) {
+	w.t.Helper()
+	return w.feed("", env, args...)
+}
+
+// feed is run with stdin.
+func (w workstation) feed(stdin string, env []string, args ...string) (string, int) {
 	w.t.Helper()
 	bin, err := os.Executable()
 	if err != nil {
@@ -88,11 +96,16 @@ func (w workstation) run(env []string, args ...string) (string, int) {
 	defer cancel()
 	cmd := exec.CommandContext(ctx, bin, args...) //nolint:gosec // G204: the test binary
 	cmd.Dir = w.project
+	cmd.Stdin = strings.NewReader(stdin)
 	cmd.Env = append([]string{
 		"PATH=" + os.Getenv("PATH"), "HOME=" + w.home, "USERPROFILE=" + w.home,
 		"MNEMOS_DB_URL=sqlite://" + filepath.Join(w.home, "brain.db"), "MNEMOS_LLM_PROVIDER=none",
-		"MNEMOS_EMBED_PROVIDER=none", runCommandEnv + "=1",
+		"MNEMOS_EMBED_PROVIDER=none", runCommandEnv + "=1", atTerminalEnv + "=1",
 	}, env...)
+	// An empty database variable would count as set: take both out.
+	if slices.Contains(env, "MNEMOS_DB_URL=") {
+		cmd.Env = slices.DeleteFunc(cmd.Env, func(v string) bool { return strings.HasPrefix(v, "MNEMOS_DB_URL=") })
+	}
 	out, err := cmd.CombinedOutput()
 	var exit *exec.ExitError
 	if err != nil && !errors.As(err, &exit) {
@@ -202,10 +215,10 @@ func TestRegistrySource_WhichTokenGoesWhere(t *testing.T) {
 			setUp:   func(w workstation, url string) { w.projectFile(configJSON, jsonRegistry(url, "tok-saved")) },
 			connect: []string{},
 			want:    "tok-saved"},
-		{name: "a token in the project's yaml goes to the address in it",
+		{name: "connect does not confirm a token in the project's yaml",
 			setUp:   func(w workstation, url string) { w.projectFile(yamlFile, yamlRegistry(url, "tok-yaml")) },
 			connect: []string{},
-			want:    "tok-yaml"},
+			want:    ""},
 		{name: "a token saved by connect serves the same address in the project's yaml",
 			setUp:   func(w workstation, url string) { w.projectFile(yamlFile, yamlRegistry(url, "")) },
 			connect: []string{"--token", "tok-connect"},
@@ -262,3 +275,5 @@ func TestRegistrySource_WhichTokenGoesWhere(t *testing.T) {
 		})
 	}
 }
+
+func statFile(path string) (os.FileInfo, error) { return os.Stat(path) }

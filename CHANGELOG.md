@@ -10,11 +10,17 @@ notable changes.
 
 ### Changed
 
-- **The registry address and its token come from the same place.** An address from a project's files
-  (`.mnemos/mnemos.yaml`, `.mnemos/config.json`) takes only `--token` or the token saved in that project,
-  and `push` and `pull` send nothing there until you have run `mnemos registry connect <url>` yourself.
-  **On upgrade:** run that once in each connected project. Where the address is in the project and the token
-  in `MNEMOS_REGISTRY_TOKEN`, as in some CI setups, set `MNEMOS_REGISTRY_URL` too.
+- **Addresses and their secrets come from the same place, and a project's settings wait for you.**
+  Values in a project's `.mnemos/mnemos.yaml` that send data, open a server or write outside the folder
+  (`server.url`, `registry.url`, model addresses and keys, cloud providers, `db.url` outside the project,
+  telemetry, signing secrets and a few more; the README lists them) are not used until you confirm them
+  with `mnemos trust`. A registry address from `.mnemos/config.json` is confirmed by
+  `mnemos registry connect <url>`, typed at a terminal. Your own tokens and keys are never sent to an
+  address a project named.
+  **On upgrade:** run `mnemos trust` once in each project that sets such a value, and again when it changes;
+  run `registry connect` once where a registry is connected. Until then your own values apply and what is
+  stored goes to your own brain. A shared `server.url` with personal tokens needs `MNEMOS_URL` set by each
+  person. In CI, set the address by variable next to its token, or point `MNEMOS_CONFIG` at the file.
 
 ### Added
 

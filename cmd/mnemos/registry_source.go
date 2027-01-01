@@ -1,13 +1,10 @@
 package main
 
 import (
-	"encoding/json"
 	"errors"
 	"fmt"
-	"io/fs"
 	"net/url"
 	"os"
-	"path/filepath"
 	"slices"
 	"strings"
 
@@ -25,7 +22,6 @@ import (
 const (
 	envRegistryURL   = "MNEMOS_REGISTRY_URL"
 	envRegistryToken = "MNEMOS_REGISTRY_TOKEN"
-	trustedFile      = "trusted-registries.json"
 )
 
 // source says where a value came from.
@@ -42,27 +38,18 @@ const (
 
 func (s source) ofProject() bool { return s == fromProjectYAML || s == fromProjectJSON }
 
-// configSource is the file this run filled variables from.
-var configSource struct {
-	path    string
-	project bool
-	applied []string
-}
-
-func rememberConfigSource(explicit, path string, applied []string) {
-	configSource.path, configSource.applied = path, applied
-	configSource.project = config.IsProjectFile(explicit, path)
-}
-
 // setting returns a variable and where its value came from.
 func setting(key string) (string, source) {
 	v := strings.TrimSpace(os.Getenv(key))
+	report := config.Loaded()
 	switch {
 	case v == "":
 		return "", fromNowhere
-	case !slices.Contains(configSource.applied, key):
+	case slices.Contains(report.Own, key):
+		return v, fromOwnConfig
+	case !slices.Contains(report.Applied, key):
 		return v, fromVariable
-	case configSource.project:
+	case report.Project:
 		return v, fromProjectYAML
 	default:
 		return v, fromOwnConfig
@@ -114,6 +101,12 @@ func chooseRegistry(flagURL, flagToken string) (registryChoice, error) {
 		address, from = registryAddress(connected.Registry.URL), fromProjectJSON
 	}
 	if address == "" {
+		for _, held := range config.Loaded().Held {
+			if held.Env == envRegistryURL {
+				shown := config.Visible(registryAddress(held.Value))
+				return out, fmt.Errorf("the registry address %s comes from the project and you have not confirmed it; nothing was sent. If it is yours, run this yourself: mnemos registry connect %s", shown, shown)
+			}
+		}
 		return out, errors.New("no registry URL configured — set MNEMOS_REGISTRY_URL, pass --url, or run 'mnemos registry connect <url>'")
 	}
 	parsed, err := url.Parse(address)
@@ -124,13 +117,15 @@ func chooseRegistry(flagURL, flagToken string) (registryChoice, error) {
 
 	if from.ofProject() {
 		root := projectOf(from)
-		confirmed, err := isConfirmed(root, address)
+		list, err := config.ReadTrust()
 		if err != nil {
 			return out, err
 		}
-		if !confirmed {
+		// A yaml address that was applied is confirmed, by the file or by
+		// connect.
+		if from != fromProjectYAML && !list.HasAddress(root, address) {
 			return out, fmt.Errorf("the registry address %s comes from the project in %s and you have not confirmed it; nothing was sent. If it is yours, run this yourself: mnemos registry connect %s",
-				parsed.Redacted(), root, parsed.Redacted())
+				config.Visible(parsed.Redacted()), config.Visible(root), config.Visible(parsed.Redacted()))
 		}
 	}
 	out.token, out.notes = tokenFor(address, from, flagToken, connected, connectedErr == nil)
@@ -176,84 +171,49 @@ func tokenFor(address string, from source, flagToken string, connected registryC
 // projectOf is the folder of the project an address came with.
 func projectOf(from source) string {
 	if from == fromProjectYAML {
-		return filepath.Dir(filepath.Dir(configSource.path))
+		return config.Loaded().Folder
 	}
 	_, root, _ := findProjectDB()
 	return root
 }
 
-// confirmation is one address the person has confirmed for one project. The
-// list lives in the person's config folder, never in a project.
-type confirmation struct {
-	Project string `json:"project"`
-	URL     string `json:"url"`
-}
-
-func confirmationsPath() string { return filepath.Join(filepath.Dir(config.UserFile()), trustedFile) }
-
-func readConfirmations() ([]confirmation, error) {
-	raw, err := os.ReadFile(confirmationsPath()) //nolint:gosec // G304: a file mnemos writes in the user's config folder
-	if errors.Is(err, fs.ErrNotExist) {
-		return nil, nil
-	}
-	if err != nil {
-		return nil, err
-	}
-	var out []confirmation
-	if err := json.Unmarshal(raw, &out); err != nil {
-		return nil, fmt.Errorf("read %s: %w", confirmationsPath(), err)
-	}
-	return out, nil
-}
-
-// realFolder gives one name to a folder reached through links.
-func realFolder(dir string) string {
-	if real, err := filepath.EvalSymlinks(dir); err == nil {
-		return real
-	}
-	return filepath.Clean(dir)
-}
-
-func isConfirmed(project, address string) (bool, error) {
-	all, err := readConfirmations()
-	return slices.Contains(all, confirmation{Project: realFolder(project), URL: address}), err
-}
-
-func recordConfirmation(projects []string, address string) error {
-	all, err := readConfirmations()
-	if err != nil {
-		return err
-	}
-	for _, p := range projects {
-		if c := (confirmation{Project: realFolder(p), URL: address}); !slices.Contains(all, c) {
-			all = append(all, c)
-		}
-	}
-	raw, err := json.MarshalIndent(all, "", "  ")
-	if err != nil {
-		return err
-	}
-	if err := os.MkdirAll(filepath.Dir(confirmationsPath()), 0o700); err != nil {
-		return err
-	}
-	return os.WriteFile(confirmationsPath(), raw, 0o600)
-}
-
-// confirmConnected notes that the person connected this project to address. An
-// agent's connect saves the address and confirms nothing.
+// confirmConnected notes that the person connected this project to address.
+// Without a person it saves the address and confirms nothing.
 func confirmConnected(address string) {
-	if attribution.FromCLI("", os.Getenv).Kind == domain.WriterAgent {
-		fmt.Println("address: not confirmed, because an agent ran this command. Nothing is sent there until you run it yourself.")
+	if why := noPerson(); why != "" {
+		fmt.Println("address: saved, but not confirmed, because " + why + ". Nothing is sent there until you run this yourself.")
 		return
 	}
 	_, root, _ := findProjectDB()
 	projects := []string{root}
-	if named, from := setting(envRegistryURL); from == fromProjectYAML && registryAddress(named) == address {
-		projects = append(projects, projectOf(from))
+	// The same address in this project's mnemos.yaml is confirmed with it.
+	if report := config.Loaded(); report.Project {
+		for _, g := range report.Gated {
+			if g.Env == envRegistryURL && registryAddress(g.Value) == address {
+				projects = append(projects, report.Folder)
+			}
+		}
 	}
-	if err := recordConfirmation(projects, address); err != nil {
-		exitWithMnemosError(false, NewSystemError(err, "confirm the registry address"))
-		return
+	for _, p := range projects {
+		if err := config.ConfirmAddress(p, address); err != nil {
+			exitWithMnemosError(false, NewSystemError(err, "confirm the registry address"))
+			return
+		}
 	}
 	fmt.Println("address: confirmed for this project")
 }
+
+// noPerson says why this run cannot confirm anything, or nothing when a person
+// sits at it.
+func noPerson() string {
+	if attribution.FromCLI("", os.Getenv).Kind == domain.WriterAgent {
+		return "an agent ran this command"
+	}
+	if !atTerminal() {
+		return "there is no terminal on standard input"
+	}
+	return ""
+}
+
+// atTerminal reports whether somebody sits at this run's standard input.
+var atTerminal = stdinIsInteractive

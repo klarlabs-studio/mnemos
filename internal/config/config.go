@@ -531,6 +531,16 @@ func xdgConfigPath() string {
 // UserFile is the user's own config file, whether or not it exists.
 func UserFile() string { return xdgConfigPath() }
 
+// UserFiles are the user's own files that a run can find by itself, the one
+// that counts first: the one in their home, then [UserFile].
+func UserFiles() []string {
+	var out []string
+	if home, err := os.UserHomeDir(); err == nil {
+		out = append(out, filepath.Join(home, ".mnemos", "mnemos.yaml"))
+	}
+	return append(out, UserFile())
+}
+
 // IsProjectFile reports whether path, as [Discover] found it, came with the
 // folder the command runs in: it was neither named by the user (explicit or
 // MNEMOS_CONFIG) nor is it one of the user's own files in their home.
@@ -564,21 +574,8 @@ func Hydrate(cfg *Config) ([]string, error) {
 // and any error. A missing file is only an error when the path was explicit
 // (via --config or MNEMOS_CONFIG); implicit discovery misses are not errors.
 func LoadAndHydrate(explicit string) (path string, applied []string, err error) {
-	resolved, found := Discover(explicit)
-	if !found {
-		return "", nil, nil
-	}
-	if _, statErr := os.Stat(resolved); statErr != nil {
-		explicitlyRequested := explicit != "" || os.Getenv(EnvConfigPath) != ""
-		if explicitlyRequested {
-			return resolved, nil, fmt.Errorf("config file not found: %s", resolved)
-		}
-		return "", nil, nil
-	}
-	cfg, err := Load(resolved)
-	if err != nil {
-		return resolved, nil, err
-	}
-	applied, err = Hydrate(cfg)
-	return resolved, applied, err
+	r, err := Apply(explicit)
+	return r.Path, r.Applied, err
 }
+
+func fmtNotFound(path string) error { return fmt.Errorf("config file not found: %s", path) }
