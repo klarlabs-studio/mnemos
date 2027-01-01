@@ -4,7 +4,6 @@ import (
 	"context"
 	"database/sql"
 	"errors"
-	"path/filepath"
 	"reflect"
 	"slices"
 	"testing"
@@ -146,7 +145,7 @@ func TestRecordDecisionOutcome_AFailureOnTheWayLeavesNothing(t *testing.T) {
 	by := domain.WrittenBy{Kind: domain.WriterPerson, ID: "usr-1"}
 	for _, table := range []string{"actions", "outcomes", "entity_relationships"} {
 		t.Run(table, func(t *testing.T) {
-			conn, err := store.Open(ctx, "sqlite://"+filepath.Join(t.TempDir(), "brain.db"))
+			conn, err := store.Open(ctx, "sqlite://"+parityStorePath(t))
 			if err != nil {
 				t.Fatal(err)
 			}

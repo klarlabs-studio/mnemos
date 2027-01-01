@@ -24,19 +24,11 @@ import (
 // Call it from TestMain, before any test runs, and call cleanup after the last
 // one. A package that tests how a brain is created or upgraded must not use it.
 func UseTemplate() (cleanup func(), err error) {
-	dir, err := os.MkdirTemp("", "mnemos-template-")
+	template, err := ReadEmptyStore("sqlite")
 	if err != nil {
-		return nil, fmt.Errorf("template folder: %w", err)
+		return nil, err
 	}
-	template, err := create(filepath.Join(dir, "template.db"))
-	if err != nil {
-		return nil, errors.Join(err, os.RemoveAll(dir))
-	}
-	restore := sqlite.SeedNewBrainsForTest(func(path string) error { return seed(path, template) })
-	return func() {
-		restore()
-		_ = os.RemoveAll(dir)
-	}, nil
+	return sqlite.SeedNewBrainsForTest(func(path string) error { return seed(path, template) }), nil
 }
 
 // Main runs a package's tests with [UseTemplate] and returns the exit code, for
@@ -51,9 +43,16 @@ func Main(m interface{ Run() int }) int {
 	return m.Run()
 }
 
-// create makes an empty brain at path and returns its content.
-func create(path string) ([]byte, error) {
-	conn, err := store.Open(context.Background(), "sqlite://"+path)
+// ReadEmptyStore opens a new local store through scheme and reads the closed,
+// migrated database file. The store must use SQLite's file format.
+func ReadEmptyStore(scheme string) ([]byte, error) {
+	dir, err := os.MkdirTemp("", "mnemos-template-")
+	if err != nil {
+		return nil, fmt.Errorf("template folder: %w", err)
+	}
+	defer func() { _ = os.RemoveAll(dir) }()
+	path := filepath.Join(dir, "template.db")
+	conn, err := store.Open(context.Background(), scheme+"://"+path)
 	if err != nil {
 		return nil, fmt.Errorf("create template: %w", err)
 	}
@@ -64,6 +63,8 @@ func create(path string) ([]byte, error) {
 	}
 	if info, err := os.Stat(path + "-wal"); err == nil && info.Size() > 0 {
 		return nil, errors.New("template still has a write-ahead log after closing")
+	} else if err != nil && !errors.Is(err, fs.ErrNotExist) {
+		return nil, fmt.Errorf("check template write-ahead log: %w", err)
 	}
 	return os.ReadFile(path) //nolint:gosec // path is the template this package just created
 }
