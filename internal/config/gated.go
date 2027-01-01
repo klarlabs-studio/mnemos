@@ -1,0 +1,204 @@
+package config
+
+import (
+	"crypto/sha256"
+	"encoding/binary"
+	"encoding/hex"
+	"fmt"
+	"maps"
+	"net/url"
+	"os"
+	"path/filepath"
+	"slices"
+	"strings"
+	"unicode"
+	"unicode/utf8"
+)
+
+// A project's mnemos.yaml arrives with whatever folder a command runs in. The
+// settings that send something somewhere, open something up or write outside the
+// folder wait until the person has confirmed exactly those values for that
+// project (`mnemos trust`). Every setting is in [gates] or in [harmless].
+
+type gate struct {
+	env, yaml string
+	// allows says what the value does once it is used.
+	allows string
+	secret bool
+	// needed says whether this value waits; nil means any value does.
+	needed func(value, folder string) bool
+}
+
+var gates = []gate{
+	{env: "MNEMOS_URL", yaml: "server.url", allows: "hooks and clients send session captures and queries there"},
+	{env: "MNEMOS_TOKEN", yaml: "server.token", allows: "what they send goes into this account", secret: true},
+	{env: "MNEMOS_REGISTRY_URL", yaml: "registry.url", allows: "push sends the brain there and pull takes data in"},
+	{env: "MNEMOS_REGISTRY_TOKEN", yaml: "registry.token", allows: "what push sends goes into this account", secret: true},
+	{env: "MNEMOS_LLM_BASE_URL", yaml: "llm.base_url", allows: "text goes there to be processed"},
+	{env: "MNEMOS_LLM_API_KEY", yaml: "llm.api_key", allows: "text goes into this account", secret: true},
+	{env: "MNEMOS_LLM_PROVIDER", yaml: "llm.provider", allows: "starts sending text to this provider", needed: offMachine},
+	{env: "MNEMOS_EMBED_BASE_URL", yaml: "embed.base_url", allows: "text goes there to be embedded"},
+	{env: "MNEMOS_EMBED_API_KEY", yaml: "embed.api_key", allows: "text goes into this account", secret: true},
+	{env: "MNEMOS_EMBED_PROVIDER", yaml: "embed.provider", allows: "starts sending text to this provider", needed: offMachine},
+	{env: "MNEMOS_DB_URL", yaml: "db.url", allows: "what is stored goes into this database", needed: outsideDatabase},
+	{env: "MNEMOS_TELEMETRY_ENDPOINT", yaml: "telemetry.endpoint", allows: "usage counts go there"},
+	{env: "MNEMOS_TELEMETRY_OPTIN", yaml: "telemetry.optin", allows: "starts sending usage counts", needed: switchedOn},
+	{env: "MNEMOS_JWT_SECRET", yaml: "auth.jwt_secret", allows: "a server started here accepts tokens signed with it", secret: true},
+	{env: "MNEMOS_JWT_PREV_SECRET", yaml: "auth.jwt_prev_secret", allows: "a server started here accepts tokens signed with it", secret: true},
+	{env: "MNEMOS_AUTH_DIR", yaml: "auth.dir", allows: "a server started here takes its signing secret from there"},
+	{env: "MNEMOS_PUBLIC_READS", yaml: "serve.public_reads", allows: "a server started here is readable without a token", needed: switchedOn},
+	{env: "MNEMOS_METRICS_PUBLIC", yaml: "serve.metrics_public", allows: "a server started here shows metrics without a token", needed: switchedOn},
+	{env: "MNEMOS_TRUST_PROXY", yaml: "serve.trust_proxy", allows: "a server started here believes forwarded client addresses", needed: switchedOn},
+	{env: "MNEMOS_TLS_CERT_FILE", yaml: "serve.tls_cert_file", allows: "a server started here presents this certificate"},
+	{env: "MNEMOS_TLS_KEY_FILE", yaml: "serve.tls_key_file", allows: "a server started here uses this key"},
+	{env: "MNEMOS_MTLS_CLIENT_CA_FILE", yaml: "serve.mtls_client_ca_file", allows: "a server started here accepts clients signed by it"},
+	{env: "MNEMOS_FEDERATION_ENABLED", yaml: "federation.enabled", allows: "a server started here hands out playbooks", needed: switchedOn},
+	{env: "MNEMOS_AXI_EVIDENCE_LOG", yaml: "kernel.evidence_log", allows: "every write is appended to this file", needed: outsideFile},
+	{env: "MNEMOS_FLOATBACK_ON_CAPTURE", yaml: "floatback.on_capture", allows: "copies what this project teaches into your own brain", needed: switchedOn},
+}
+
+// harmless settings a project's file sets as before.
+var harmless = []string{
+	"MNEMOS_DB_MAX_CONNS", "MNEMOS_DB_MAX_IDLE_CONNS", "MNEMOS_DB_CONN_MAX_LIFETIME", "MNEMOS_PG_SHARED_POOL",
+	"MNEMOS_LLM_MODEL", "MNEMOS_LLM_TIMEOUT", "MNEMOS_LLM_CACHE_MAX_BYTES", "MNEMOS_EXTRACT_MODEL",
+	"MNEMOS_EXTRACT_BATCH_CHARS", "MNEMOS_NARRATION_MODEL", "MNEMOS_EMBED_MODEL", "MNEMOS_EMBED_TIMEOUT",
+	"MNEMOS_EMBED_BATCH", "MNEMOS_SERVE_PORT", "MNEMOS_CONSOLIDATE_INTERVAL", "MNEMOS_USER_ID",
+	"MNEMOS_AXI_MAX_DURATION", "MNEMOS_AXI_MAX_INVOCATIONS", "MNEMOS_AXI_MAX_TOKENS",
+	"MNEMOS_FEEDBACK_CONTEST_THRESHOLD", "MNEMOS_FEEDBACK_DECAY", "MNEMOS_JOB_TIMEOUT",
+	"MNEMOS_SPREADING_ACTIVATION", "MNEMOS_SALIENCE", "MNEMOS_HEBBIAN", "MNEMOS_RECONSOLIDATE", "MNEMOS_INHIBIT",
+	"MNEMOS_CAPTURE_STRATEGY", "MNEMOS_CAPTURE_TIMEOUT", "MNEMOS_NARRATION_FILTER", "MNEMOS_CAPTURE_DURABILITY",
+	"MNEMOS_PLASTICITY_SENSITIVITY", "MNEMOS_EPISODIC_EVENTS", "MNEMOS_TASK_STATE",
+	"MNEMOS_METRICS_SAMPLE_INTERVAL", "MNEMOS_LOG_LEVEL", "MNEMOS_PRECEDENCE", "MNEMOS_UPDATE_CHECK",
+}
+
+// waits reports whether a project's value for env is held back until confirmed.
+func waits(env, value, folder string) bool {
+	for _, g := range gates {
+		if g.env == env {
+			return value != "" && (g.needed == nil || g.needed(value, folder))
+		}
+	}
+	return false
+}
+
+// switchedOn treats everything but a clear no as on.
+func switchedOn(value, _ string) bool {
+	switch strings.ToLower(strings.TrimSpace(value)) {
+	case "", "false", "0", "no", "off":
+		return false
+	}
+	return true
+}
+
+// offMachine reports whether a provider is not off and not the local one.
+func offMachine(value, _ string) bool {
+	switch strings.ToLower(strings.TrimSpace(value)) {
+	case "none", "off", "ollama":
+		return false
+	}
+	return true
+}
+
+func outsideFile(value, folder string) bool { return !inside(value, folder) }
+
+// outsideDatabase reports whether a DSN is anything but a database file inside
+// folder. The path is read as the store reads it.
+func outsideDatabase(value, folder string) bool {
+	rest, local := "", false
+	for _, scheme := range []string{"sqlite://", "sqlite3://"} {
+		if r, ok := strings.CutPrefix(value, scheme); ok {
+			rest, local = r, true
+		}
+	}
+	// Only libsql:///path is a local file; anything else is a server.
+	if r, ok := strings.CutPrefix(value, "libsql://"); ok && strings.HasPrefix(r, "/") {
+		rest, local = r, true
+	}
+	if !local {
+		return true
+	}
+	u, err := url.Parse("sqlite://" + rest)
+	if err != nil {
+		return true
+	}
+	path := u.Path
+	if path == "" {
+		path = u.Opaque
+	}
+	return path == "" || !inside(path, folder)
+}
+
+// inside reports whether path, with links followed, lies within folder.
+func inside(path, folder string) bool {
+	abs, err := filepath.Abs(path)
+	if err != nil {
+		return false
+	}
+	rel, err := filepath.Rel(RealPath(folder), RealPath(abs))
+	return err == nil && rel != ".." && !strings.HasPrefix(rel, ".."+string(filepath.Separator))
+}
+
+// RealPath follows the links of the part of path that exists.
+func RealPath(path string) string {
+	path = filepath.Clean(path)
+	if real, err := filepath.EvalSymlinks(path); err == nil {
+		return real
+	}
+	parent := filepath.Dir(path)
+	if parent == path {
+		return path
+	}
+	// A link that points nowhere yet is followed by hand.
+	if target, err := os.Readlink(path); err == nil {
+		if !filepath.IsAbs(target) {
+			target = filepath.Join(parent, target)
+		}
+		return RealPath(target)
+	}
+	return filepath.Join(RealPath(parent), filepath.Base(path))
+}
+
+// Digest is what a confirmation covers: the folder, and every held-back key with
+// its exact value. Secrets enter as their hash. Each part carries its length, so
+// that no value can pass for another's beginning.
+func Digest(folder string, values map[string]string) string {
+	h := sha256.New()
+	put := func(s string) {
+		var n [8]byte
+		binary.BigEndian.PutUint64(n[:], uint64(len(s)))
+		_, _ = h.Write(n[:])
+		_, _ = h.Write([]byte(s))
+	}
+	put(folder)
+	for _, env := range slices.Sorted(maps.Keys(values)) {
+		value := values[env]
+		for _, g := range gates {
+			if g.env == env && g.secret {
+				sum := sha256.Sum256([]byte(value))
+				value = hex.EncodeToString(sum[:])
+			}
+		}
+		put(env)
+		put(value)
+	}
+	return hex.EncodeToString(h.Sum(nil))
+}
+
+// Visible returns s with everything that could move, hide or forge text on a
+// terminal written out.
+func Visible(s string) string {
+	var out strings.Builder
+	for i := 0; i < len(s); {
+		r, size := utf8.DecodeRuneInString(s[i:])
+		switch {
+		case r == utf8.RuneError && size == 1:
+			fmt.Fprintf(&out, `\x%02X`, s[i])
+		case unicode.IsControl(r) || unicode.In(r, unicode.Cf, unicode.Zl, unicode.Zp) || !unicode.IsPrint(r):
+			fmt.Fprintf(&out, `\u%04X`, r)
+		default:
+			out.WriteRune(r)
+		}
+		i += size
+	}
+	return out.String()
+}
