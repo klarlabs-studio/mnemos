@@ -8,8 +8,11 @@ import (
 )
 
 var (
-	addressInText = regexp.MustCompile(`\b[A-Za-z][A-Za-z0-9+.-]*://[^\s<>()\[\]"'` + "`" + `]+`)
-	githubAddress = regexp.MustCompile(`^(?i:https?://(?:www\.)?github\.com)/([A-Za-z0-9-]+/[A-Za-z0-9._-]+)/(issues|pull|commit)/([0-9a-fA-F]+)(?:[/?#.,;:!]\S*)?$`)
+	// Bold and italics around a word are not part of it.
+	emphasisBefore = regexp.MustCompile(`(^|[\s(\[{"'])[*_~]{1,3}`)
+	emphasisAfter  = regexp.MustCompile(`[*_~]{1,3}($|[\s)\]}"'.,;:!?])`)
+	addressInText  = regexp.MustCompile(`\b[A-Za-z][A-Za-z0-9+.-]*://[^\s<>()\[\]"'` + "`" + `]+`)
+	githubAddress  = regexp.MustCompile(`^(?i:https?://(?:www\.)?github\.com)/([A-Za-z0-9-]+/[A-Za-z0-9._-]+)/(issues|pull|commit)/([0-9a-fA-F]+)(?:[/?#.,;:!]\S*)?$`)
 	// A short form stands on its own: what is part of a longer path or word is
 	// something else.
 	shortInText = regexp.MustCompile(`(?:^|[^A-Za-z0-9_./-])([A-Za-z0-9-]+/[A-Za-z0-9._-]+)(#[0-9]+|@[0-9a-fA-F]{40}(?:[0-9a-fA-F]{24})?)\b`)
@@ -28,7 +31,8 @@ func ReferencesInText(text string) (refs []Reference, bare []string) {
 			refs = append(refs, r)
 		}
 	}
-	rest := addressInText.ReplaceAllStringFunc(text, func(address string) string {
+	plain := emphasisAfter.ReplaceAllString(emphasisBefore.ReplaceAllString(text, "$1 "), " $1")
+	rest := addressInText.ReplaceAllStringFunc(plain, func(address string) string {
 		if m := githubAddress.FindStringSubmatch(address); m != nil {
 			switch m[2] {
 			case "issues":

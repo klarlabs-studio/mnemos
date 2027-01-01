@@ -4,6 +4,7 @@ import (
 	"context"
 	"slices"
 	"strconv"
+	"strings"
 	"testing"
 	"time"
 
@@ -84,5 +85,45 @@ func TestSuggestReferences_NamesWhatDoesNotFit(t *testing.T) {
 	got, err := suggestReferences(ctx, wrapTestWriter(t, conn), "dc_many")
 	if err != nil || len(got.Suggested) != domain.MaxDecisionReferences || len(got.NoRoom) != 2 {
 		t.Fatalf("%d suggested, %d without room, %v", len(got.Suggested), len(got.NoRoom), err)
+	}
+}
+
+// One number read two ways takes one place, and is named once when there is none.
+func TestSuggestReferences_NamesANumberOnce(t *testing.T) {
+	ctx := context.Background()
+	_, conn := openTestStore(t)
+	text := ""
+	for n := 100; n < 100+domain.MaxDecisionReferences; n++ {
+		text += " a/a#" + strconv.Itoa(n)
+	}
+	text += " o/r#5 https://github.com/o/r/pull/5"
+	if err := conn.Decisions.Append(ctx, domain.Decision{ID: "dc_full", Statement: text, RiskLevel: domain.RiskLevelLow, ChosenAt: time.Now()}, domain.WrittenBy{}); err != nil {
+		t.Fatal(err)
+	}
+	got, err := suggestReferences(ctx, wrapTestWriter(t, conn), "dc_full")
+	if err != nil {
+		t.Fatal(err)
+	}
+	names := map[string]int{}
+	for _, s := range append(append([]suggestedReference{}, got.Suggested...), got.NoRoom...) {
+		_, number, _ := strings.Cut(s.Reference, "=")
+		names[number]++
+	}
+	if names["o/r#5"] != 1 {
+		t.Errorf("o/r#5 is named %d times; no room: %+v", names["o/r#5"], got.NoRoom)
+	}
+}
+
+// An id given as empty, such as from an unset variable, is not "every decision".
+func TestDecisionSuggest_AnEmptyIDIsAUsageError(t *testing.T) {
+	run := commandRunner(t)
+	recordFor(t, run, "dc-1", "--reasoning", "see o/r#1")
+	for _, id := range []string{"", "  "} {
+		if out, msg, code := run("decision", "link", "--suggest", id); code != int(ExitUsage) {
+			t.Errorf("%q: exit %d, %s %s", id, code, out, msg)
+		}
+	}
+	if out, _, _ := run("decision", "show", "dc-1"); strings.Contains(out, "suggested") {
+		t.Errorf("a link was written: %s", out)
 	}
 }

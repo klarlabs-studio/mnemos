@@ -84,11 +84,13 @@ func suggestReferences(ctx context.Context, w *govwrite.Writer, id string) (refe
 			if had[r] || had[twin(r)] {
 				continue
 			}
+			// Seen once, whether or not there is room: its other reading is
+			// the same number.
+			had[r] = true
 			if len(add) == room {
 				out.NoRoom = append(out.NoRoom, suggestedReference{DecisionID: d.ID, Reference: r.String()})
 				continue
 			}
-			had[r] = true
 			add = append(add, r)
 		}
 		if err := w.SuggestReferences(ctx, d.ID, add); err != nil {
@@ -117,7 +119,8 @@ func twin(r domain.Reference) domain.Reference {
 
 // handleDecisionSuggest answers `decision link --suggest [<id>]`.
 func handleDecisionSuggest(ctx context.Context, args []string) {
-	if len(args) > 1 || (len(args) == 1 && strings.HasPrefix(args[0], "-")) {
+	// An empty id, such as from an unset variable, must not mean every decision.
+	if len(args) > 1 || (len(args) == 1 && (strings.TrimSpace(args[0]) == "" || strings.HasPrefix(args[0], "-"))) {
 		exitWithMnemosError(false, NewUserError("usage: decision link --suggest [<decision-id>]"))
 		return
 	}

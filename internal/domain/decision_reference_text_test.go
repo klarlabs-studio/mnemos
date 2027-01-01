@@ -21,6 +21,10 @@ func TestReferencesInText(t *testing.T) {
 		{"https://example.org/a/b#3 and https://gitlab.com/o/r/issues/4", nil, nil},
 		{"src/pkg/file#3, x/o/r#1, o/r@abc123, issue o/r#1a, colour #fff", nil, nil},
 		{"https://github.com/o/r/tree/main and https://github.com/o/r/issues/new", nil, nil},
+		{"**https://github.com/o/r/issues/7** and *https://github.com/o/r/pull/8*", []string{"pull_request=o/r#8", "task=o/r#7"}, nil},
+		{"_https://github.com/o/r/issues/7_ or __https://github.com/o/r/pull/8__.", []string{"pull_request=o/r#8", "task=o/r#7"}, nil},
+		{"(_o/r#9_), **o/r#10** and _#11_", []string{"task=o/r#10", "task=o/r#9"}, []string{"#11"}},
+		{"my_o/r#1 stays a part of a longer word", nil, nil},
 		{"", nil, nil},
 	} {
 		refs, bare := ReferencesInText(tc.text)
