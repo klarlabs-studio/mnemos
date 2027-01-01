@@ -128,22 +128,53 @@ func (l lookup) released(ctx context.Context, repo, sha string, since time.Time,
 	if len(list.releases) == releasesPerPage && !earlierSeen {
 		out.unread = append(out.unread, fmt.Sprintf("releases: only the newest %d were listed, an earlier one may contain it", releasesPerPage))
 	}
+	compared := 0
+	var notCompared []string
 	for i, r := range later {
 		if i == maxReleasesAsked {
-			out.unread = append(out.unread, fmt.Sprintf("releases: asked %d of %d published since the change, none of those contains it", maxReleasesAsked, len(later)))
+			for _, left := range later[i:] {
+				notCompared = append(notCompared, left.TagName)
+			}
+			out.unread = append(out.unread, fmt.Sprintf("releases: compared with %d of %d published since the change, none of those contains it; not compared: %s", compared, len(later), namesOf(notCompared)))
 			break
 		}
-		var compared struct {
+		var answer struct {
 			Status string `json:"status"`
 		}
-		if err := answerOf(ctx, l.ask, "repos/"+repo+"/compare/"+sha+"..."+url.PathEscape(r.TagName)+"?per_page=1", &compared); err != nil {
+		if err := answerOf(ctx, l.ask, "repos/"+repo+"/compare/"+sha+"..."+url.PathEscape(r.TagName)+"?per_page=1", &answer); err != nil {
 			out.unread = append(out.unread, fmt.Sprintf("releases: could not compare with %s: %v", r.TagName, err))
+			notCompared = append(notCompared, r.TagName)
 			continue
 		}
-		if compared.Status == "ahead" || compared.Status == "identical" {
+		compared++
+		if answer.Status == "ahead" || answer.Status == "identical" {
 			out.seen = append(out.seen, seenWork{"released in " + r.TagName, r.PublishedAt.UTC().Format(time.RFC3339)})
 			break
 		}
+	}
+}
+
+// namesOf lists the first names and counts the rest.
+func namesOf(names []string) string {
+	const most = 10
+	if len(names) <= most {
+		return strings.Join(names, ", ")
+	}
+	return fmt.Sprintf("%s and %d more", strings.Join(names[:most], ", "), len(names)-most)
+}
+
+// saysNumber reports whether text holds said with no digit after it: "#3" is
+// not said by "#31".
+func saysNumber(text, said string) bool {
+	for {
+		_, after, found := strings.Cut(text, said)
+		if !found {
+			return false
+		}
+		if after == "" || after[0] < '0' || after[0] > '9' {
+			return true
+		}
+		text = after
 	}
 }
 
@@ -176,8 +207,7 @@ func (l lookup) revertedByPull(ctx context.Context, repo, number string, out *wo
 		if e.Event != "cross-referenced" || by.PullRequest == nil || by.PullRequest.MergedAt == "" || !strings.EqualFold(by.Repository.FullName, repo) {
 			continue
 		}
-		_, after, said := strings.Cut(strings.ToLower(by.Body), want)
-		if said && (after == "" || after[0] < '0' || after[0] > '9') {
+		if saysNumber(strings.ToLower(by.Body), want) {
 			out.seen = append(out.seen, seenWork{fmt.Sprintf("reverted by %s#%d", repo, by.Number), by.PullRequest.MergedAt})
 		}
 	}
@@ -191,7 +221,8 @@ func (l lookup) revertedByPull(ctx context.Context, repo, number string, out *wo
 func (l lookup) revertedByCommit(ctx context.Context, repo, sha string, out *workState) {
 	said := "This reverts commit " + sha
 	var found struct {
-		Items []struct {
+		Incomplete bool `json:"incomplete_results"`
+		Items      []struct {
 			SHA    string `json:"sha"`
 			Commit struct {
 				Message   string `json:"message"`
@@ -205,6 +236,9 @@ func (l lookup) revertedByCommit(ctx context.Context, repo, sha string, out *wor
 	if err := answerOf(ctx, l.ask, "search/commits?"+q.Encode(), &found); err != nil {
 		out.unread = append(out.unread, "reverts by commit: "+err.Error())
 		return
+	}
+	if found.Incomplete {
+		out.unread = append(out.unread, "reverts by commit: GitHub's search did not finish, there may be more")
 	}
 	for _, c := range found.Items {
 		if strings.Contains(c.Commit.Message, said) {

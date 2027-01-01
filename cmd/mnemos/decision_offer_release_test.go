@@ -134,7 +134,7 @@ func TestDecisionOffer_AsksAboutABoundedNumberOfReleases(t *testing.T) {
 			compares++
 		}
 	}
-	if compares != maxReleasesAsked || len(got.Offers) != 0 || len(got.NotRead) != 1 || !strings.Contains(got.NotRead[0].Reason, "10 of 15") {
+	if compares != maxReleasesAsked || len(got.Offers) != 0 || len(got.NotRead) != 1 || !strings.Contains(got.NotRead[0].Reason, "compared with 10 of 15") {
 		t.Fatalf("%d compares, offers %v, not read %+v", compares, offered(got), got.NotRead)
 	}
 }
@@ -191,6 +191,64 @@ func TestDecisionOffer_NamesEveryFailedComparison(t *testing.T) {
 		}
 	}
 	if want := []string{"rel/1", "v2", "v3"}; !slices.Equal(named, want) {
+		t.Errorf("not read %+v", got.NotRead)
+	}
+}
+
+// Another number that starts the same way does not hide the one meant.
+func TestDecisionOffer_ReadsEveryRevertsInABody(t *testing.T) {
+	merged := `"repository":{"full_name":"o/r"},"pull_request":{"merged_at":"2026-12-12T10:00:00Z"}`
+	answers := map[string]string{
+		"repos/o/r/issues/3":                       mergedPR,
+		"repos/o/r/pulls/3":                        `{"merge_commit_sha":"` + shaA + `"}`,
+		"repos/o/r/releases?per_page=100":          `[]`,
+		"repos/o/r/issues/3/timeline?per_page=100": `[{"event":"cross-referenced","source":{"issue":{"number":9,"body":"Reverts o/r#31\nReverts o/r#3",` + merged + `}}}]`,
+		searchPath(shaA):                           noCommits,
+	}
+	var asked []string
+	got := findDecisionOffers(context.Background(), []decisionread.Decision{linked("dc", domain.ReferencePullRequest, "o/r#3")}, github(answers, &asked))
+	if want := []string{"dc: merged", "dc: reverted by o/r#9"}; !slices.Equal(offered(got), want) {
+		t.Fatalf("offered %v, want %v", offered(got), want)
+	}
+}
+
+// "None contains it" is said only of the releases that were compared.
+func TestDecisionOffer_SaysWhichReleasesWereNotCompared(t *testing.T) {
+	var list []string
+	answers := map[string]string{"repos/o/r/commits/" + shaA: `{"commit":{"committer":{"date":"2026-01-01T00:00:00Z"}}}`, searchPath(shaA): noCommits}
+	for i := 10; i < 22; i++ {
+		tag := "v" + strconv.Itoa(i)
+		list = append(list, `{"tag_name":"`+tag+`","published_at":"2026-02-`+strconv.Itoa(i)+`T00:00:00Z"}`)
+		if i != 12 {
+			answers["repos/o/r/compare/"+shaA+"..."+tag+"?per_page=1"] = `{"status":"diverged"}`
+		}
+	}
+	answers["repos/o/r/releases?per_page=100"] = "[" + strings.Join(list, ",") + "]"
+	var asked []string
+	got := findDecisionOffers(context.Background(), []decisionread.Decision{linked("dc", domain.ReferenceCommit, "o/r@"+shaA)}, github(answers, &asked))
+	summary := ""
+	for _, u := range got.NotRead {
+		if strings.Contains(u.Reason, "published since") {
+			summary = u.Reason
+		}
+	}
+	for _, want := range []string{"compared with 9 of 12", "not compared: v12, v20, v21"} {
+		if !strings.Contains(summary, want) {
+			t.Errorf("says %q, want %q in it", summary, want)
+		}
+	}
+}
+
+// A search GitHub did not finish is not an answer of "no revert".
+func TestDecisionOffer_NamesAnUnfinishedSearch(t *testing.T) {
+	answers := map[string]string{
+		"repos/o/r/commits/" + shaA:       `{"commit":{"committer":{"date":"2026-12-15T10:00:00Z"}}}`,
+		"repos/o/r/releases?per_page=100": `[]`,
+		searchPath(shaA):                  `{"total_count":0,"incomplete_results":true,"items":[]}`,
+	}
+	var asked []string
+	got := findDecisionOffers(context.Background(), []decisionread.Decision{linked("dc", domain.ReferenceCommit, "o/r@"+shaA)}, github(answers, &asked))
+	if len(got.NotRead) != 1 || !strings.HasPrefix(got.NotRead[0].Reason, "reverts by commit: ") {
 		t.Errorf("not read %+v", got.NotRead)
 	}
 }
