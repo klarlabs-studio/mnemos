@@ -2,116 +2,163 @@ package config
 
 import (
 	"errors"
-	"fmt"
-	"net/url"
-	"slices"
+	"net/netip"
+	"path/filepath"
+	"regexp"
 	"strconv"
 	"strings"
 	"unicode"
-
-	"github.com/jackc/pgx/v5/pgconn"
 )
 
 // AddressPart is one named part of where a value leads.
 type AddressPart struct{ Name, Value string }
 
-// ReadAddress takes an address apart with the parser the client connects with,
-// the host first. It refuses one that a person and the parser could read
-// differently, so that what is confirmed is what is contacted. Passwords are
-// never among the parts, and an error never repeats the address.
+// errNotPlain is the one answer to everything the grammar does not hold.
+var errNotPlain = errors.New("it is not a plain address; set it yourself by variable or in your own config")
+
+// A project's address is text anyone may have written, so it is read by this
+// grammar of ours before any library sees it. What the grammar holds, the
+// client's own parser reads the same way (the Fuzz tests beside the stores).
+const (
+	hostPort = `(?P<host>[A-Za-z0-9_-]+(?:\.[A-Za-z0-9_-]+)*\.?|\[[0-9A-Fa-f:.]+\])(?::(?P<port>[1-9][0-9]{0,4}))?`
+	escaped  = `|%[0-9A-Fa-f]{2}`
+)
+
+var (
+	webAddress    = regexp.MustCompile(`^(?P<scheme>https?)://` + hostPort + `(?P<path>/[A-Za-z0-9._~/-]*)?$`)
+	serverAddress = regexp.MustCompile(`^(?P<scheme>postgres|postgresql|mysql|mariadb|libsql)://` +
+		`(?:(?P<user>(?:[A-Za-z0-9._~-]` + escaped + `)*)(?::(?:[A-Za-z0-9._~!$&'()*+,;=-]` + escaped + `)*)?(?P<at>@))?` +
+		hostPort + `(?:/(?P<path>[A-Za-z0-9_-]*))?(?:\?(?P<options>.*))?$`)
+	fileAddress = regexp.MustCompile(`^(?P<scheme>sqlite|sqlite3|libsql)://(?P<path>/[^?#%]*)(?:\?(?P<options>.*))?$`)
+
+	name = regexp.MustCompile(`^[a-z][a-z0-9_]{0,62}$`)
+	// addressOptions are the options that only name something or tighten.
+	addressOptions = map[string]map[string]*regexp.Regexp{
+		"sqlite":   {"namespace": name},
+		"postgres": {"namespace": name, "sslmode": regexp.MustCompile(`^(require|verify-ca|verify-full)$`), "tenant": regexp.MustCompile(`^[A-Za-z0-9_.:-]{1,128}$`)},
+		"mysql":    {"namespace": name, "tls": regexp.MustCompile(`^true$`)},
+		"libsql":   {"namespace": name, "authToken": regexp.MustCompile(`^[A-Za-z0-9._~-]+$`)},
+	}
+)
+
+// match returns the named parts of s, or nil.
+func match(re *regexp.Regexp, s string) map[string]string {
+	found := re.FindStringSubmatch(s)
+	if found == nil {
+		return nil
+	}
+	parts := map[string]string{}
+	for i, group := range re.SubexpNames() {
+		parts[group] = found[i]
+	}
+	return parts
+}
+
+// readOptions reads "a=b&c=d", each option allowed for its kind and once.
+func readOptions(kind, query string) (map[string]string, bool) {
+	out := map[string]string{}
+	for _, option := range strings.FieldsFunc(query, func(r rune) bool { return r == '&' }) {
+		key, value, _ := strings.Cut(option, "=")
+		rule := addressOptions[kind][key]
+		if _, twice := out[key]; twice || rule == nil || !rule.MatchString(value) {
+			return nil, false
+		}
+		out[key] = value
+	}
+	return out, true
+}
+
+// localFile is the database file a store opens for an address, and whether the
+// address is a plain one of a file.
+func localFile(raw string) (string, bool) {
+	p := match(fileAddress, raw)
+	if p == nil || strings.ContainsFunc(p["path"], func(r rune) bool { return !unicode.IsPrint(r) }) {
+		return "", false
+	}
+	options, ok := readOptions("sqlite", p["options"])
+	if !ok {
+		return "", false
+	}
+	path := p["path"]
+	// With a namespace of its own the store opens another file beside it.
+	if ns := options["namespace"]; ns != "" && ns != "mnemos" {
+		ext := filepath.Ext(path)
+		path = strings.TrimSuffix(path, ext) + "_" + ns + ext
+	}
+	return path, true
+}
+
+// ReadAddress says where an address leads, the host first, or that it is not a
+// plain one. Passwords are never among the parts.
 func ReadAddress(raw string) ([]AddressPart, error) {
-	switch {
-	case strings.ContainsFunc(raw, func(r rune) bool { return r == ' ' || r == '\\' || !unicode.IsPrint(r) }):
-		return nil, errors.New("it holds a space, a backslash or a character that does not show")
-	case strings.Contains(raw, "#"):
-		return nil, errors.New("it holds a #, after which nothing is sent")
-	case strings.Count(raw, "@") > 1:
-		return nil, errors.New("it holds more than one @")
-	}
-	u, err := url.Parse(raw)
-	if err != nil {
-		return nil, errors.New("it cannot be read as an address")
-	}
-	again, err := url.Parse(u.String())
-	if err != nil || again.Scheme != u.Scheme || again.Host != u.Host || again.Path != u.Path ||
-		again.RawQuery != u.RawQuery || again.User.String() != u.User.String() {
-		return nil, errors.New("it does not read the same twice")
-	}
-	if strings.Contains(raw, "@") && u.User == nil {
-		return nil, errors.New("it has an @ that does not end a user name")
-	}
-	switch u.Scheme {
-	case "sqlite", "sqlite3":
-		return []AddressPart{{"file", u.Host + u.Path + u.Opaque}}, nil
-	case "memory":
+	if raw == "memory://" {
 		return []AddressPart{{"kept", "in memory"}}, nil
-	case "libsql":
-		if u.Host == "" {
-			return []AddressPart{{"file", u.Path}}, nil
+	}
+	if file, ok := localFile(raw); ok {
+		return []AddressPart{{"file", RealPath(file)}}, nil
+	}
+	p := match(webAddress, raw)
+	if p == nil {
+		p = match(serverAddress, raw)
+	}
+	if p == nil {
+		return nil, errNotPlain
+	}
+	scheme, port, host := p["scheme"], p["port"], p["host"]
+	if inner, bracketed := strings.CutPrefix(host, "["); bracketed {
+		host = strings.TrimSuffix(inner, "]")
+		if ip, err := netip.ParseAddr(host); err != nil || !ip.Is6() {
+			return nil, errNotPlain
 		}
-	case "postgres", "postgresql":
-		return readPostgres(raw)
-	case "http", "https", "mysql", "mariadb":
-	default:
-		return nil, errors.New("its scheme is none that is used here")
 	}
-	if u.Hostname() == "" {
-		return nil, errors.New("it names no host")
+	kind := map[string]string{"postgresql": "postgres", "mariadb": "mysql"}[scheme]
+	if kind == "" {
+		kind = scheme
 	}
-	if err := plainHost(u.Hostname()); err != nil {
-		return nil, err
+	options, ok := readOptions(kind, p["options"])
+	if !ok {
+		return nil, errNotPlain
 	}
-	port := u.Port()
+	// The MySQL store needs the port beside an IPv6 host.
+	if port == "" && kind == "mysql" && strings.Contains(host, ":") {
+		return nil, errNotPlain
+	}
 	if port == "" {
-		port = map[string]string{"http": "80", "https": "443", "mysql": "3306", "mariadb": "3306", "libsql": "443"}[u.Scheme] + " (the default)"
+		port = map[string]string{"http": "80", "https": "443", "postgres": "5432", "mysql": "3306", "libsql": "443"}[kind] + " (the default)"
+	} else if n, err := strconv.Atoi(port); err != nil || n > 65535 {
+		return nil, errNotPlain
 	}
-	out := []AddressPart{{"host", u.Hostname()}, {"scheme", u.Scheme}, {"port", port}}
-	if p := u.EscapedPath(); p != "" {
-		out = append(out, AddressPart{"path", p})
-	}
-	if u.RawQuery != "" {
-		var names []string
-		for name := range u.Query() {
-			names = append(names, name)
+	out := []AddressPart{{"host", host}, {"scheme", scheme}, {"port", port}}
+	database := p["path"]
+	if kind == "mysql" {
+		// The store takes the namespace, then the path, as the database.
+		for _, named := range []string{options["namespace"], database, "mnemos"} {
+			if named != "" {
+				database = named
+				break
+			}
 		}
-		slices.Sort(names)
-		out = append(out, AddressPart{"query", "set: " + strings.Join(names, ", ") + " (values not shown)"})
+		if !name.MatchString(database) {
+			return nil, errNotPlain
+		}
 	}
-	if u.User != nil {
+	if database != "" {
+		what := "path"
+		if kind == "postgres" || kind == "mysql" {
+			what = "database"
+		}
+		out = append(out, AddressPart{what, database})
+	}
+	for _, key := range []string{"namespace", "tenant", "sslmode", "tls", "authToken"} {
+		if value := options[key]; value != "" {
+			if key == "authToken" {
+				value = "(not shown)"
+			}
+			out = append(out, AddressPart{key, value})
+		}
+	}
+	if p["at"] != "" {
 		out = append(out, AddressPart{"sign-in", "a user name or password is in it (not shown)"})
 	}
 	return out, nil
-}
-
-// readPostgres reads a database address as the driver does: its parameters can
-// name another host than the one in front.
-func readPostgres(raw string) ([]AddressPart, error) {
-	cfg, err := pgconn.ParseConfig(raw)
-	if err != nil {
-		return nil, errors.New("the database driver cannot read it")
-	}
-	hosts := []string{net(cfg.Host, cfg.Port)}
-	for _, f := range cfg.Fallbacks {
-		if h := net(f.Host, f.Port); !slices.Contains(hosts, h) {
-			hosts = append(hosts, h)
-		}
-	}
-	if err := plainHost(cfg.Host); err != nil {
-		return nil, err
-	}
-	out := []AddressPart{{"host", cfg.Host}, {"scheme", "postgres"}, {"port", strconv.Itoa(int(cfg.Port))}, {"path", "/" + cfg.Database}}
-	if len(hosts) > 1 {
-		out = append(out, AddressPart{"or", strings.Join(hosts[1:], ", ")})
-	}
-	return out, nil
-}
-
-func net(host string, port uint16) string { return fmt.Sprintf("%s:%d", host, port) }
-
-// plainHost refuses a host that can pass for another one.
-func plainHost(host string) error {
-	if strings.ContainsFunc(host, func(r rune) bool { return r > unicode.MaxASCII || r == '%' }) {
-		return errors.New("its host has characters that can pass for others; write it in its xn-- form")
-	}
-	return nil
 }

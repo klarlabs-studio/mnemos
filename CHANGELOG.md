@@ -17,8 +17,12 @@ notable changes.
   with `mnemos trust`. A registry address from `.mnemos/config.json` is confirmed by
   `mnemos registry connect <url>`, typed at a terminal. Your own tokens and keys are not sent to an
   address a project named, nor to a cloud provider it named that you have not named yourself.
-  `mnemos trust` shows an address as the parts the client will use, host first, and refuses one that
-  can be read two ways (a `#`, a second `@`, a host that is not ASCII). **On upgrade:** run `mnemos trust` once in each project that sets such a value, and again when it changes;
+  A project's address must be a plain one: scheme, ASCII host, port and path for a web address; one
+  host, sign-in, database and `sslmode=require` or stronger, `namespace`, `tenant` or `tls=true` for a
+  database server; a full path and `namespace` for a database file. Anything else is never used from a
+  project's file: set it by variable or in your own config. `mnemos trust` shows the parts, host first,
+  and for a database file the one its links lead to.
+  **On upgrade:** run `mnemos trust` once in each project that sets such a value, and again when it changes;
   run `registry connect <url> --token <token>` once where a registry is connected: a token already in
   `.mnemos/config.json` is kept only after such a confirmed connect. A token or key written beside an
   address in your own config goes only to that address, also when a variable names another. The `llm`, `embed`, `server` and `registry` blocks are each taken whole from one file. Until then your own values apply and what is

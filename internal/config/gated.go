@@ -6,8 +6,6 @@ import (
 	"encoding/hex"
 	"fmt"
 	"maps"
-	"net/url"
-	"path/filepath"
 	"slices"
 	"strings"
 	"unicode"
@@ -119,46 +117,14 @@ func offMachine(value, _ string) bool {
 func outsideFile(value, folder string) bool { return !inside(value, folder) }
 
 // outsideDatabase reports whether a DSN is anything but a database file inside
-// folder. The path is read as the store reads it.
+// folder, the file the store would open.
 func outsideDatabase(value, folder string) bool {
-	rest, local := "", false
-	for _, scheme := range []string{"sqlite://", "sqlite3://"} {
-		if r, ok := strings.CutPrefix(value, scheme); ok {
-			rest, local = r, true
-		}
-	}
-	// Only libsql:///path is a local file; anything else is a server.
-	if r, ok := strings.CutPrefix(value, "libsql://"); ok && strings.HasPrefix(r, "/") {
-		rest, local = r, true
-	}
-	if !local {
-		return true
-	}
-	// An escape may be read differently by the parser here and the store.
-	if strings.ContainsAny(rest, "%#") {
-		return true
-	}
-	u, err := url.Parse("sqlite://" + rest)
-	if err != nil {
-		return true
-	}
-	path := u.Path
-	if path == "" {
-		path = u.Opaque
-	}
-	if !inside(path, folder) {
-		return true
-	}
-	// With a namespace the store opens another file beside it.
-	if ns := u.Query().Get("namespace"); ns != "" {
-		ext := filepath.Ext(path)
-		return !inside(strings.TrimSuffix(path, ext)+"_"+ns+ext, folder)
-	}
-	return false
+	file, ok := localFile(value)
+	return !ok || !inside(file, folder)
 }
 
-// Digest is what a confirmation covers: the folder, and every held-back key with
-// its exact value. Secrets enter as their hash. Each part carries its length, so
+// Digest is what a confirmation covers: the folder, every held-back key with its
+// exact value, and for a database file the one the links lead to now. Secrets enter as their hash. Each part carries its length, so
 // that no value can pass for another's beginning.
 func Digest(folder string, values map[string]string) string {
 	h := sha256.New()
@@ -179,6 +145,9 @@ func Digest(folder string, values map[string]string) string {
 		}
 		put(env)
 		put(value)
+		if file, ok := localFile(value); ok && env == "MNEMOS_DB_URL" {
+			put(RealPath(file))
+		}
 	}
 	return hex.EncodeToString(h.Sum(nil))
 }

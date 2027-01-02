@@ -88,7 +88,8 @@ func TestTrust_ShowsNoPassword(t *testing.T) {
 		"db:\n  url: postgres://u:s3cret5@e.invalid/brain?sslpassword=s3cret6\n"+
 		"telemetry:\n  endpoint: https://f.invalid/?api_key=s3cret7\n")
 	out, code := w.run(nil, "trust")
-	if code != 0 || !strings.Contains(out, "a.invalid") || !strings.Contains(out, "f.invalid") {
+	// Each of these is refused whole: a password belongs in no such place.
+	if code != 0 || !strings.Contains(out, "server.url") || !strings.Contains(out, "telemetry.endpoint") {
 		t.Fatalf("exit %d:\n%s", code, out)
 	}
 	if strings.Contains(out, "s3cret") {
