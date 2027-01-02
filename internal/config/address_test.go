@@ -31,7 +31,9 @@ func TestReadingAProjectsAddressOpensNothing(t *testing.T) {
 		if f, err := os.OpenFile(pipe, os.O_WRONLY, 0); err == nil {
 			_ = f.Close()
 		}
-		<-done
+		if err := <-done; err != nil {
+			t.Log(err)
+		}
 	}
 }
 
