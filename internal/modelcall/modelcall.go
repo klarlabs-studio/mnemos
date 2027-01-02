@@ -17,6 +17,7 @@ import (
 	"io"
 	"net"
 	"net/http"
+	"net/http/httptrace"
 	"os"
 	"path/filepath"
 	"sync"
@@ -131,16 +132,29 @@ func (t transport) RoundTrip(req *http.Request) (*http.Response, error) {
 		begin.Limit = max(deadline.Sub(start).Milliseconds(), 1)
 	}
 	write(path, begin)
-	end := func(status int, received int64, err error) {
+	finish := func(how string, status int, received int64) {
 		done := entry
 		done.Time, done.Status, done.Received = time.Now().UTC(), status, received
 		done.Millis = time.Since(start).Milliseconds()
-		done.Outcome = outcome(req.Context(), status, err)
+		done.Outcome = how
 		write(path, done)
 	}
-	resp, err := t.next.RoundTrip(req)
+	end := func(status int, received int64, err error) {
+		finish(outcome(req.Context(), status, err), status, received)
+	}
+	var connected atomic.Bool
+	traced := httptrace.WithClientTrace(req.Context(), &httptrace.ClientTrace{
+		GotConn: func(httptrace.GotConnInfo) { connected.Store(true) },
+	})
+	resp, err := t.next.RoundTrip(req.WithContext(traced))
 	if err != nil {
-		end(0, 0, err)
+		// A connection that never came about is no slow answer, also when a
+		// time limit ended the wait.
+		if !connected.Load() && !errors.Is(req.Context().Err(), context.Canceled) {
+			finish(outcomeUnreachable, 0, 0)
+		} else {
+			end(0, 0, err)
+		}
 		return resp, err
 	}
 	resp.Body = &body{ReadCloser: resp.Body, end: func(received int64, readErr error) { end(resp.StatusCode, received, readErr) }}

@@ -2,6 +2,7 @@ package modelcall
 
 import (
 	"context"
+	"net"
 	"net/http"
 	"os"
 	"path/filepath"
@@ -68,5 +69,26 @@ func TestAStartCarriesTheClientsTimeLimit(t *testing.T) {
 	raw, err := os.ReadFile(path)
 	if err != nil || !strings.Contains(string(raw), `"timeout_ms":6`) && !strings.Contains(string(raw), `"timeout_ms":7000`) {
 		t.Errorf("%v %s", err, raw)
+	}
+}
+
+// A connection that never came about is not a model that answered too slowly,
+// also when a time limit ended the wait.
+func TestNoConnectionIsUnreachable(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "model-calls.jsonl")
+	Install(path)
+	t.Cleanup(func() { Install("") })
+	never := &http.Transport{DialContext: func(ctx context.Context, _, _ string) (net.Conn, error) {
+		<-ctx.Done()
+		return nil, ctx.Err()
+	}}
+	client := &http.Client{Timeout: 100 * time.Millisecond, Transport: Transport(Chat, "p", "m", never)}
+	if resp, err := client.Get("http://model.invalid/x"); err == nil {
+		_ = resp.Body.Close()
+		t.Fatal("answered")
+	}
+	got := Summary(path, time.Now().Add(-time.Hour), time.Now())
+	if got["other"] != (Counts{Calls: 1, Unreachable: 1}) {
+		t.Errorf("%+v", got["other"])
 	}
 }

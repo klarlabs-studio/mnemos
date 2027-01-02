@@ -150,7 +150,10 @@ func ConfigFromEnv() (Config, error) {
 func NewClient(cfg Config) (Client, error) {
 	switch cfg.Provider {
 	case llm.ProviderOpenAI, llm.ProviderOllama, llm.ProviderOpenAICompat:
-		return NewOpenAIEmbedder(cfg.BaseURL, cfg.APIKey, cfg.Model), nil
+		client := NewOpenAIEmbedder(cfg.BaseURL, cfg.APIKey, cfg.Model)
+		// The record of calls names the provider that was set.
+		client.http = defaultEmbeddingHTTPClient(string(cfg.Provider), cfg.Model)
+		return client, nil
 	case llm.ProviderGemini:
 		return NewGeminiEmbedder(cfg.BaseURL, cfg.APIKey, cfg.Model), nil
 	default:
