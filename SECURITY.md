@@ -19,6 +19,24 @@ Production deployments must:
 - Issue scoped tokens via `mnemos token issue --scopes <list> --runs <list>` to limit what each client can do.
 - Treat the database file (`~/.local/share/mnemos/mnemos.db` by default, or whatever `MNEMOS_DB_URL` points at) as PII-bearing — back up, encrypt at rest if the underlying engine supports it, and restrict filesystem access.
 
+## Project folders
+
+A folder you work in can be someone else's. Its `.mnemos` settings that send data somewhere, open a
+server up or write outside the folder wait for `mnemos trust`, and so do its files that lead out of it.
+`serve` and `mcp --http` use a project's database and signing secret only when Mnemos made them on this
+machine or you confirmed them.
+
+Three things a project supplies are used without asking:
+
+- **Its database.** An ordinary `.mnemos/mnemos.db` inside the folder is a project brain, and what it
+  holds is read into agent sessions started there. Treat the beliefs of a folder you did not write like
+  any other text in it.
+- **Its git configuration.** Mnemos calls `git` in projects with hooks and the file system monitor
+  switched off. Other settings of an unpacked archive's `.git` directory apply as they would to your own
+  `git` commands. A clone does not bring them.
+- **Its remote's address** names the shared tenant of a hosted brain, so a folder that claims another
+  repository's remote reads and writes that tenant, within what your token allows.
+
 ## Authentication surfaces
 
 | Surface | Mechanism | Env var | Default behaviour |

@@ -8,6 +8,8 @@ import (
 	"strings"
 
 	"gopkg.in/yaml.v3"
+
+	"go.klarlabs.de/mnemos/internal/config"
 )
 
 // A workspace (ADR 0010) is a user-named unit that maps one or more folders to a
@@ -33,15 +35,13 @@ type workspaceRegistry struct {
 
 // workspaceRegistryPath is the registry file, alongside the config (XDG).
 func workspaceRegistryPath() string {
-	base := os.Getenv("XDG_CONFIG_HOME")
-	if base == "" {
-		home, err := os.UserHomeDir()
-		if err != nil {
-			return filepath.Join(".config", "mnemos", "workspaces.yaml")
-		}
-		base = filepath.Join(home, ".config")
+	dir := config.UserDir()
+	if dir == "" {
+		// Nothing to read and nowhere to write, rather than a file of whatever
+		// directory this runs in.
+		return ""
 	}
-	return filepath.Join(base, "mnemos", "workspaces.yaml")
+	return filepath.Join(dir, "workspaces.yaml")
 }
 
 // loadWorkspaceRegistry reads the registry, reporting a malformed file rather
@@ -126,13 +126,9 @@ func saveWorkspaceRegistry(reg workspaceRegistry) error {
 // defaultWorkspaceDB is the central brain path for a named workspace (a workspace
 // may span several folders, so its brain lives centrally, not in one folder).
 func defaultWorkspaceDB(name string) string {
-	dataHome := os.Getenv("XDG_DATA_HOME")
+	dataHome := config.DataHome()
 	if dataHome == "" {
-		home, err := os.UserHomeDir()
-		if err != nil {
-			return "sqlite://" + filepath.Join("data", "workspaces", name+".db")
-		}
-		dataHome = filepath.Join(home, ".local", "share")
+		return ""
 	}
 	return "sqlite://" + filepath.Join(dataHome, "mnemos", "workspaces", name+".db")
 }

@@ -64,6 +64,13 @@ func handleHook(args []string) {
 		}
 	}
 
+	// A hook takes no database from the session's folder: it says so and does
+	// nothing.
+	if err := noDatabase(); err != nil {
+		fmt.Fprintf(os.Stderr, "mnemos: %v\n", err)
+		return
+	}
+
 	// Incremental capture re-execs itself as a detached worker, so the raw
 	// payload is kept to hand to the child on stdin.
 	ev, raw := readHookEventRaw(os.Stdin)

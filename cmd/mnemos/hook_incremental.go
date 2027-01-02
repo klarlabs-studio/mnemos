@@ -9,7 +9,6 @@ import (
 	"fmt"
 	"io"
 	"os"
-	"os/exec"
 	"path/filepath"
 	"strconv"
 	"strings"
@@ -201,7 +200,7 @@ func spawnDetachedCapture(sub string, payload []byte) error {
 	if err != nil {
 		return err
 	}
-	cmd := exec.Command(self, workerArgs([]string{"hook", sub, "--worker"})...) //nolint:gosec // self-exec with fixed args
+	cmd := childCommand(context.Background(), self, workerArgs([]string{"hook", sub, "--worker"})...) //nolint:gosec // self-exec with fixed args
 
 	// Hand the payload over as a real file descriptor, not an io.Reader.
 	// os/exec services a non-*os.File Stdin with a copier goroutine in THIS

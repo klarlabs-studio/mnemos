@@ -56,15 +56,20 @@ func resolveDBPath() string {
 // project walk-up. This is the "central brain" location shared across every
 // working directory — used by `mnemos setup` and as resolveDBPath's fallback.
 func globalDBPath() string {
-	dataHome := os.Getenv("XDG_DATA_HOME")
+	dataHome := config.DataHome()
 	if dataHome == "" {
-		home, err := os.UserHomeDir()
-		if err != nil {
-			return filepath.Join("data", "mnemos.db")
-		}
-		dataHome = filepath.Join(home, ".local", "share")
+		return ""
 	}
 	return filepath.Join(dataHome, "mnemos", "mnemos.db")
+}
+
+// projectBrain is the database of the project in dir, from the gate. A `.mnemos`
+// that is a plain file is none.
+func projectBrain(dir string) (string, error) {
+	if err := config.CheckProjectBrain(dir); err != nil {
+		return "", err
+	}
+	return config.Gate(dir, ".mnemos/mnemos.db", config.Open)
 }
 
 // findProjectDB walks up from the current working directory looking for a
@@ -94,15 +99,23 @@ func findProjectDBFrom(startDir string) (dbPath, projectRoot string, ok bool) {
 	if startDir == "" {
 		return "", "", false
 	}
+	// Without a home or data folder no database is taken from where a run is.
+	if config.DataHome() == "" {
+		return "", "", false
+	}
 	home, _ := os.UserHomeDir()
 	dir := startDir
 	for {
 		if home != "" && dir == home {
 			return "", "", false
 		}
-		candidate := filepath.Join(dir, ".mnemos")
-		if info, err := os.Stat(candidate); err == nil && info.IsDir() {
-			return filepath.Join(candidate, "mnemos.db"), dir, true
+		if config.HasProject(dir) {
+			path, err := projectBrain(dir)
+			if err != nil {
+				config.Tell(err)
+				return "", "", false
+			}
+			return path, dir, true
 		}
 		parent := filepath.Dir(dir)
 		if parent == dir {
@@ -168,11 +181,11 @@ func main() {
 	// reads MNEMOS_* variables. Exported env vars always win; the file only
 	// fills gaps. A missing explicit --config/MNEMOS_CONFIG file is fatal;
 	// an implicit discovery miss is silently fine.
-	if path, applied, err := config.LoadAndHydrate(flags.Config); err != nil {
-		fmt.Fprintf(os.Stderr, "config: %s\n", err)
+	if report, err := config.Apply(flags.Config); err != nil {
+		fmt.Fprintf(os.Stderr, "config: %s\n", config.Visible(err.Error()))
 		os.Exit(int(ExitConfig))
-	} else if path != "" && flags.Verbose {
-		printProgress("config: loaded %s (%d value(s) applied)", path, len(applied))
+	} else if report.Path != "" && flags.Verbose {
+		printProgress("config: loaded %s (%d value(s) applied)", config.Visible(report.Path), len(report.Applied))
 	}
 	recordModelCalls()
 
@@ -197,6 +210,8 @@ func main() {
 	if flags.DB != "" {
 		_ = os.Setenv("MNEMOS_DB_URL", flags.DB)
 	}
+	// After --db, so that the line can say where the data goes.
+	sayHeld(args)
 
 	// Default to human-readable output in interactive terminals.
 	if !flags.Human && !flags.JSON {
@@ -339,7 +354,11 @@ func main() {
 		// Phase A) — both re-confirm claims/beliefs against fresh evidence.
 		handleVerify(args, flags)
 	case "trust":
-		handleTrust(args, flags)
+		if aboutProjectSettings(args) {
+			handleProjectTrust(args)
+		} else {
+			handleTrust(args, flags)
+		}
 	case "decision":
 		handleDecision(args, flags)
 	case "incident":
@@ -1605,6 +1624,7 @@ func printUsage() {
 	fmt.Println("Truth Maintenance:")
 	fmt.Println("  resolve <winner> --over <loser>      Resolve a contradiction: winner -> resolved, loser -> deprecated")
 	fmt.Println("  resolve <new> --supersedes <old>     Temporal supersession: close old.valid_to at new.valid_from")
+	fmt.Println("  trust [<code> | --revoke]            Confirm what this project's mnemos.yaml may set")
 	fmt.Println("  trust --test <requirement-ref>       Rank test_result claims for a requirement and pick a winner")
 	fmt.Println("  verify <claim-id> [--half-life-days N] Mark a claim re-verified (refreshes freshness/trust)")
 	fmt.Println("")

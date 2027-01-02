@@ -500,9 +500,17 @@ func walkUpForConfig() (string, bool) {
 	home, _ := os.UserHomeDir()
 	dir := cwd
 	for {
-		candidate := filepath.Join(dir, ".mnemos", "mnemos.yaml")
-		if info, err := os.Stat(candidate); err == nil && !info.IsDir() {
-			return candidate, true
+		// Looked for without following a link: a project's may lead anywhere.
+		if _, err := os.Lstat(filepath.Join(dir, ".mnemos")); err == nil {
+			// The person's own file in their home is no project's.
+			if dir == home {
+				candidate := filepath.Join(dir, ".mnemos", "mnemos.yaml")
+				if info, err := os.Stat(candidate); err == nil && !info.IsDir() {
+					return candidate, true
+				}
+			} else if path, ok := projectYAML(dir); ok {
+				return path, true
+			}
 		}
 		if home != "" && dir == home {
 			return "", false
@@ -515,17 +523,68 @@ func walkUpForConfig() (string, bool) {
 	}
 }
 
+// projectYAML is the mnemos.yaml of the project in dir, where there is one that
+// may be read.
+func projectYAML(dir string) (string, bool) {
+	if _, err := Gate(dir, ".mnemos", Open); err != nil {
+		Tell(err)
+		return "", false
+	}
+	path, err := Gate(dir, ".mnemos/mnemos.yaml", Open)
+	if err != nil {
+		Tell(err)
+		return "", false
+	}
+	info, err := os.Stat(path)
+	return path, err == nil && !info.IsDir()
+}
+
 // xdgConfigPath returns ~/.config/mnemos/config.yaml, honoring XDG_CONFIG_HOME.
 func xdgConfigPath() string {
+	dir := UserDir()
+	if dir == "" {
+		return ""
+	}
+	return filepath.Join(dir, "config.yaml")
+}
+
+// UserDir is the person's own folder for mnemos, empty where they have none. A
+// relative folder counts as none: it would be one in whatever directory a
+// command runs in.
+func UserDir() string {
 	base := os.Getenv("XDG_CONFIG_HOME")
-	if base == "" {
+	if !filepath.IsAbs(base) {
 		home, err := os.UserHomeDir()
-		if err != nil {
+		if err != nil || !filepath.IsAbs(home) {
 			return ""
 		}
 		base = filepath.Join(home, ".config")
 	}
-	return filepath.Join(base, "mnemos", "config.yaml")
+	return filepath.Join(base, "mnemos")
+}
+
+// UserFile is the user's own config file, whether or not it exists.
+func UserFile() string { return xdgConfigPath() }
+
+// UserFiles are the user's own files that a run can find by itself, the one
+// that counts first: the one in their home, then [UserFile].
+func UserFiles() []string {
+	var out []string
+	if home, err := os.UserHomeDir(); err == nil && filepath.IsAbs(home) {
+		out = append(out, filepath.Join(home, ".mnemos", "mnemos.yaml"))
+	}
+	return append(out, UserFile())
+}
+
+// IsProjectFile reports whether path, as [Discover] found it, came with the
+// folder the command runs in: it was neither named by the user (explicit or
+// MNEMOS_CONFIG) nor is it one of the user's own files in their home.
+func IsProjectFile(explicit, path string) bool {
+	if path == "" || explicit != "" || os.Getenv(EnvConfigPath) != "" || path == xdgConfigPath() {
+		return false
+	}
+	home, err := os.UserHomeDir()
+	return err != nil || path != filepath.Join(home, ".mnemos", "mnemos.yaml")
 }
 
 // Hydrate applies the config's env overrides to the process environment
@@ -550,21 +609,8 @@ func Hydrate(cfg *Config) ([]string, error) {
 // and any error. A missing file is only an error when the path was explicit
 // (via --config or MNEMOS_CONFIG); implicit discovery misses are not errors.
 func LoadAndHydrate(explicit string) (path string, applied []string, err error) {
-	resolved, found := Discover(explicit)
-	if !found {
-		return "", nil, nil
-	}
-	if _, statErr := os.Stat(resolved); statErr != nil {
-		explicitlyRequested := explicit != "" || os.Getenv(EnvConfigPath) != ""
-		if explicitlyRequested {
-			return resolved, nil, fmt.Errorf("config file not found: %s", resolved)
-		}
-		return "", nil, nil
-	}
-	cfg, err := Load(resolved)
-	if err != nil {
-		return resolved, nil, err
-	}
-	applied, err = Hydrate(cfg)
-	return resolved, applied, err
+	r, err := Apply(explicit)
+	return r.Path, r.Applied, err
 }
+
+func fmtNotFound(path string) error { return fmt.Errorf("config file not found: %s", path) }

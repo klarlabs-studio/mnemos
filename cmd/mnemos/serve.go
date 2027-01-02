@@ -128,6 +128,10 @@ const (
 // follow-up commits, since the read surface is what every later concern
 // needs first anyway.
 func handleServe(args []string, _ Flags) {
+	if err := servingOpen(); err != nil {
+		exitWithMnemosError(false, err)
+		return
+	}
 	port := defaultServePort
 	grpcPort := 0 // 0 = disabled
 	requireTenant := false
@@ -357,15 +361,9 @@ func handleServe(args []string, _ Flags) {
 // It shares the store.Conn and auth verifier with the HTTP surface.
 func startGRPCServer(port int, conn *store.Conn, mem mnemos.Memory, requireTenant, publicReads bool) *grpc.Server {
 	_, projectRoot, _ := findProjectDB()
-	secretPath := auth.DefaultSecretPath(projectRoot)
-	secret, _, err := auth.LoadOrCreateSecret(secretPath)
+	_, secret, prev, _, err := signingKeys(projectRoot)
 	if err != nil {
 		fmt.Fprintf(os.Stderr, "serve: load JWT secret for gRPC: %v\n", err)
-		os.Exit(int(ExitError))
-	}
-	prev, err := auth.LoadPreviousSecret(secretPath)
-	if err != nil {
-		fmt.Fprintf(os.Stderr, "serve: load previous JWT secret for gRPC: %v\n", err)
 		os.Exit(int(ExitError))
 	}
 	verifier := auth.NewVerifierWithPrevious(secret, prev, conn.RevokedTokens)
@@ -431,8 +429,7 @@ func newServerMux(conn *store.Conn) http.Handler {
 // return 503.
 func newServerMuxWithMemory(conn *store.Conn, mem mnemos.Memory, requireTenant, publicReads, metricsPublic bool) http.Handler {
 	_, projectRoot, _ := findProjectDB()
-	secretPath := auth.DefaultSecretPath(projectRoot)
-	secret, created, err := auth.LoadOrCreateSecret(secretPath)
+	secretPath, secret, prev, created, err := signingKeys(projectRoot)
 	if err != nil {
 		// Secret resolution failing at boot is fatal — without it the
 		// server can't verify any token. Fail loudly so the operator can
@@ -455,11 +452,6 @@ func newServerMuxWithMemory(conn *store.Conn, mem mnemos.Memory, requireTenant, 
 		fmt.Fprintln(os.Stderr, "            validating until they expire — see internal/auth/secret.go.")
 		fmt.Fprintln(os.Stderr, "===========================================================================")
 		fmt.Fprintln(os.Stderr, "")
-	}
-	prev, err := auth.LoadPreviousSecret(secretPath)
-	if err != nil {
-		fmt.Fprintf(os.Stderr, "serve: load previous JWT secret: %v\n", err)
-		os.Exit(int(ExitError))
 	}
 	verifier := auth.NewVerifierWithPrevious(secret, prev, conn.RevokedTokens)
 

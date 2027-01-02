@@ -4,6 +4,7 @@ import (
 	"database/sql"
 	"errors"
 	"fmt"
+	"io/fs"
 	"log/slog"
 	"os"
 	"path/filepath"
@@ -15,6 +16,10 @@ import (
 // seedNewBrain, when set, runs before a database file is opened. It is nil in
 // the product; sqlitetest sets it so that tests start from a prepared file.
 var seedNewBrain func(path string) error
+
+// OnNewFile is, when set, told of a database file that opening makes, before
+// SQLite does.
+var OnNewFile func(path string)
 
 // SeedNewBrainsForTest installs seed for this process and returns a function
 // that removes it again. Only package sqlitetest calls it.
@@ -35,10 +40,16 @@ func open(path string) (*sql.DB, error) {
 		return nil, fmt.Errorf("create database directory: %w", err)
 	}
 
+	_, absent := os.Lstat(path)
 	if seedNewBrain != nil {
 		if err := seedNewBrain(path); err != nil {
 			return nil, fmt.Errorf("seed new brain: %w", err)
 		}
+	}
+
+	// After the seed, which may put a file of its own there.
+	if OnNewFile != nil && errors.Is(absent, fs.ErrNotExist) {
+		OnNewFile(path)
 	}
 
 	// Reliability PRAGMAs are passed via the DSN so they apply to

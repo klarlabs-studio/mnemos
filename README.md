@@ -536,7 +536,12 @@ mnemos push                       # send local events/claims/relationships (deci
 mnemos pull                       # fetch remote knowledge into the local DB
 ```
 
-`registry connect` writes `.mnemos/config.json`. Resolution precedence for `push`/`pull` is **CLI flags (`--url`, `--token`) > env vars (`MNEMOS_REGISTRY_URL`, `MNEMOS_REGISTRY_TOKEN`) > config file**, so CI can override per-job without editing the file.
+`registry connect` writes `.mnemos/config.json`. The address is taken from **`--url` > `MNEMOS_REGISTRY_URL` or your config > the project's `.mnemos/config.json`**, and the token comes from the same place as the address:
+
+- An address you gave (`--url`, `MNEMOS_REGISTRY_URL`, your own config) takes your token (`--token`, `MNEMOS_REGISTRY_TOKEN`, or the one in the same config file), never one from a project's files.
+- An address from a project's files takes only `--token` or the token saved in that project. Nothing is sent to it until you have run `mnemos registry connect <url>` there yourself, at a terminal, or confirmed the project file with `mnemos trust`.
+
+In CI, set both variables.
 
 Sync is idempotent — IDs are the dedup key, so running `push`/`pull` twice is safe. Vectors transfer too: embeddings ride on the same wire as JSON float arrays and round-trip bit-exact, so semantic ranking on pulled content works without re-embedding. Claim-evidence links travel with the claims so the local query engine can resolve pulled claims back to their source events.
 
@@ -600,6 +605,27 @@ Mnemos discovers the file in this order (first match wins):
 A file requested explicitly (via `--config` or `MNEMOS_CONFIG`) that is missing
 or malformed is a fatal error; an implicit-discovery miss is silently fine.
 Unknown keys are rejected so typos surface instead of being ignored.
+
+#### What a project's file may set
+
+A `.mnemos/mnemos.yaml` that comes with a folder is not used as it is. These wait
+until you have confirmed them for that project: `server.url` and `.token`,
+`registry.url` and `.token`, `llm` and `embed` `base_url` and `api_key`, a
+provider that is not local, `db.url` unless it is a file inside the project,
+`telemetry`, `auth.jwt_secret`, `.jwt_prev_secret` and `.dir`, the `serve`
+settings that open or secure a server, `federation.enabled`, `kernel.evidence_log`
+outside the project and `floatback.on_capture`. Until then your own value or the
+default applies, one line says so, and `mnemos doctor` lists them. Hooks keep
+working.
+
+Run `mnemos trust` in the project to see the values in full, then
+`mnemos trust <code>`, yourself and at a terminal. A changed value asks again;
+`serve` and `mcp --http` do not start while a value that keeps them closed
+waits. `mnemos trust --revoke` takes it back. `registry connect` keeps a token from
+`.mnemos/config.json` only if an earlier confirmed connect was given it. Your own tokens and keys are not sent to an
+address a project's file names, nor to a cloud provider it names that you have
+not named yourself. Without a person, as in CI, give values by
+variable, or name the file with `MNEMOS_CONFIG` to say it is yours.
 
 ```yaml
 # mnemos.yaml — every key is optional; omit what you don't need.
@@ -927,7 +953,7 @@ Tagged releases are published with GoReleaser via `.github/workflows/release.yml
 Each archive is attested and signed by the release workflow for its tag. Download the archive and `checksums.txt` into an empty folder (for releases after 0.141.0, also the archive's `.sigstore.json` bundle), then check any of these:
 
 ```bash
-V=0.145.0 A=darwin_arm64   # the version and platform you downloaded
+V=0.146.0 A=darwin_arm64   # the version and platform you downloaded
 
 # Checksum
 shasum -a 256 -c --ignore-missing checksums.txt

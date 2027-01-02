@@ -8,6 +8,83 @@ notable changes.
 
 ## [Unreleased]
 
+## [0.146.0] — 2027-01-02
+
+**A security release, and some projects need one command after it.** It closes three ways a project
+folder you did not write could act against you. What a project sets or brings for that now waits until
+you confirm it with `mnemos trust`. Read Upgrading below before you upgrade a server. The schema stays
+at v44 and the hooks `init` installs are the same as in 0.145.0.
+
+### Security
+
+All three are rated high. They took running Mnemos, or its editor hooks, in such a folder.
+
+- **Where your data goes.** Settings in the folder were used without asking, so it could direct
+  sessions, knowledge or a push to another server, receive your tokens or keys, or change how a server
+  started there is protected. Affected: 0.5.0 to 0.145.0 (registry connection), 0.77.0 to 0.145.0
+  (project settings). If such a folder named a server you do not know, replace the tokens and keys you
+  had set.
+
+- **Overwriting a file.** A session started in the folder could overwrite a file of yours outside it.
+  Affected: 0.82.0 to 0.145.0; from 0.133.0 with text the folder supplies. Check your shell start-up
+  files and other files that are run.
+
+- **A login key or user list that came with the folder.** A server started there could accept logins by
+  a key, or take its users from a list, that the folder supplied. Affected: 0.6.0 to 0.145.0. If you ran
+  one, issue a new signing secret and check its users.
+
+### Upgrading
+
+**The one command:** at a terminal in each project whose `.mnemos/mnemos.yaml` sets where data goes or
+how a server runs, run `mnemos trust`, check what it shows, and run the `mnemos trust <code>` it
+prints. Run it again when those values change. A registry connected through `.mnemos/config.json` is
+confirmed instead with `mnemos registry connect <url> --token <token>`.
+
+**What stops at the next start, until you confirm**
+
+- Without a home folder and without `XDG_DATA_HOME`, no database is taken from the folder a run is in:
+  `serve` and `mcp --http` do not start unless `MNEMOS_DB_URL` or `--db` names one, and hooks and other
+  commands say so and do nothing. Before, they used a file below that folder. Minimal service units and
+  containers can be set up so. The official image has a home folder and needs no change.
+- A file of a project that leads out of it (`.mnemos` or a file in it, by a link) is not used. `mnemos
+  trust` shows where it leads. An `AGENTS.md` or project document that leads out is not read at all.
+- `serve` and `mcp --http` in a project with its own database or `jwt-secret` need `mnemos trust` once
+  after this upgrade, also where Mnemos made them: before, nothing recorded that. The same holds for
+  token commands with a project's `jwt-secret`. It asks again when another file is put there, by a
+  checkout, a copy or a restored backup.
+- Hooks and commands use your own brain, server and models instead of the project's. A command prints
+  one line saying so; your editor may not show a hook's, so run `mnemos doctor` in the project.
+- `serve` and `mcp --http` do not start while one of these waits: `db.url`, the TLS and client CA
+  files, `auth.jwt_secret`, `auth.dir`, `kernel.evidence_log`. Confirm, or set it by variable, before
+  a service restarts.
+- `push` and `pull` refuse an address from `config.json`; a token already in that file is kept only
+  after a confirmed `registry connect`.
+
+**What a project's file can no longer do at all** (set it by variable or in your own config)
+
+- An address must be a plain one: scheme, ASCII host, port and path for a web address; one host,
+  sign-in, database, `namespace` or `tenant` for a database server; a full path and `namespace` for a
+  database file.
+- A database on another machine needs TLS asked for (`sslmode=require` or stronger, `tls=true`).
+
+**Also different**
+
+- On Windows, a database or audit file counts as inside the project only when written so that it can
+  be told: with the project's drive or share, or relative. One written from the root without a drive
+  (`sqlite:///tmp/a.db`), relative to a drive (`C:a.db`) or by a device name waits for confirmation.
+- A relative path in a project's file is read from the project's folder, the one holding `.mnemos`,
+  from wherever in the project a run starts; before, it was read from the folder the run was in.
+- Nothing a project's file names outside the project is looked at before you say yes, a network share,
+  a device or an automount path among it. A yes covers such a path as written, and `mnemos trust` says
+  so. A link inside the project is followed as far as the project goes, and asks again when it moves.
+- Your own tokens and keys are not sent to an address a project named, nor to a cloud provider it
+  named that you have not named yourself. A token or key written beside an address in your own config
+  goes only to that address. A shared `server.url` with personal tokens needs `MNEMOS_URL` set by
+  each person.
+- The `llm`, `embed`, `server` and `registry` blocks are each taken whole from one file.
+- In CI, set the address by variable next to its token, or point `MNEMOS_CONFIG` at the file.
+- `init --project` writes no address that would never be used; it says what to set instead.
+
 ### Added
 
 - **Every model call is recorded (#680).** Caller, model, sizes, duration and how it ended, never its

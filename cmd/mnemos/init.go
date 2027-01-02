@@ -37,6 +37,7 @@ type initOptions struct {
 	force    bool
 	dryRun   bool
 	yes      bool
+	byPerson bool // a person at a terminal typed this; never set for a request
 }
 
 func defaultHookSet() map[string]bool {
@@ -142,6 +143,8 @@ func handleInit(args []string, f Flags) {
 	opts.force = f.Force
 	opts.dryRun = f.DryRun
 	opts.yes = f.Yes
+	// Only the command line confirms: decided here, where the request comes in.
+	opts.byPerson = noPerson() == ""
 
 	// --service is a different deliverable (a deployment bundle, not a client
 	// setup), so it has its own path.
@@ -151,6 +154,11 @@ func handleInit(args []string, f Flags) {
 	}
 
 	plan := buildInitPlan(opts)
+	// Before anything is written.
+	if err := config.Refused(plan.configPath, plan.configKV); err != nil {
+		exitWithMnemosError(false, NewUserError("nothing was written: %s", err))
+		return
+	}
 	renderInitPlan(plan)
 
 	if plan.opts.dryRun {
@@ -443,6 +451,13 @@ func (r *initResult) warn(format string, a ...any) {
 func applyInitPlan(p initPlan) initResult {
 	var r initResult
 
+	if p.scope == "project" {
+		if err := projectWritable(p); err != nil {
+			r.err("%s", err)
+			return r
+		}
+	}
+
 	// Mode-specific setup: hosted probes the endpoint + registers the remote MCP;
 	// local creates the brain dir, bootstraps the schema, and registers the local
 	// MCP. Both then share the config + hooks steps below.
@@ -512,6 +527,9 @@ func applyInitPlan(p initPlan) initResult {
 			r.ok("wrote config %s", p.configPath)
 		default:
 			r.ok("wrote config %s (DSN stored here, 0600 — not in Claude config)", p.configPath)
+		}
+		if err == nil {
+			confirmWritten(&r, p)
 		}
 	}
 
@@ -855,6 +873,9 @@ func mcpRunConfigure(input mcpConfigureInput) (mcpConfigureOutput, error) {
 		opts.hooks = parseHookSelection(input.Hooks)
 	}
 	plan := buildInitPlan(opts)
+	if err := config.Refused(plan.configPath, plan.configKV); err != nil {
+		return mcpConfigureOutput{}, fmt.Errorf("nothing was written: %w", err)
+	}
 	res := applyInitPlan(plan)
 	return mcpConfigureOutput{
 		OK:          !res.fail,
@@ -911,5 +932,19 @@ func askCaptureStrategy() string {
 	default:
 		fmt.Println("  → capture.strategy: end")
 		return captureAtEnd
+	}
+}
+
+// confirmWritten takes what this run wrote into a project's file as confirmed by
+// the person who asked for it, and otherwise says what is still to do.
+func confirmWritten(r *initResult, p initPlan) {
+	confirmed, needed, err := config.ConfirmWritten(p.configPath, p.configKV, p.opts.byPerson)
+	switch {
+	case err != nil:
+		r.err("confirm %s: %s", p.configPath, err)
+	case confirmed:
+		r.ok("confirmed these settings for this project")
+	case needed:
+		r.ok("not in use yet: run `mnemos trust` in this project and confirm what it shows")
 	}
 }

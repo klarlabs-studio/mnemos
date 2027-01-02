@@ -8,10 +8,12 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"time"
 
 	"go.klarlabs.de/mnemos/internal/auth"
+	"go.klarlabs.de/mnemos/internal/config"
 	"go.klarlabs.de/mnemos/internal/store"
 	"go.klarlabs.de/mnemos/internal/updatecheck"
 )
@@ -76,6 +78,9 @@ func runDoctorChecks(ctx context.Context) healthCheckResult {
 	checks := []healthCheck{
 		probeProjectRoot(),
 		probeJWTSecret(),
+	}
+	if check, present := probeProjectSettings(config.Loaded()); present {
+		checks = append(checks, check)
 	}
 
 	// Migration safety for ADR 0008: if a non-empty $HOME/.mnemos/mnemos.db
@@ -198,6 +203,13 @@ func probeJWTSecret() healthCheck {
 
 	_, projectRoot, _ := findProjectDB()
 	path := auth.DefaultSecretPath(projectRoot)
+	if projectRoot != "" && os.Getenv("MNEMOS_AUTH_DIR") == "" {
+		file, err := config.Gate(projectRoot, secretFiles[0], config.Open)
+		if err != nil {
+			return healthCheck{Name: "jwt_secret", Status: "failed", Detail: err.Error()}
+		}
+		path = file
+	}
 	if path == "" {
 		return healthCheck{Name: "jwt_secret", Status: "skipped", Detail: "no $HOME, no project root, no MNEMOS_AUTH_DIR — set MNEMOS_JWT_SECRET to use auth"}
 	}
@@ -261,4 +273,17 @@ func writeDoctorHuman(w io.Writer, r healthCheckResult) {
 	} else {
 		_, _ = fmt.Fprintln(w, "all required subsystems healthy")
 	}
+}
+
+// probeProjectSettings lists what a project's mnemos.yaml set that is not used.
+// It is only there when something is held back or could not be read.
+func probeProjectSettings(report config.Report) (healthCheck, bool) {
+	lines := slices.Clone(report.Problems)
+	if line := heldLine(report); line != "" {
+		lines = append(lines, line)
+	}
+	if len(lines) == 0 {
+		return healthCheck{}, false
+	}
+	return healthCheck{Name: "project settings", Status: "warn", Detail: config.Visible(strings.Join(lines, "; "))}, true
 }

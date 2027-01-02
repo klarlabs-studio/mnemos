@@ -31,7 +31,7 @@ func ghAvailable(ctx context.Context) bool {
 	if _, err := exec.LookPath("gh"); err != nil {
 		return false
 	}
-	cmd := exec.CommandContext(ctx, "gh", "auth", "status", "--hostname", "github.com")
+	cmd := childCommand(ctx, "gh", "auth", "status", "--hostname", "github.com")
 	cmd.Stderr = nil
 	cmd.Stdout = nil
 	return cmd.Run() == nil
@@ -60,7 +60,7 @@ func runGhPRs(ctx context.Context, repoRoot string, limit int) ([]prRecord, erro
 		limit = maxGitPRLimit
 	}
 
-	cmd := exec.CommandContext(ctx, "gh", //nolint:gosec // G204: args constructed from validated inputs
+	cmd := childCommand(ctx, "gh", //nolint:gosec // G204: args constructed from validated inputs
 		"pr", "list",
 		"--state", "merged",
 		"--limit", strconv.Itoa(limit),

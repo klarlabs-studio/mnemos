@@ -12,6 +12,7 @@ import (
 	"os"
 	"strings"
 
+	"go.klarlabs.de/mnemos/internal/config"
 	"go.klarlabs.de/mnemos/internal/llm"
 )
 
@@ -101,7 +102,7 @@ func ConfigFromEnv() (Config, error) {
 	}
 
 	apiKey := strings.TrimSpace(os.Getenv("MNEMOS_EMBED_API_KEY"))
-	if apiKey == "" {
+	if apiKey == "" && config.LLMKeyMayEmbed() {
 		apiKey = strings.TrimSpace(os.Getenv("MNEMOS_LLM_API_KEY"))
 	}
 

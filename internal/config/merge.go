@@ -54,6 +54,13 @@ func SetValues(path string, kv map[string]string) error {
 	if err := os.MkdirAll(filepath.Dir(path), 0o750); err != nil {
 		return err
 	}
+	// A project's file is written through no link that leaves the project.
+	if abs, err := filepath.Abs(path); err == nil && filepath.Base(filepath.Dir(abs)) == ".mnemos" {
+		root := filepath.Dir(filepath.Dir(abs))
+		if home, err := os.UserHomeDir(); err != nil || root != home {
+			return WriteProjectFile(root, ".mnemos/"+filepath.Base(abs), out, 0o600)
+		}
+	}
 	return os.WriteFile(path, out, 0o600)
 }
 

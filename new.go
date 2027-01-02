@@ -8,6 +8,7 @@ import (
 	"path/filepath"
 
 	"github.com/felixgeelhaar/chronos/embed"
+	fileconfig "go.klarlabs.de/mnemos/internal/config"
 	"go.klarlabs.de/mnemos/internal/domain"
 	"go.klarlabs.de/mnemos/internal/embedding"
 	"go.klarlabs.de/mnemos/internal/kernel"
@@ -60,7 +61,7 @@ func newFromCfg(cfg config) (Memory, error) {
 		dsn = resolveDSN()
 	}
 	if dsn == "" {
-		return nil, errors.New("mnemos: no storage DSN; set MNEMOS_DB_URL or call WithStorage")
+		return nil, errors.New("mnemos: no storage DSN; set MNEMOS_DB_URL or call WithStorage (with no home folder and no data folder, none is taken from the working folder)")
 	}
 
 	ctx := context.Background()
@@ -256,6 +257,10 @@ func resolveDSN() string {
 	if u := os.Getenv("MNEMOS_DB_URL"); u != "" {
 		return u
 	}
+	// Without a home or data folder none is taken from the working folder.
+	if fileconfig.DataHome() == "" {
+		return ""
+	}
 	return "sqlite://" + resolveDBPath()
 }
 
@@ -285,9 +290,15 @@ func findProjectDB() (dbPath, projectRoot string, ok bool) {
 	home, _ := os.UserHomeDir()
 	dir := cwd
 	for {
-		candidate := filepath.Join(dir, ".mnemos", "mnemos.db")
-		if _, err := os.Stat(candidate); err == nil {
-			return candidate, dir, true
+		if fileconfig.HasProject(dir) {
+			if err := fileconfig.CheckProjectBrain(dir); err != nil {
+				fileconfig.Tell(err)
+				return "", "", false
+			}
+			path, err := fileconfig.Gate(dir, ".mnemos/mnemos.db", fileconfig.Open)
+			if _, serr := os.Stat(path); err == nil && serr == nil {
+				return path, dir, true
+			}
 		}
 		parent := filepath.Dir(dir)
 		if parent == dir || parent == home {

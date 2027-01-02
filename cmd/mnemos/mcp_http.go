@@ -32,6 +32,9 @@ func mcpSelectedTenant(claims *auth.Claims, r *http.Request) (string, bool) {
 // signing secret). TLS is enabled when MNEMOS_TLS_CERT_FILE / _KEY_FILE are
 // set, matching `mnemos serve`.
 func serveMCPHTTP(ctx context.Context, srv *mcp.Server, addr string, requireAuth, requireTenant bool, mw mcp.ServeOption) error {
+	if err := servingOpen(); err != nil {
+		return err
+	}
 	var opts []mcp.HTTPOption
 
 	if requireAuth {
@@ -108,14 +111,9 @@ func serveMCPHTTP(ctx context.Context, srv *mcp.Server, addr string, requireAuth
 // `mnemos serve` authenticates its gRPC surface.
 func buildMCPVerifier(ctx context.Context) (*auth.Verifier, error) {
 	_, projectRoot, _ := findProjectDB()
-	secretPath := auth.DefaultSecretPath(projectRoot)
-	secret, _, err := auth.LoadOrCreateSecret(secretPath)
+	_, secret, prev, _, err := signingKeys(projectRoot)
 	if err != nil {
 		return nil, fmt.Errorf("load signing secret: %w", err)
-	}
-	prev, err := auth.LoadPreviousSecret(secretPath)
-	if err != nil {
-		return nil, fmt.Errorf("load previous signing secret: %w", err)
 	}
 	// Held for the life of the server so revocation checks stay live. Uses the
 	// base (unscoped) connection: revoked_tokens is auth-infra, excluded from

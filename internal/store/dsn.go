@@ -9,7 +9,7 @@ import (
 // username is any run of non-":/@" characters, the password any run of non-"@/"
 // characters — so it masks the whole password (percent-encoded special chars
 // included) and stops at the credential-terminating "@".
-var dsnPasswordRE = regexp.MustCompile(`(://[^:/@]+:)[^@/]*(@)`)
+var dsnPasswordRE = regexp.MustCompile(`(://[^:/@]*:)[^@/]*(@)`)
 
 // driverPasswordRE matches the scheme-less driver form "user:password@tcp(…)"
 // (or unix(…), or any "@proto(" address) that go-sql-driver/mysql consumes.
