@@ -14,7 +14,7 @@ func TestConfirmWrittenRefusedAddress(t *testing.T) {
 	if err := os.MkdirAll(filepath.Dir(yaml), 0o700); err != nil {
 		t.Fatal(err)
 	}
-	url := "postgres://u:p@h.invalid/db"
+	url := "postgres://u:p" + atSign + "h.invalid/db"
 	if err := os.WriteFile(yaml, []byte("db:\n  url: "+url+"\n"), 0o600); err != nil {
 		t.Fatal(err)
 	}

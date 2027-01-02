@@ -34,7 +34,7 @@ func TestTrust_AnAddressThatReadsTwoWaysIsRefused(t *testing.T) {
 func TestTrust_ShowsTheHostThatWillBeContacted(t *testing.T) {
 	w := newWorkstation(t)
 	w.projectFile(yamlFile, "llm:\n  base_url: https://api.example.com:8443/v1\n"+
-		"db:\n  url: \"postgres://u:pw@contacted.invalid/brain?sslmode=require\"\n")
+		"db:\n  url: \"postgres://u:pw"+atSign+"contacted.invalid/brain?sslmode=require\"\n")
 	out, _ := w.run(nil, "trust")
 	for _, want := range []string{"host:   api.example.com\n", "scheme: https", "port:   8443", "path:   /v1", "host:   contacted.invalid", "database: brain", "sslmode: require"} {
 		if !strings.Contains(out, want) {

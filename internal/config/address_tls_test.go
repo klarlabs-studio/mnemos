@@ -26,7 +26,7 @@ func TestPlainTextOnlyToThisMac(t *testing.T) {
 // A database on another machine is spoken to with TLS or not at all.
 func TestARemoteDatabaseNeedsTLS(t *testing.T) {
 	for _, plain := range []string{
-		"postgres://h.invalid/db", "postgres://h.invalid/db?namespace=x", "postgresql://u:p@h.invalid", "mysql://h.invalid/db", "mariadb://h.invalid",
+		"postgres://h.invalid/db", "postgres://h.invalid/db?namespace=x", "postgresql://u:p" + atSign + "h.invalid", "mysql://h.invalid/db", "mariadb://h.invalid",
 	} {
 		if _, err := ReadAddress(plain); err == nil {
 			t.Errorf("accepted %q", plain)

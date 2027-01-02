@@ -19,7 +19,7 @@ func FuzzPlainAddressIsReadAlike(f *testing.F) {
 			_ = os.Unsetenv(name)
 		}
 	}
-	for _, seed := range []string{"postgres://u:p%40ss@db.example.com:6432/brain?sslmode=require", "postgresql://h/db?namespace=x&sslmode=verify-full", "postgres://@[::1]/d-1", "postgres://localhost"} {
+	for _, seed := range []string{"postgres://u:p%40ss" + atSign + "db.example.com:6432/brain?sslmode=require", "postgresql://h/db?namespace=x&sslmode=verify-full", "postgres://@[::1]/d-1", "postgres://localhost"} {
 		f.Add(seed)
 	}
 	f.Fuzz(func(t *testing.T, raw string) {

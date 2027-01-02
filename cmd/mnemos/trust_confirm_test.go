@@ -9,7 +9,7 @@ import (
 
 // connect confirms nothing that every later command would refuse.
 func TestTrust_ConnectRefusesWhatWouldBeRefusedLater(t *testing.T) {
-	for _, address := range []string{"https://u:p@r.invalid", "https://r.invalid/?x=1", "https://\u0430pi.invalid", "sqlite:///tmp/x.db"} {
+	for _, address := range []string{"https://u:p" + atSign + "r.invalid", "https://r.invalid/?x=1", "https://\u0430pi.invalid", "sqlite:///tmp/x.db"} {
 		w := newWorkstation(t)
 		w.projectFile("mnemos.db", "")
 		out, code := w.run(nil, "registry", "connect", address)

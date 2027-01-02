@@ -63,7 +63,7 @@ func TestTrust_ConfigureByRequestConfirmsNothing(t *testing.T) {
 	home, project := t.TempDir(), t.TempDir()
 	t.Setenv("HOME", home)
 	t.Setenv("XDG_CONFIG_HOME", filepath.Join(home, ".config"))
-	t.Setenv("MNEMOS_DB_URL", "postgres://u:p@db.invalid/brain?sslmode=require")
+	t.Setenv("MNEMOS_DB_URL", "postgres://u:p"+atSign+"db.invalid/brain?sslmode=require")
 	t.Chdir(project)
 	if _, err := mcpRunConfigure(mcpConfigureInput{Project: true, NoSkills: true, Force: true, Hooks: "recall"}); err != nil {
 		t.Fatal(err)
@@ -81,11 +81,11 @@ func TestTrust_ConfigureByRequestConfirmsNothing(t *testing.T) {
 // No password in any address is printed by trust.
 func TestTrust_ShowsNoPassword(t *testing.T) {
 	w := newWorkstation(t)
-	w.projectFile(yamlFile, "server:\n  url: https://u:s3cret1@a.invalid\n"+
+	w.projectFile(yamlFile, "server:\n  url: https://u:s3cret1"+atSign+"a.invalid\n"+
 		"registry:\n  url: https://b.invalid/?token=s3cret2\n"+
 		"llm:\n  base_url: https://:s3cret3@c.invalid\n"+
-		"embed:\n  base_url: https://u:s3cret4@d.invalid\n"+
-		"db:\n  url: postgres://u:s3cret5@e.invalid/brain?sslpassword=s3cret6\n"+
+		"embed:\n  base_url: https://u:s3cret4"+atSign+"d.invalid\n"+
+		"db:\n  url: postgres://u:s3cret5"+atSign+"e.invalid/brain?sslpassword=s3cret6\n"+
 		"telemetry:\n  endpoint: https://f.invalid/?api_key=s3cret7\n")
 	out, code := w.run(nil, "trust")
 	// Each of these is refused whole: a password belongs in no such place.

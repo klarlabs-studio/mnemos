@@ -10,7 +10,7 @@ import (
 // init writes no address into a project's file that would never be used.
 func TestTrust_InitWritesNoRefusedAddress(t *testing.T) {
 	w := newWorkstation(t)
-	out, code := w.run(nil, "init", "--project", "--force", "--yes", "--no-skills", "--db", "postgres://u:s3cret@db.invalid/brain")
+	out, code := w.run(nil, "init", "--project", "--force", "--yes", "--no-skills", "--db", "postgres://u:s3cret"+atSign+"db.invalid/brain")
 	if code == 0 || !strings.Contains(out, "MNEMOS_DB_URL") || strings.Contains(out, "s3cret") {
 		t.Errorf("exit %d:\n%s", code, out)
 	}

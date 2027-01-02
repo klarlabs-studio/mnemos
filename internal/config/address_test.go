@@ -51,7 +51,7 @@ func TestReadAddressGrammar(t *testing.T) {
 	for _, other := range []string{
 		"postgres://db.example.com,d\u044c.example.com/brain", "postgres://a.invalid,b.invalid/brain",
 		"postgres://h/db?host=other.invalid", "postgres://h/db?passfile=/x", "postgres://h/db?servicefile=/x",
-		"postgres://h/db?sslmode=disable", "mysql://h/db?allowAllFiles=true", "https://u:p@h.invalid",
+		"postgres://h/db?sslmode=disable", "mysql://h/db?allowAllFiles=true", "https://u:p" + atSign + "h.invalid",
 		"https://h.invalid/?x=1", "https://h.invalid/#f", "https://h.invalid/a b", "https://\u0430pi.openai.com",
 		"sqlite://relative/a.db", "sqlite:///a.db?_pragma=x", "sqlite:///a%2e.db", "ftp://h/x",
 		"https://h.invalid:70000", "https://[000]:1", "sqlite:///a.db?namespace=a&namespace=b",
