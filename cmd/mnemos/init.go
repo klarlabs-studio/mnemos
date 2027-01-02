@@ -37,6 +37,7 @@ type initOptions struct {
 	force    bool
 	dryRun   bool
 	yes      bool
+	byPerson bool // a person at a terminal typed this; never set for a request
 }
 
 func defaultHookSet() map[string]bool {
@@ -142,6 +143,8 @@ func handleInit(args []string, f Flags) {
 	opts.force = f.Force
 	opts.dryRun = f.DryRun
 	opts.yes = f.Yes
+	// Only the command line confirms: decided here, where the request comes in.
+	opts.byPerson = noPerson() == ""
 
 	// --service is a different deliverable (a deployment bundle, not a client
 	// setup), so it has its own path.
@@ -920,7 +923,7 @@ func askCaptureStrategy() string {
 // confirmWritten takes what this run wrote into a project's file as confirmed by
 // the person who asked for it, and otherwise says what is still to do.
 func confirmWritten(r *initResult, p initPlan) {
-	confirmed, needed, err := config.ConfirmWritten(p.configPath, p.configKV, noPerson() == "")
+	confirmed, needed, err := config.ConfirmWritten(p.configPath, p.configKV, p.opts.byPerson)
 	switch {
 	case err != nil:
 		r.err("confirm %s: %s", p.configPath, err)

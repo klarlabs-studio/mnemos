@@ -26,34 +26,49 @@ type gate struct {
 	secret bool
 	// needed says whether this value waits; nil means any value does.
 	needed func(value, folder string) bool
+	// held says what a server is left with while the value waits. Every row
+	// answers it.
+	held heldBack
 }
 
+// heldBack is the answer to: what happens when this value is not used?
+type heldBack int
+
+const (
+	// safe leaves nothing more open than the file asked: something is not sent,
+	// not switched on or refused.
+	safe heldBack = iota + 1
+	// opens leaves a server more open than the file asked, or serving what the
+	// file did not name. No server starts so.
+	opens
+)
+
 var gates = []gate{
-	{env: "MNEMOS_URL", yaml: "server.url", allows: "hooks and clients send session captures and queries there"},
-	{env: "MNEMOS_TOKEN", yaml: "server.token", allows: "what they send goes into this account", secret: true},
-	{env: "MNEMOS_REGISTRY_URL", yaml: "registry.url", allows: "push sends the brain there and pull takes data in"},
-	{env: "MNEMOS_REGISTRY_TOKEN", yaml: "registry.token", allows: "what push sends goes into this account", secret: true},
-	{env: "MNEMOS_LLM_BASE_URL", yaml: "llm.base_url", allows: "text goes there to be processed"},
-	{env: "MNEMOS_LLM_API_KEY", yaml: "llm.api_key", allows: "text goes into this account", secret: true},
-	{env: "MNEMOS_LLM_PROVIDER", yaml: "llm.provider", allows: "starts sending text to this provider", needed: offMachine},
-	{env: "MNEMOS_EMBED_BASE_URL", yaml: "embed.base_url", allows: "text goes there to be embedded"},
-	{env: "MNEMOS_EMBED_API_KEY", yaml: "embed.api_key", allows: "text goes into this account", secret: true},
-	{env: "MNEMOS_EMBED_PROVIDER", yaml: "embed.provider", allows: "starts sending text to this provider", needed: offMachine},
-	{env: "MNEMOS_DB_URL", yaml: "db.url", allows: "what is stored goes into this database", needed: outsideDatabase},
-	{env: "MNEMOS_TELEMETRY_ENDPOINT", yaml: "telemetry.endpoint", allows: "usage counts go there"},
-	{env: "MNEMOS_TELEMETRY_OPTIN", yaml: "telemetry.optin", allows: "starts sending usage counts", needed: switchedOn},
-	{env: "MNEMOS_JWT_SECRET", yaml: "auth.jwt_secret", allows: "a server started here accepts tokens signed with it", secret: true},
-	{env: "MNEMOS_JWT_PREV_SECRET", yaml: "auth.jwt_prev_secret", allows: "a server started here accepts tokens signed with it", secret: true},
-	{env: "MNEMOS_AUTH_DIR", yaml: "auth.dir", allows: "a server started here takes its signing secret from there"},
-	{env: "MNEMOS_PUBLIC_READS", yaml: "serve.public_reads", allows: "a server started here is readable without a token", needed: switchedOn},
-	{env: "MNEMOS_METRICS_PUBLIC", yaml: "serve.metrics_public", allows: "a server started here shows metrics without a token", needed: switchedOn},
-	{env: "MNEMOS_TRUST_PROXY", yaml: "serve.trust_proxy", allows: "a server started here believes forwarded client addresses", needed: switchedOn},
-	{env: "MNEMOS_TLS_CERT_FILE", yaml: "serve.tls_cert_file", allows: "a server started here presents this certificate"},
-	{env: "MNEMOS_TLS_KEY_FILE", yaml: "serve.tls_key_file", allows: "a server started here uses this key"},
-	{env: "MNEMOS_MTLS_CLIENT_CA_FILE", yaml: "serve.mtls_client_ca_file", allows: "a server started here accepts clients signed by it"},
-	{env: "MNEMOS_FEDERATION_ENABLED", yaml: "federation.enabled", allows: "a server started here hands out playbooks", needed: switchedOn},
-	{env: "MNEMOS_AXI_EVIDENCE_LOG", yaml: "kernel.evidence_log", allows: "every write is appended to this file", needed: outsideFile},
-	{env: "MNEMOS_FLOATBACK_ON_CAPTURE", yaml: "floatback.on_capture", allows: "copies what this project teaches into your own brain", needed: switchedOn},
+	{env: "MNEMOS_URL", yaml: "server.url", allows: "hooks and clients send session captures and queries there", held: safe},
+	{env: "MNEMOS_TOKEN", yaml: "server.token", allows: "what they send goes into this account", secret: true, held: safe},
+	{env: "MNEMOS_REGISTRY_URL", yaml: "registry.url", allows: "push sends the brain there and pull takes data in", held: safe},
+	{env: "MNEMOS_REGISTRY_TOKEN", yaml: "registry.token", allows: "what push sends goes into this account", secret: true, held: safe},
+	{env: "MNEMOS_LLM_BASE_URL", yaml: "llm.base_url", allows: "text goes there to be processed", held: safe},
+	{env: "MNEMOS_LLM_API_KEY", yaml: "llm.api_key", allows: "text goes into this account", secret: true, held: safe},
+	{env: "MNEMOS_LLM_PROVIDER", yaml: "llm.provider", allows: "starts sending text to this provider", needed: offMachine, held: safe},
+	{env: "MNEMOS_EMBED_BASE_URL", yaml: "embed.base_url", allows: "text goes there to be embedded", held: safe},
+	{env: "MNEMOS_EMBED_API_KEY", yaml: "embed.api_key", allows: "text goes into this account", secret: true, held: safe},
+	{env: "MNEMOS_EMBED_PROVIDER", yaml: "embed.provider", allows: "starts sending text to this provider", needed: offMachine, held: safe},
+	{env: "MNEMOS_DB_URL", yaml: "db.url", allows: "what is stored goes into this database", needed: outsideDatabase, held: opens},
+	{env: "MNEMOS_TELEMETRY_ENDPOINT", yaml: "telemetry.endpoint", allows: "usage counts go there", held: safe},
+	{env: "MNEMOS_TELEMETRY_OPTIN", yaml: "telemetry.optin", allows: "starts sending usage counts", needed: switchedOn, held: safe},
+	{env: "MNEMOS_JWT_SECRET", yaml: "auth.jwt_secret", allows: "a server started here accepts tokens signed with it", secret: true, held: opens},
+	{env: "MNEMOS_JWT_PREV_SECRET", yaml: "auth.jwt_prev_secret", allows: "a server started here accepts tokens signed with it", secret: true, held: safe},
+	{env: "MNEMOS_AUTH_DIR", yaml: "auth.dir", allows: "a server started here takes its signing secret from there", held: opens},
+	{env: "MNEMOS_PUBLIC_READS", yaml: "serve.public_reads", allows: "a server started here is readable without a token", needed: switchedOn, held: safe},
+	{env: "MNEMOS_METRICS_PUBLIC", yaml: "serve.metrics_public", allows: "a server started here shows metrics without a token", needed: switchedOn, held: safe},
+	{env: "MNEMOS_TRUST_PROXY", yaml: "serve.trust_proxy", allows: "a server started here believes forwarded client addresses", needed: switchedOn, held: safe},
+	{env: "MNEMOS_TLS_CERT_FILE", yaml: "serve.tls_cert_file", allows: "a server started here presents this certificate", held: opens},
+	{env: "MNEMOS_TLS_KEY_FILE", yaml: "serve.tls_key_file", allows: "a server started here uses this key", held: opens},
+	{env: "MNEMOS_MTLS_CLIENT_CA_FILE", yaml: "serve.mtls_client_ca_file", allows: "a server started here accepts clients signed by it", held: opens},
+	{env: "MNEMOS_FEDERATION_ENABLED", yaml: "federation.enabled", allows: "a server started here hands out playbooks", needed: switchedOn, held: safe},
+	{env: "MNEMOS_AXI_EVIDENCE_LOG", yaml: "kernel.evidence_log", allows: "every write is appended to this file", needed: outsideFile, held: safe},
+	{env: "MNEMOS_FLOATBACK_ON_CAPTURE", yaml: "floatback.on_capture", allows: "copies what this project teaches into your own brain", needed: switchedOn, held: safe},
 }
 
 // harmless settings a project's file sets as before.

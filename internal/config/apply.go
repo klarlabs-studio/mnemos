@@ -14,6 +14,8 @@ type Held struct {
 	// Key is its name in the file, Env the variable it would set.
 	Key, Env, Value, Allows string
 	Secret                  bool
+
+	opens bool
 }
 
 // Report says what one run took from its config file, and what it held back.
@@ -47,6 +49,18 @@ type Report struct {
 }
 
 var loaded Report
+
+// Opened names the held-back settings without which a server would be more open
+// than the project's file asks, and which nothing of the person's supplies.
+func (r Report) Opened() []string {
+	var out []string
+	for _, h := range r.Held {
+		if h.opens && os.Getenv(h.Env) == "" {
+			out = append(out, h.Key)
+		}
+	}
+	return out
+}
 
 // Confirmed is what a project's file holds for env and may be used.
 func (r Report) Confirmed(env string) string {
@@ -118,7 +132,7 @@ func Apply(explicit string) (Report, error) {
 		if !ok {
 			continue
 		}
-		setting := Held{Key: g.yaml, Env: g.env, Value: value, Allows: g.allows, Secret: g.secret}
+		setting := Held{Key: g.yaml, Env: g.env, Value: value, Allows: g.allows, Secret: g.secret, opens: g.held == opens}
 		loaded.Gated = append(loaded.Gated, setting)
 		// `registry connect` confirms the address somebody typed, nothing else.
 		connected := g.env == "MNEMOS_REGISTRY_URL" && list.HasAddress(loaded.Folder, strings.TrimRight(strings.TrimSpace(value), "/"))

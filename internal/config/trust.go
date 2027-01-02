@@ -11,6 +11,8 @@ import (
 	"path/filepath"
 	"slices"
 	"time"
+
+	"go.klarlabs.de/mnemos/internal/filelock"
 )
 
 // TrustList is what the person has confirmed. It lives in their config folder,
@@ -119,10 +121,7 @@ func Revoke(project string) error {
 	})
 }
 
-const (
-	lockWait  = 10 * time.Second
-	lockStale = 30 * time.Second
-)
+const lockWait = 10 * time.Second
 
 // changeTrust reads, changes and replaces the list while holding a lock file, so
 // that two sessions cannot lose each other's entry. The new list is written
@@ -135,23 +134,22 @@ func changeTrust(change func(*TrustList)) error {
 	if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
 		return err
 	}
-	lock := path + ".lock"
-	for deadline := time.Now().Add(lockWait); ; {
-		f, err := os.OpenFile(lock, os.O_CREATE|os.O_EXCL|os.O_WRONLY, 0o600) //nolint:gosec // G304: beside the list
+	// The system's lock is dropped however its holder ends, so the file is
+	// never removed and none is ever old.
+	lock, err := os.OpenFile(path+".lock", os.O_CREATE|os.O_RDWR, 0o600) //nolint:gosec // G304: beside the list
+	if err != nil {
+		return err
+	}
+	defer func() { _ = lock.Close() }()
+	for deadline := time.Now().Add(lockWait); ; time.Sleep(10 * time.Millisecond) {
+		err := filelock.TryLock(lock)
 		if err == nil {
-			_ = f.Close()
 			break
 		}
-		if info, statErr := os.Stat(lock); statErr == nil && time.Since(info.ModTime()) > lockStale {
-			_ = os.Remove(lock) // left by a run that did not finish
-			continue
+		if !errors.Is(err, filelock.ErrHeld) || time.Now().After(deadline) {
+			return fmt.Errorf("lock %s: %w", lock.Name(), err)
 		}
-		if time.Now().After(deadline) {
-			return fmt.Errorf("another run holds %s: %w", lock, err)
-		}
-		time.Sleep(10 * time.Millisecond)
 	}
-	defer func() { _ = os.Remove(lock) }()
 
 	list, err := ReadTrust()
 	if err != nil {

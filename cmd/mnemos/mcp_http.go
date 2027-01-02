@@ -32,6 +32,9 @@ func mcpSelectedTenant(claims *auth.Claims, r *http.Request) (string, bool) {
 // signing secret). TLS is enabled when MNEMOS_TLS_CERT_FILE / _KEY_FILE are
 // set, matching `mnemos serve`.
 func serveMCPHTTP(ctx context.Context, srv *mcp.Server, addr string, requireAuth, requireTenant bool, mw mcp.ServeOption) error {
+	if err := servingOpen(); err != nil {
+		return err
+	}
 	var opts []mcp.HTTPOption
 
 	if requireAuth {

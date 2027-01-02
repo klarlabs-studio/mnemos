@@ -128,6 +128,10 @@ const (
 // follow-up commits, since the read surface is what every later concern
 // needs first anyway.
 func handleServe(args []string, _ Flags) {
+	if err := servingOpen(); err != nil {
+		exitWithMnemosError(false, err)
+		return
+	}
 	port := defaultServePort
 	grpcPort := 0 // 0 = disabled
 	requireTenant := false

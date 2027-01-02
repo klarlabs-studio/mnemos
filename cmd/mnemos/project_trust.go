@@ -110,7 +110,7 @@ func showGated(report config.Report, code string) {
 	fmt.Println("File:    " + config.Visible(report.Path))
 	fmt.Println()
 	for _, g := range report.Gated {
-		value := config.Visible(g.Value)
+		value := config.Visible(store.RedactDSN(g.Value))
 		if g.Secret {
 			value = "(a secret of this project)"
 		}
@@ -149,4 +149,16 @@ func revokeTrust(report config.Report) {
 		}
 		fmt.Println("Nothing is confirmed for " + config.Visible(folder) + " any more.")
 	}
+}
+
+// servingOpen says why no server starts: a setting that keeps it closed waits
+// for the person.
+func servingOpen() error {
+	report := config.Loaded()
+	opened := report.Opened()
+	if len(opened) == 0 {
+		return nil
+	}
+	return NewUserError("the server does not start: %s in %s is not confirmed, and without it the server would be more open than the file asks. Run `mnemos trust` there, or give the value yourself by variable",
+		strings.Join(opened, ", "), config.Visible(report.Path))
 }
