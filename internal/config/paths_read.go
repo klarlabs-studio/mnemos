@@ -1,7 +1,10 @@
 package config
 
 import (
+	"os"
+	"path/filepath"
 	"regexp"
+	"slices"
 	"strings"
 )
 
@@ -20,11 +23,11 @@ func asOpened(goos, path string) string {
 	return path
 }
 
-// readPath reads path as a system of kind goos opens it: root is the drive or
+// splitPath reads path as a system of kind goos opens it: root is the drive or
 // share it starts at, empty for a relative path, and parts are the names that
-// follow. ok is false for everything this reading does not know, and for "..",
-// whose meaning depends on the links before it.
-func readPath(goos, path string) (root string, parts []string, ok bool) {
+// follow, ".." among them. ok is false for everything this reading does not
+// know, a device among it.
+func splitPath(goos, path string) (root string, parts []string, ok bool) {
 	if path == "" {
 		return "", nil, false
 	}
@@ -61,13 +64,22 @@ func readPath(goos, path string) (root string, parts []string, ok bool) {
 	for _, part := range strings.Split(rest, "/") {
 		switch {
 		case part == "" || part == ".":
-		case part == ".." || windows && !plainName(part):
+		case windows && part != ".." && !plainName(part):
 			return "", nil, false
 		default:
 			parts = append(parts, part)
 		}
 	}
 	return root, parts, true
+}
+
+// fromSystemAlias writes out the three links macOS itself keeps at its root, so
+// that a path means the same with or without them. Nothing is looked at.
+func fromSystemAlias(root string, parts []string) []string {
+	if root == "/" && len(parts) > 0 && (parts[0] == "var" || parts[0] == "tmp" || parts[0] == "etc") {
+		return append([]string{"private"}, parts...)
+	}
+	return parts
 }
 
 func isDriveLetter(c byte) bool { return c >= 'A' && c <= 'Z' || c >= 'a' && c <= 'z' }
@@ -79,40 +91,90 @@ func plainName(name string) bool {
 		!strings.HasSuffix(name, ".") && !strings.HasSuffix(name, " ") && !deviceName.MatchString(name)
 }
 
-// insideOn reports whether path, as a system of kind goos would open it, lies
-// within folder. here is the folder a relative path is read from, and follow
-// gives where links lead. Whatever cannot be read is outside.
-func insideOn(goos, path, folder string, here func() (string, error), follow func(string) (string, bool)) bool {
-	root, _, ok := readPath(goos, path)
-	if !ok {
-		return false
-	}
+// follow says where path leads and whether that lies within folder, a project's
+// folder with its own links already followed. It looks at nothing but what lies
+// in that folder: whatever a project names outside it, a share, a device or a
+// mount among it, is read as text until the person has said yes, and stays as
+// written. A share or a device is not looked at even in a project on one. leads
+// is empty where the project's links go in a circle.
+func follow(path, folder string) (leads string, within bool) {
+	goos := host.goos
 	path = asOpened(goos, path)
+	base, baseParts, ok := splitPath(goos, folder)
+	if !ok || base == "" {
+		return path, false
+	}
+	root, parts, ok := splitPath(goos, path)
+	if !ok {
+		return path, false
+	}
 	if root == "" {
-		wd, err := here()
+		wd, err := host.wd()
 		if err != nil {
-			return false
+			return path, false
 		}
-		path = wd + "/" + path
+		var from []string
+		if root, from, ok = splitPath(goos, wd); !ok || root == "" {
+			return path, false
+		}
+		parts = append(from, parts...)
+		// Not Join: ".." means what it means after the links before it.
+		path = wd + string(filepath.Separator) + path
 	}
-	real, ok := follow(path)
-	base, baseOK := follow(folder)
-	if !ok || !baseOK {
-		return false
-	}
-	root, parts, ok := readPath(goos, real)
-	baseRoot, baseParts, baseOK := readPath(goos, base)
-	if !ok || !baseOK || root == "" || len(parts) < len(baseParts) {
-		return false
+	if goos == "darwin" {
+		parts, baseParts = fromSystemAlias(root, parts), fromSystemAlias(base, baseParts)
 	}
 	same := func(a, b string) bool { return a == b || goos == "windows" && strings.EqualFold(a, b) }
-	if !same(root, baseRoot) {
-		return false
+	// prefix reports whether a is b or the start of it.
+	prefix := func(a, b []string) bool { return len(a) <= len(b) && slices.EqualFunc(a, b[:len(a)], same) }
+	join := func(root string, names []string) string {
+		return filepath.FromSlash(strings.TrimSuffix(root, "/") + "/" + strings.Join(names, "/"))
 	}
-	for i, part := range baseParts {
-		if !same(parts[i], part) {
-			return false
+	if goos == "windows" && strings.HasPrefix(root, "//") {
+		return path, same(root, base) && prefix(baseParts, parts) && !slices.Contains(parts, "..")
+	}
+	if !same(root, base) {
+		return path, false
+	}
+	var at []string
+	for links := 0; len(parts) > 0; {
+		part := parts[0]
+		parts = parts[1:]
+		if part == ".." {
+			// What lies before has its links followed already.
+			at = at[:max(len(at)-1, 0)]
+			continue
 		}
+		at = append(at, part)
+		// The folder and what leads to it are known and not looked at again.
+		if prefix(at, baseParts) {
+			continue
+		}
+		if !prefix(baseParts, at) {
+			return join(root, append(at, parts...)), false
+		}
+		next := join(root, at)
+		mode, err := host.lstat(next)
+		if err != nil || mode&os.ModeSymlink == 0 {
+			continue
+		}
+		links++
+		target, err := host.readlink(next)
+		if err != nil || links > maxLinks {
+			return "", false
+		}
+		at = at[:len(at)-1]
+		targetRoot, targetParts, ok := splitPath(goos, target)
+		if !ok {
+			return strings.Join(append([]string{target}, parts...), string(filepath.Separator)), false
+		}
+		if targetRoot != "" {
+			root, at = targetRoot, nil
+			if !same(root, base) || goos == "windows" && strings.HasPrefix(root, "//") {
+				return join(root, append(targetParts, parts...)), false
+			}
+		}
+		parts = append(targetParts, parts...)
 	}
-	return true
+	return join(root, at), prefix(baseParts, at)
 }

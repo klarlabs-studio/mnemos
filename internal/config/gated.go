@@ -159,7 +159,7 @@ func Digest(folder string, values map[string]string) string {
 				continue
 			}
 			if g.path {
-				leads = LeadsTo(value)
+				leads = LeadsTo(value, folder)
 			}
 			if g.secret {
 				sum := sha256.Sum256([]byte(value))
@@ -167,7 +167,7 @@ func Digest(folder string, values map[string]string) string {
 			}
 		}
 		if file, ok := localFile(value); ok && env == "MNEMOS_DB_URL" {
-			leads = RealPath(file)
+			leads = LeadsTo(file, folder)
 		}
 		put(env)
 		put(value)

@@ -53,8 +53,10 @@ confirmed instead with `mnemos registry connect <url> --token <token>`.
   be told: with the project's drive or share, or relative. One written from the root without a drive
   (`sqlite:///tmp/a.db`), relative to a drive (`C:a.db`) or by a device name waits for confirmation.
 - A relative path in a project's file is read from the project's folder, the one holding `.mnemos`,
-  from wherever in the project a run starts; before, it was read from the folder the run was in. A
-  confirmed path is confirmed with where its links lead, and asks again when they move.
+  from wherever in the project a run starts; before, it was read from the folder the run was in.
+- Nothing a project's file names outside the project is looked at before you say yes, a network share,
+  a device or an automount path among it. A yes covers such a path as written, and `mnemos trust` says
+  so. A link inside the project is followed as far as the project goes, and asks again when it moves.
 - Your own tokens and keys are not sent to an address a project named, nor to a cloud provider it
   named that you have not named yourself. A token or key written beside an address in your own config
   goes only to that address. A shared `server.url` with personal tokens needs `MNEMOS_URL` set by

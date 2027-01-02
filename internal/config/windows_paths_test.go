@@ -6,9 +6,8 @@ import "testing"
 // is followed.
 func TestWhatIsInsideAProjectFolderOnWindows(t *testing.T) {
 	const folder = `C:\proj`
-	here := func() (string, error) { return folder, nil }
-	asWritten := func(p string) (string, bool) { return p, true }
-	inside := func(path string) bool { return insideOn("windows", path, folder, here, asWritten) }
+	standIn(t, "windows", folder)
+	inside := func(path string) bool { return inside(path, folder) }
 
 	for path, want := range map[string]bool{
 		`C:\proj\a.db`: true, `C:/proj/a.db`: true, `c:\PROJ\sub/a.db`: true,
@@ -47,14 +46,14 @@ func TestWhatIsInsideAProjectFolderOnWindows(t *testing.T) {
 
 // A share holds a project only for paths on that share.
 func TestAShareHoldsOnlyItsOwnPaths(t *testing.T) {
-	asWritten := func(p string) (string, bool) { return p, true }
 	const folder = `\\server\share\proj`
-	here := func() (string, error) { return folder, nil }
+	standIn(t, "windows", "")
+	host.wd = func() (string, error) { return folder, nil }
 	for path, want := range map[string]bool{
 		`//server/share/proj/a.db`: true, `\\SERVER\share\proj\a.db`: true, `a.db`: true,
 		`\\server\public\proj\a.db`: false, `\\another\share\proj\a.db`: false, `C:\proj\a.db`: false,
 	} {
-		if got := insideOn("windows", path, folder, here, asWritten); got != want {
+		if got := inside(path, folder); got != want {
 			t.Errorf("inside(%q) = %v, want %v", path, got, want)
 		}
 	}
@@ -62,13 +61,12 @@ func TestAShareHoldsOnlyItsOwnPaths(t *testing.T) {
 
 // Elsewhere a backslash and a colon are characters of a name like any other.
 func TestOtherSystemsReadPathsAsBefore(t *testing.T) {
-	asWritten := func(p string) (string, bool) { return p, true }
-	here := func() (string, error) { return "/proj", nil }
+	standIn(t, "darwin", "/proj")
 	for path, want := range map[string]bool{
 		"/proj/a.db": true, `/proj/C:\x`: true, "a.db": true, `\tmp\a.db`: true,
 		"/Proj/a.db": false, "/tmp/a.db": false, "/proj/../a.db": false,
 	} {
-		if got := insideOn("darwin", path, "/proj", here, asWritten); got != want {
+		if got := inside(path, "/proj"); got != want {
 			t.Errorf("inside(%q) = %v, want %v", path, got, want)
 		}
 	}

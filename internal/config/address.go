@@ -5,7 +5,6 @@ import (
 	"net/netip"
 	"path/filepath"
 	"regexp"
-	"runtime"
 	"strconv"
 	"strings"
 	"unicode"
@@ -72,7 +71,7 @@ func readOptions(kind, query string) (map[string]string, bool) {
 
 // localFile is the database file a store opens for an address, and whether the
 // address is a plain one of a file.
-func localFile(raw string) (string, bool) { return localFileOn(runtime.GOOS, raw) }
+func localFile(raw string) (string, bool) { return localFileOn(host.goos, raw) }
 
 func localFileOn(goos, raw string) (string, bool) {
 	p := match(fileAddress, raw)
@@ -92,6 +91,10 @@ func localFileOn(goos, raw string) (string, bool) {
 	return path, true
 }
 
+// DatabaseFile is the file a store opens for a plain address of one, as written:
+// nothing is looked at.
+func DatabaseFile(address string) (string, bool) { return localFile(address) }
+
 // ReadAddress says where an address leads, the host first, or that it is not a
 // plain one. Passwords are never among the parts.
 func ReadAddress(raw string) ([]AddressPart, error) {
@@ -99,7 +102,7 @@ func ReadAddress(raw string) ([]AddressPart, error) {
 		return []AddressPart{{"kept", "in memory"}}, nil
 	}
 	if file, ok := localFile(raw); ok {
-		return []AddressPart{{"file", RealPath(file)}}, nil
+		return []AddressPart{{"file", file}}, nil
 	}
 	p := match(webAddress, raw)
 	if p == nil {

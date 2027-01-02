@@ -4,11 +4,28 @@ import (
 	"os"
 	"path/filepath"
 	"runtime"
+	"slices"
 	"strings"
 )
 
 // maxLinks is how many links one path may lead through.
 const maxLinks = 40
+
+// system is what reading a path asks of the machine. Tests put a stand-in here.
+type system struct {
+	goos     string
+	wd       func() (string, error)
+	lstat    func(string) (os.FileMode, error)
+	readlink func(string) (string, error)
+}
+
+var host = system{goos: runtime.GOOS, wd: os.Getwd, readlink: os.Readlink, lstat: func(path string) (os.FileMode, error) {
+	info, err := os.Lstat(path)
+	if err != nil {
+		return 0, err
+	}
+	return info.Mode(), nil
+}}
 
 // resolve walks an absolute path part by part and follows each link where it
 // stands, as the system does, so that ".." leaves the directory a link led to.
@@ -28,13 +45,13 @@ func resolve(path string) (string, bool) {
 			continue
 		}
 		next := filepath.Join(at, part)
-		info, err := os.Lstat(next)
-		if err != nil || info.Mode()&os.ModeSymlink == 0 {
+		mode, err := host.lstat(next)
+		if err != nil || mode&os.ModeSymlink == 0 {
 			at = next
 			continue
 		}
 		links++
-		target, err := os.Readlink(next)
+		target, err := host.readlink(next)
 		if err != nil || links > maxLinks {
 			return "", false
 		}
@@ -57,25 +74,24 @@ func RealPath(path string) string {
 }
 
 // inside reports whether path, as the system would open it, lies within folder.
+// A path with ".." in it never does: what it means depends on the links before.
 func inside(path, folder string) bool {
-	return insideOn(runtime.GOOS, path, folder, os.Getwd, resolve)
+	_, parts, ok := splitPath(host.goos, path)
+	if !ok || slices.Contains(parts, "..") {
+		return false
+	}
+	_, within := follow(path, folder)
+	return within
 }
 
-// LeadsTo is the file or folder that opening path from here reaches, empty
-// where its links go in a circle. A relative path is read from the folder the
-// run is in, as it would be opened.
-func LeadsTo(path string) string {
-	if !filepath.IsAbs(path) {
-		wd, err := os.Getwd()
-		if err != nil {
-			return ""
-		}
-		// Not Join: ".." means what it means after the links before it.
-		path = wd + string(filepath.Separator) + path
-	}
-	real, ok := resolve(path)
-	if !ok {
-		return ""
-	}
-	return real
+// Leads says where opening path leads as far as it may be looked up before a
+// yes: the links of the project in folder are followed, and nothing beyond the
+// project is. within is false there, and leads is then the path as written from
+// the last link of the project on. It is empty where those links go in a circle.
+func Leads(path, folder string) (leads string, within bool) { return follow(path, folder) }
+
+// LeadsTo is [Leads] without saying on which side of the folder it ends.
+func LeadsTo(path, folder string) string {
+	leads, _ := follow(path, folder)
+	return leads
 }

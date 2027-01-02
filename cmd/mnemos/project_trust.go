@@ -130,10 +130,14 @@ func showGated(report config.Report, code string) {
 		case g.Address:
 			fmt.Printf("  %s  [%s]\n", g.Key, state)
 			printAddress(os.Stdout, "      ", g.Value)
+			if file, ok := config.DatabaseFile(g.Value); ok && g.Env == "MNEMOS_DB_URL" {
+				printLeads(os.Stdout, file, report.Folder)
+			}
 		case g.Secret:
 			fmt.Printf("  %s = (a secret of this project)  [%s]\n", g.Key, state)
 		case g.Path:
-			fmt.Printf("  %s = %s  [%s]\n      leads to: %s\n", g.Key, config.Visible(g.Value), state, config.Visible(config.LeadsTo(g.Value)))
+			fmt.Printf("  %s = %s  [%s]\n", g.Key, config.Visible(g.Value), state)
+			printLeads(os.Stdout, g.Value, report.Folder)
 		default:
 			fmt.Printf("  %s = %s  [%s]\n", g.Key, config.Visible(g.Value), state)
 		}
@@ -180,6 +184,20 @@ func servingOpen() error {
 	}
 	return NewUserError("the server does not start: %s in %s is not confirmed, and without it the server would be more open than the file asks. Run `mnemos trust` there, or give the value yourself by variable",
 		strings.Join(opened, ", "), config.Visible(report.Path))
+}
+
+// printLeads says where a path of the project leads, and where that is outside
+// the project, that it was not looked at and what a yes then covers.
+func printLeads(w io.Writer, path, folder string) {
+	leads, within := config.Leads(path, folder)
+	switch {
+	case leads == "":
+		_, _ = fmt.Fprintln(w, "      its links go in a circle")
+	case within:
+		_, _ = fmt.Fprintf(w, "      leads to: %s\n", config.Visible(leads))
+	default:
+		_, _ = fmt.Fprintf(w, "      leads to: %s\n      outside the project, so not looked at: a yes covers the path as written\n", config.Visible(leads))
+	}
 }
 
 // printAddress writes the parts of an address, the host first, each as the
