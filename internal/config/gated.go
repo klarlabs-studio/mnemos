@@ -26,6 +26,9 @@ type gate struct {
 	needed func(value, folder string) bool
 	// address says that the value is one, read by [ReadAddress].
 	address bool
+	// path says that the value is a file or folder: what is confirmed is where
+	// its links lead.
+	path bool
 	// held says what a server is left with while the value waits. Every row
 	// answers it.
 	held heldBack
@@ -60,15 +63,15 @@ var gates = []gate{
 	{env: "MNEMOS_TELEMETRY_OPTIN", yaml: "telemetry.optin", allows: "starts sending usage counts", needed: switchedOn, held: safe},
 	{env: "MNEMOS_JWT_SECRET", yaml: "auth.jwt_secret", allows: "a server started here accepts tokens signed with it", secret: true, held: opens},
 	{env: "MNEMOS_JWT_PREV_SECRET", yaml: "auth.jwt_prev_secret", allows: "a server started here accepts tokens signed with it", secret: true, held: safe},
-	{env: "MNEMOS_AUTH_DIR", yaml: "auth.dir", allows: "a server started here takes its signing secret from there", held: opens},
+	{env: "MNEMOS_AUTH_DIR", yaml: "auth.dir", allows: "a server started here takes its signing secret from there", held: opens, path: true},
 	{env: "MNEMOS_PUBLIC_READS", yaml: "serve.public_reads", allows: "a server started here is readable without a token", needed: switchedOn, held: safe},
 	{env: "MNEMOS_METRICS_PUBLIC", yaml: "serve.metrics_public", allows: "a server started here shows metrics without a token", needed: switchedOn, held: safe},
 	{env: "MNEMOS_TRUST_PROXY", yaml: "serve.trust_proxy", allows: "a server started here believes forwarded client addresses", needed: switchedOn, held: safe},
-	{env: "MNEMOS_TLS_CERT_FILE", yaml: "serve.tls_cert_file", allows: "a server started here presents this certificate", held: opens},
-	{env: "MNEMOS_TLS_KEY_FILE", yaml: "serve.tls_key_file", allows: "a server started here uses this key", held: opens},
-	{env: "MNEMOS_MTLS_CLIENT_CA_FILE", yaml: "serve.mtls_client_ca_file", allows: "a server started here accepts clients signed by it", held: opens},
+	{env: "MNEMOS_TLS_CERT_FILE", yaml: "serve.tls_cert_file", allows: "a server started here presents this certificate", held: opens, path: true},
+	{env: "MNEMOS_TLS_KEY_FILE", yaml: "serve.tls_key_file", allows: "a server started here uses this key", held: opens, path: true},
+	{env: "MNEMOS_MTLS_CLIENT_CA_FILE", yaml: "serve.mtls_client_ca_file", allows: "a server started here accepts clients signed by it", held: opens, path: true},
 	{env: "MNEMOS_FEDERATION_ENABLED", yaml: "federation.enabled", allows: "a server started here hands out playbooks", needed: switchedOn, held: safe},
-	{env: "MNEMOS_AXI_EVIDENCE_LOG", yaml: "kernel.evidence_log", allows: "every write is appended to this file", needed: outsideFile, held: opens},
+	{env: "MNEMOS_AXI_EVIDENCE_LOG", yaml: "kernel.evidence_log", allows: "every write is appended to this file", needed: outsideFile, held: opens, path: true},
 	{env: "MNEMOS_FLOATBACK_ON_CAPTURE", yaml: "floatback.on_capture", allows: "copies what this project teaches into your own brain", needed: switchedOn, held: safe},
 }
 
@@ -124,7 +127,7 @@ func outsideDatabase(value, folder string) bool {
 }
 
 // Digest is what a confirmation covers: the folder, every held-back key with its
-// exact value, and for a database file the one the links lead to now. Secrets enter as their hash. Each part carries its length, so
+// exact value, and for a file or folder where its links lead now. Secrets enter as their hash. Each part carries its length, so
 // that no value can pass for another's beginning.
 func Digest(folder string, values map[string]string) string {
 	h := sha256.New()
@@ -137,16 +140,26 @@ func Digest(folder string, values map[string]string) string {
 	put(folder)
 	for _, env := range slices.Sorted(maps.Keys(values)) {
 		value := values[env]
+		leads := ""
 		for _, g := range gates {
-			if g.env == env && g.secret {
+			if g.env != env {
+				continue
+			}
+			if g.path {
+				leads = LeadsTo(value)
+			}
+			if g.secret {
 				sum := sha256.Sum256([]byte(value))
 				value = hex.EncodeToString(sum[:])
 			}
 		}
+		if file, ok := localFile(value); ok && env == "MNEMOS_DB_URL" {
+			leads = RealPath(file)
+		}
 		put(env)
 		put(value)
-		if file, ok := localFile(value); ok && env == "MNEMOS_DB_URL" {
-			put(RealPath(file))
+		if leads != "" {
+			put(leads)
 		}
 	}
 	return hex.EncodeToString(h.Sum(nil))

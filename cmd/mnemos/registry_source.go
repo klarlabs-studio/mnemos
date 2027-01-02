@@ -244,5 +244,14 @@ func unconfirmedAddress(address string) error {
 }
 
 func refusedAddress(why error) error {
-	return fmt.Errorf("the registry address comes from the project and is refused, because %w; nothing was sent", why)
+	return fmt.Errorf("the registry address comes from the project and is refused, because %w; nothing was sent; set MNEMOS_REGISTRY_URL yourself, or write it in your own config", why)
+}
+
+// plainRegistryAddress reports whether a registry can be reached at address as
+// a connection file keeps it.
+func plainRegistryAddress(address string) bool {
+	parts, err := config.ReadAddress(address)
+	return err == nil && slices.ContainsFunc(parts, func(p config.AddressPart) bool {
+		return p.Name == "scheme" && (p.Value == "http" || p.Value == "https")
+	})
 }

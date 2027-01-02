@@ -121,6 +121,11 @@ func handleRegistryConnect(args []string) {
 		return
 	}
 	address := registryAddress(regURL)
+	// Nothing is saved or confirmed that push and pull would refuse afterwards.
+	if !plainRegistryAddress(address) {
+		exitWithMnemosError(false, NewUserError("the registry address is not a plain http or https one (host, port and path only); set MNEMOS_REGISTRY_URL yourself, or write it in your own config"))
+		return
+	}
 	// Connecting again without a token keeps the one an earlier confirmed connect
 	// saved. Any other in the file came with the project and is dropped.
 	dropped := false

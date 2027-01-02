@@ -1,6 +1,7 @@
 package config
 
 import (
+	"fmt"
 	"maps"
 	"os"
 	"path/filepath"
@@ -18,6 +19,7 @@ type Held struct {
 	// Refused says why an address is never used, confirmed or not.
 	Refused string
 	Address bool
+	Path    bool
 
 	opens bool
 }
@@ -60,7 +62,7 @@ func (r Report) Opened() []string {
 	var out []string
 	for _, h := range r.Held {
 		if h.opens && os.Getenv(h.Env) == "" {
-			out = append(out, h.Key)
+			out = append(out, h.Key+" ("+h.Env+")")
 		}
 	}
 	return out
@@ -136,10 +138,10 @@ func Apply(explicit string) (Report, error) {
 		if !ok {
 			continue
 		}
-		setting := Held{Key: g.yaml, Env: g.env, Value: value, Allows: g.allows, Secret: g.secret, Address: g.address, opens: g.held == opens}
+		setting := Held{Key: g.yaml, Env: g.env, Value: value, Allows: g.allows, Secret: g.secret, Address: g.address, Path: g.path, opens: g.held == opens}
 		if g.address {
 			if _, err := ReadAddress(value); err != nil {
-				setting.Refused = err.Error()
+				setting.Refused = fmt.Sprintf("%v; set %s yourself, or write it in your own config", err, g.env)
 			}
 		}
 		loaded.Gated = append(loaded.Gated, setting)
@@ -344,7 +346,11 @@ func (r *Report) keepSecretsHome() {
 		chosen, withheld := Choose(address, p.owner, held...)
 		r.put(p.secretEnv, chosen)
 		// Whoever's it was: a key that is gone is named.
-		if chosen.Value == "" && len(withheld) > 0 {
+		// In a project that has nothing to do with this address or key, and
+		// holds nothing back, there is nothing to say.
+		concerned := !r.Project || len(r.Held) > 0 || p.owner != Person ||
+			slices.ContainsFunc(withheld, func(s Secret) bool { return s.Owner == Project })
+		if chosen.Value == "" && len(withheld) > 0 && concerned {
 			r.Withheld = append(r.Withheld, p.secretEnv)
 		}
 	}

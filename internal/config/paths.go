@@ -82,3 +82,22 @@ func inside(path, folder string) bool {
 	rel, err := filepath.Rel(root, real)
 	return err == nil && rel != ".." && !strings.HasPrefix(rel, ".."+string(filepath.Separator))
 }
+
+// LeadsTo is the file or folder that opening path from here reaches, empty
+// where its links go in a circle. A relative path is read from the folder the
+// run is in, as it would be opened.
+func LeadsTo(path string) string {
+	if !filepath.IsAbs(path) {
+		wd, err := os.Getwd()
+		if err != nil {
+			return ""
+		}
+		// Not Join: ".." means what it means after the links before it.
+		path = wd + string(filepath.Separator) + path
+	}
+	real, ok := resolve(path)
+	if !ok {
+		return ""
+	}
+	return real
+}

@@ -14,7 +14,7 @@ import (
 type AddressPart struct{ Name, Value string }
 
 // errNotPlain is the one answer to everything the grammar does not hold.
-var errNotPlain = errors.New("it is not a plain address; set it yourself by variable or in your own config")
+var errNotPlain = errors.New("it is not a plain address")
 
 // A project's address is text anyone may have written, so it is read by this
 // grammar of ours before any library sees it. What the grammar holds, the
@@ -32,10 +32,11 @@ var (
 	fileAddress = regexp.MustCompile(`^(?P<scheme>sqlite|sqlite3|libsql)://(?P<path>/[^?#%]*)(?:\?(?P<options>.*))?$`)
 
 	name = regexp.MustCompile(`^[a-z][a-z0-9_]{0,62}$`)
-	// addressOptions are the options that only name something or tighten.
+	// addressOptions are the options that only name something or tighten, and
+	// those that give up TLS to a database on this Mac.
 	addressOptions = map[string]map[string]*regexp.Regexp{
 		"sqlite":   {"namespace": name},
-		"postgres": {"namespace": name, "sslmode": regexp.MustCompile(`^(require|verify-ca|verify-full)$`), "tenant": regexp.MustCompile(`^[A-Za-z0-9_.:-]{1,128}$`)},
+		"postgres": {"namespace": name, "sslmode": regexp.MustCompile(`^(require|verify-ca|verify-full|disable|prefer)$`), "tenant": regexp.MustCompile(`^[A-Za-z0-9_.:-]{1,128}$`)},
 		"mysql":    {"namespace": name, "tls": regexp.MustCompile(`^true$`)},
 		"libsql":   {"namespace": name, "authToken": regexp.MustCompile(`^[A-Za-z0-9._~-]+$`)},
 	}
@@ -117,6 +118,10 @@ func ReadAddress(raw string) ([]AddressPart, error) {
 	}
 	options, ok := readOptions(kind, p["options"])
 	if !ok {
+		return nil, errNotPlain
+	}
+	// Without TLS only to this Mac.
+	if mode := options["sslmode"]; (mode == "disable" || mode == "prefer") && host != "127.0.0.1" && host != "::1" && host != "localhost" {
 		return nil, errNotPlain
 	}
 	// The MySQL store needs the port beside an IPv6 host.

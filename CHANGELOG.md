@@ -18,9 +18,10 @@ notable changes.
   `mnemos registry connect <url>`, typed at a terminal. Your own tokens and keys are not sent to an
   address a project named, nor to a cloud provider it named that you have not named yourself.
   A project's address must be a plain one: scheme, ASCII host, port and path for a web address; one
-  host, sign-in, database and `sslmode=require` or stronger, `namespace`, `tenant` or `tls=true` for a
+  host, sign-in, database and `sslmode=require` or stronger (`disable` and `prefer` too where the host is this Mac), `namespace`, `tenant` or `tls=true` for a
   database server; a full path and `namespace` for a database file. Anything else is never used from a
-  project's file: set it by variable or in your own config. `mnemos trust` shows the parts, host first,
+  project's file: set it by variable or in your own config. `registry connect` refuses such an address too. A confirmed path is confirmed with where its links
+  lead, and asks again when they move. `mnemos trust` shows the parts, host first,
   and for a database file the one its links lead to.
   **On upgrade:** run `mnemos trust` once in each project that sets such a value, and again when it changes;
   run `registry connect <url> --token <token>` once where a registry is connected: a token already in

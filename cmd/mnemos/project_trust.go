@@ -40,7 +40,7 @@ func heldLine(report config.Report) string {
 	var refused []string
 	for _, h := range report.Held {
 		if h.Refused != "" {
-			refused = append(refused, h.Key)
+			refused = append(refused, h.Key+" ("+h.Env+")")
 		} else {
 			keys = append(keys, h.Key)
 		}
@@ -51,7 +51,7 @@ func heldLine(report config.Report) string {
 		parts = append(parts, fmt.Sprintf("%s in %s is not used until you confirm it (run `mnemos trust` there)", strings.Join(keys, ", "), config.Visible(report.Path)))
 	}
 	if len(refused) > 0 {
-		parts = append(parts, strings.Join(refused, ", ")+" is refused: the address can be read two ways (`mnemos trust` says why)")
+		parts = append(parts, strings.Join(refused, ", ")+" is refused, not being a plain address: set the variable yourself, or write it in your own config")
 	}
 	if moved {
 		parts = append(parts, "data goes to "+destination()+" instead")
@@ -132,6 +132,8 @@ func showGated(report config.Report, code string) {
 			printAddress(os.Stdout, "      ", g.Value)
 		case g.Secret:
 			fmt.Printf("  %s = (a secret of this project)  [%s]\n", g.Key, state)
+		case g.Path:
+			fmt.Printf("  %s = %s  [%s]\n      leads to: %s\n", g.Key, config.Visible(g.Value), state, config.Visible(config.LeadsTo(g.Value)))
 		default:
 			fmt.Printf("  %s = %s  [%s]\n", g.Key, config.Visible(g.Value), state)
 		}
