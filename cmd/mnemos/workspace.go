@@ -126,13 +126,9 @@ func saveWorkspaceRegistry(reg workspaceRegistry) error {
 // defaultWorkspaceDB is the central brain path for a named workspace (a workspace
 // may span several folders, so its brain lives centrally, not in one folder).
 func defaultWorkspaceDB(name string) string {
-	dataHome := os.Getenv("XDG_DATA_HOME")
+	dataHome := config.DataHome()
 	if dataHome == "" {
-		home, err := os.UserHomeDir()
-		if err != nil {
-			return "sqlite://" + filepath.Join("data", "workspaces", name+".db")
-		}
-		dataHome = filepath.Join(home, ".local", "share")
+		return ""
 	}
 	return "sqlite://" + filepath.Join(dataHome, "mnemos", "workspaces", name+".db")
 }

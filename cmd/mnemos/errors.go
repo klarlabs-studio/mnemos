@@ -64,6 +64,10 @@ func NewNotFoundError(format string, args ...any) *MnemosError {
 
 // NewSystemError returns an internal error wrapping the given cause.
 func NewSystemError(cause error, format string, args ...any) *MnemosError {
+	// Why no database is taken is said as it is, not as a failure to open one.
+	if errors.Is(cause, errNoDatabase) {
+		return errNoDatabase
+	}
 	return &MnemosError{Code: ExitError, Message: fmt.Sprintf(format, args...), Cause: cause}
 }
 

@@ -61,7 +61,7 @@ func newFromCfg(cfg config) (Memory, error) {
 		dsn = resolveDSN()
 	}
 	if dsn == "" {
-		return nil, errors.New("mnemos: no storage DSN; set MNEMOS_DB_URL or call WithStorage")
+		return nil, errors.New("mnemos: no storage DSN; set MNEMOS_DB_URL or call WithStorage (with no home folder and no data folder, none is taken from the working folder)")
 	}
 
 	ctx := context.Background()
@@ -257,6 +257,10 @@ func resolveDSN() string {
 	if u := os.Getenv("MNEMOS_DB_URL"); u != "" {
 		return u
 	}
+	// Without a home or data folder none is taken from the working folder.
+	if fileconfig.DataHome() == "" {
+		return ""
+	}
 	return "sqlite://" + resolveDBPath()
 }
 
@@ -286,8 +290,7 @@ func findProjectDB() (dbPath, projectRoot string, ok bool) {
 	home, _ := os.UserHomeDir()
 	dir := cwd
 	for {
-		// Looked for without following a link: a project's may lead anywhere.
-		if _, err := os.Lstat(filepath.Join(dir, ".mnemos")); err == nil {
+		if fileconfig.HasProject(dir) {
 			if err := fileconfig.CheckProjectBrain(dir); err != nil {
 				fileconfig.Tell(err)
 				return "", "", false

@@ -11,6 +11,7 @@ import (
 	"strings"
 	"unicode"
 
+	"go.klarlabs.de/mnemos/internal/config"
 	"go.klarlabs.de/mnemos/internal/vault"
 )
 
@@ -94,6 +95,9 @@ func runVault(args []string, f Flags, out io.Writer) error {
 		if f.DryRun {
 			return fmt.Errorf("vault %s has no --dry-run; 'vault inspect <dir>' shows what would be indexed", sub)
 		}
+	}
+	if config.DataHome() == "" {
+		exitWithMnemosError(false, NewUserError("no home folder and no data folder to keep vaults in: set HOME or XDG_DATA_HOME"))
 	}
 	store := vault.Open(filepath.Join(filepath.Dir(globalDBPath()), "vaults"))
 	store.DryRun = f.DryRun

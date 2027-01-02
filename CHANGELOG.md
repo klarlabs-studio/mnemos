@@ -42,6 +42,10 @@ confirmed instead with `mnemos registry connect <url> --token <token>`.
 
 **What stops at the next start, until you confirm**
 
+- Without a home folder and without `XDG_DATA_HOME`, no database is taken from the folder a run is in:
+  `serve` and `mcp --http` do not start unless `MNEMOS_DB_URL` or `--db` names one, and hooks and other
+  commands say so and do nothing. Before, they used a file below that folder. Minimal service units and
+  containers can be set up so. The official image has a home folder and needs no change.
 - A file of a project that leads out of it (`.mnemos` or a file in it, by a link) is not used. `mnemos
   trust` shows where it leads. An `AGENTS.md` or project document that leads out is not read at all.
 - `serve` and `mcp --http` in a project with its own database or `jwt-secret` need `mnemos trust` once

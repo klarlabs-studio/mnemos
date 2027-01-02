@@ -131,7 +131,7 @@ func handleProjectTrust(args []string) {
 	}
 	if len(files) > 0 {
 		folder = config.RealPath(root)
-		if err := confirmPending(root, files); err != nil {
+		if err := confirmPending(files); err != nil {
 			exitWithMnemosError(false, NewSystemError(err, "confirm"))
 			return
 		}
@@ -147,7 +147,7 @@ func trustCodeFor(report config.Report, files []pending) string {
 	h := sha256.New()
 	_, _ = fmt.Fprintf(h, "%q", report.Digest)
 	for _, f := range files {
-		_, _ = fmt.Fprintf(h, "%q %q %t %q", f.Name, f.Leads, f.server, f.content)
+		_, _ = fmt.Fprintf(h, "%q %q %q %t %q", f.root, f.Name, f.Leads, f.server, f.content)
 	}
 	return hex.EncodeToString(h.Sum(nil))[:codeLength]
 }
@@ -159,7 +159,11 @@ func showPending(root string, files []pending) {
 	}
 	fmt.Println("Files of the project in " + config.Visible(config.RealPath(root)) + " that are not used:")
 	for _, f := range files {
-		fmt.Printf("  %s %s\n", config.Visible(f.Name), f.Why)
+		where := ""
+		if config.RealPath(f.root) != config.RealPath(root) {
+			where = " in " + config.Visible(config.RealPath(f.root))
+		}
+		fmt.Printf("  %s%s %s\n", config.Visible(f.Name), where, f.Why)
 		if !f.server && f.Leads != "" {
 			fmt.Printf("      leads to: %s\n", config.Visible(f.Leads))
 		}
@@ -167,24 +171,25 @@ func showPending(root string, files []pending) {
 }
 
 // confirmPending notes the yes for each.
-func confirmPending(root string, files []pending) error {
-	var links []config.Waiting
+func confirmPending(files []pending) error {
+	links := map[string][]config.Waiting{}
 	for _, f := range files {
-		if f.refused {
-			continue
-		}
-		if f.server {
-			if err := config.NoteConfirmedServerFile(root, f.Name); err != nil {
+		switch {
+		case f.refused:
+		case f.server:
+			if err := config.NoteConfirmedServerFile(f.root, f.Name); err != nil {
 				return err
 			}
-			continue
+		default:
+			links[f.root] = append(links[f.root], f.Waiting)
 		}
-		links = append(links, f.Waiting)
 	}
-	if len(links) == 0 {
-		return nil
+	for root, waiting := range links {
+		if err := config.ConfirmFiles(root, waiting); err != nil {
+			return err
+		}
 	}
-	return config.ConfirmFiles(root, links)
+	return nil
 }
 
 // showGated prints what confirming would allow. It changes nothing.
@@ -252,6 +257,9 @@ func revokeTrust(report config.Report) {
 // servingOpen says why no server starts: a setting that keeps it closed waits
 // for the person.
 func servingOpen() error {
+	if err := noDatabase(); err != nil {
+		return err
+	}
 	if err := serverFilesWaiting(); err != nil {
 		return err
 	}

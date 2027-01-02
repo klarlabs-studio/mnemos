@@ -42,6 +42,9 @@ RUN apk upgrade --no-cache busybox busybox-binsh ssl_client zlib \
 COPY --from=binary /out/mnemos /usr/local/bin/mnemos
 
 USER mnemos
+# The brain lies under the home folder; without one no server starts unless a
+# database is named.
+ENV HOME=/home/mnemos
 WORKDIR /home/mnemos
 
 # Probes `mnemos serve` on its default port. /health is unauthenticated by

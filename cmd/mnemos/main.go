@@ -56,13 +56,9 @@ func resolveDBPath() string {
 // project walk-up. This is the "central brain" location shared across every
 // working directory — used by `mnemos setup` and as resolveDBPath's fallback.
 func globalDBPath() string {
-	dataHome := os.Getenv("XDG_DATA_HOME")
+	dataHome := config.DataHome()
 	if dataHome == "" {
-		home, err := os.UserHomeDir()
-		if err != nil {
-			return filepath.Join("data", "mnemos.db")
-		}
-		dataHome = filepath.Join(home, ".local", "share")
+		return ""
 	}
 	return filepath.Join(dataHome, "mnemos", "mnemos.db")
 }
@@ -103,14 +99,17 @@ func findProjectDBFrom(startDir string) (dbPath, projectRoot string, ok bool) {
 	if startDir == "" {
 		return "", "", false
 	}
+	// Without a home or data folder no database is taken from where a run is.
+	if config.DataHome() == "" {
+		return "", "", false
+	}
 	home, _ := os.UserHomeDir()
 	dir := startDir
 	for {
 		if home != "" && dir == home {
 			return "", "", false
 		}
-		// Looked for without following a link: a project's may lead anywhere.
-		if _, err := os.Lstat(filepath.Join(dir, ".mnemos")); err == nil {
+		if config.HasProject(dir) {
 			path, err := projectBrain(dir)
 			if err != nil {
 				config.Tell(err)

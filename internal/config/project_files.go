@@ -1,6 +1,8 @@
 package config
 
 import (
+	"crypto/rand"
+	"encoding/hex"
 	"errors"
 	"fmt"
 	"io/fs"
@@ -23,10 +25,17 @@ type Waiting struct {
 	Leads string
 	// Why it waits.
 	Why string
+	// server marks a file that waits because a server would use it.
+	server bool
 }
 
 func (w *Waiting) Error() string {
-	return fmt.Sprintf("%s in this project %s; not used until you confirm it with `mnemos trust`", Visible(w.Name), w.Why)
+	// `trust` is named only where it offers the file: what is in `.mnemos`, and
+	// what a server would use.
+	if w.server || w.Name == ".mnemos" || strings.HasPrefix(w.Name, ".mnemos/") {
+		return fmt.Sprintf("%s in this project %s; not used until you confirm it with `mnemos trust`", Visible(w.Name), w.Why)
+	}
+	return fmt.Sprintf("%s in this project %s; not used: put an ordinary file there that stays in the project", Visible(w.Name), w.Why)
 }
 
 // place is where name, a file of the project in folder root, leads.
@@ -59,7 +68,7 @@ const (
 type NeverUsed struct{ Waiting }
 
 func (r *NeverUsed) Error() string {
-	return fmt.Sprintf("%s in this project %s; not used", Visible(r.Name), r.Why)
+	return fmt.Sprintf("%s in this project %s; not used: put an ordinary file there that stays in the project", Visible(r.Name), r.Why)
 }
 
 // Gate is the one place that answers whether a file of the project in folder
@@ -95,7 +104,7 @@ func Gate(root, name string, use Use) (string, error) {
 			return "", err
 		}
 		if !MadeHere(root, name, content) {
-			return "", &Waiting{Name: name, Leads: leads, Why: "was not made by mnemos on this machine, and a server takes its keys or users from it"}
+			return "", &Waiting{Name: name, Leads: leads, Why: "was not made by mnemos on this machine, and a server takes its keys or users from it", server: true}
 		}
 	}
 	return path, nil
@@ -125,6 +134,45 @@ func NoteConfirmedServerFile(root, name string) error {
 func CheckProjectFile(root, name string) error {
 	_, err := Gate(root, name, Open)
 	return err
+}
+
+// HasProject reports whether dir holds a project: a `.mnemos` that is a folder,
+// or a link to one. A link that leads out of dir counts without being looked
+// into: it waits for the person.
+func HasProject(dir string) bool {
+	path := filepath.Join(dir, ".mnemos")
+	info, err := os.Lstat(path)
+	switch {
+	case err != nil:
+		return false
+	case info.IsDir():
+		return true
+	case info.Mode()&os.ModeSymlink == 0:
+		return false
+	}
+	var waiting *Waiting
+	var never *NeverUsed
+	if err := CheckProjectFile(dir, ".mnemos"); errors.As(err, &waiting) {
+		return true
+	} else if errors.As(err, &never) {
+		return false
+	}
+	target, err := os.Stat(path)
+	return err == nil && target.IsDir()
+}
+
+// DataHome is the folder mnemos keeps the person's data in, empty where there is
+// neither a home folder nor a data folder. Nothing is then taken from the folder
+// a run is in.
+func DataHome() string {
+	if dir := os.Getenv("XDG_DATA_HOME"); filepath.IsAbs(dir) {
+		return dir
+	}
+	home, err := os.UserHomeDir()
+	if err != nil || !filepath.IsAbs(home) {
+		return ""
+	}
+	return filepath.Join(home, ".local", "share")
 }
 
 // BrainFiles are the names, from the project's folder, of the databases in
@@ -182,21 +230,23 @@ func WriteProjectFile(root, name string, data []byte, perm fs.FileMode) error {
 		return err
 	}
 	_, leads, _ := place(root, name)
+	// A replaced file keeps its mode; a new one gets what the umask allows.
+	kept := false
 	if info, err := os.Lstat(leads); err == nil {
 		if !info.Mode().IsRegular() {
-			return &Waiting{Name: name, Leads: leads, Why: "is not an ordinary file"}
+			return &NeverUsed{Waiting{Name: name, Leads: leads, Why: "is not an ordinary file"}}
 		}
-		perm = info.Mode().Perm()
+		perm, kept = info.Mode().Perm(), true
 	} else if !errors.Is(err, fs.ErrNotExist) {
 		return err
 	}
-	next, err := os.CreateTemp(filepath.Dir(leads), ".mnemos-new-*")
+	next, err := createBeside(leads, perm)
 	if err != nil {
 		return err
 	}
 	defer func() { _ = os.Remove(next.Name()) }() // gone once renamed
 	_, err = next.Write(data)
-	if err == nil {
+	if err == nil && kept {
 		err = next.Chmod(perm)
 	}
 	if closeErr := next.Close(); err == nil {
@@ -206,6 +256,16 @@ func WriteProjectFile(root, name string, data []byte, perm fs.FileMode) error {
 		return err
 	}
 	return os.Rename(next.Name(), leads)
+}
+
+// createBeside makes a new file in the folder of path.
+func createBeside(path string, perm fs.FileMode) (*os.File, error) {
+	var suffix [8]byte
+	if _, err := rand.Read(suffix[:]); err != nil {
+		return nil, err
+	}
+	name := filepath.Join(filepath.Dir(path), ".mnemos-new-"+hex.EncodeToString(suffix[:]))
+	return os.OpenFile(name, os.O_CREATE|os.O_EXCL|os.O_WRONLY, perm) //nolint:gosec // G304: a new name beside a file that passed the gate
 }
 
 // ConfirmFiles notes where the person allowed a project's files to lead.

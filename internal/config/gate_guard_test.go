@@ -30,10 +30,8 @@ func TestNoBypassOfTheProjectFileGate(t *testing.T) {
 		"cmd/mnemos/registry.go:saveProjectConfig":    "names handed to the gate's writer",
 		"cmd/mnemos/project_files.go:projectPending":  "asks the gate",
 		// Found without following a link, then handed to the gate.
-		"internal/config/config.go:walkUpForConfig": "Lstat only; the person's own file in their home",
-		"cmd/mnemos/main.go:findProjectDBFrom":      "Lstat only",
-		"new.go:findProjectDB":                      "Lstat only, and names handed to the gate",
-		"cmd/mnemos/project_files.go:projectHere":   "Lstat only",
+		"internal/config/config.go:walkUpForConfig":   "Lstat only; the person's own file in their home",
+		"internal/config/project_files.go:HasProject": "Lstat, and the gate before a link is followed",
 		// The person's own files.
 		"internal/config/config.go:UserFiles":       "the person's home",
 		"internal/config/config.go:IsProjectFile":   "compared, not opened",

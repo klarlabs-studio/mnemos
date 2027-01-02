@@ -81,6 +81,9 @@ func closeConnCache() {
 // Operators who want a non-SQLite backend set MNEMOS_DB_URL
 // explicitly.
 func resolveDSN() string {
+	if noDatabase() != nil {
+		return ""
+	}
 	if u := os.Getenv("MNEMOS_DB_URL"); u != "" {
 		return u
 	}
@@ -114,6 +117,9 @@ func displayDSN() string {
 // Provider-specific access (e.g. the *sql.DB needed for the deep
 // health probe) is available through Conn.Raw when required.
 func openConn(ctx context.Context) (*store.Conn, error) {
+	if err := noDatabase(); err != nil {
+		return nil, err
+	}
 	dsn, err := resolveDSNForContext(ctx)
 	if err != nil {
 		return nil, err
@@ -163,6 +169,9 @@ func openConn(ctx context.Context) (*store.Conn, error) {
 // revocation store, whose tables are excluded from RLS (ADR 0007). Unlike
 // openConn it never fail-closes on the multi-tenant requirement.
 func openBaseConn(ctx context.Context) (*store.Conn, error) {
+	if err := noDatabase(); err != nil {
+		return nil, err
+	}
 	return store.Open(ctx, resolveDSN())
 }
 
@@ -338,6 +347,9 @@ func closeConn(conn *store.Conn) {
 //	w, err := openWriter(ctx)
 //	defer closeWriter(w)
 func openWriter(ctx context.Context) (*govwrite.Writer, error) {
+	if err := noDatabase(); err != nil {
+		return nil, err
+	}
 	dsn, err := resolveDSNForContext(ctx)
 	if err != nil {
 		return nil, err
