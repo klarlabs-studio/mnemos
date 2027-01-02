@@ -1,7 +1,6 @@
 package sqlite
 
 import (
-	"path/filepath"
 	"testing"
 )
 
@@ -33,7 +32,7 @@ func TestParseDSN_NonDefaultNamespaceModifiesPath(t *testing.T) {
 	if err != nil {
 		t.Fatalf("parseDSN: %v", err)
 	}
-	want := filepath.FromSlash("/data/cogstack_chronos.db")
+	want := "/data/cogstack_chronos.db" // as the address writes it
 	if d.Path != want {
 		t.Errorf("Path = %q, want %q", d.Path, want)
 	}
@@ -47,7 +46,7 @@ func TestParseDSN_NonDefaultNamespaceNoExtension(t *testing.T) {
 	if err != nil {
 		t.Fatalf("parseDSN: %v", err)
 	}
-	want := filepath.FromSlash("/data/db_nous")
+	want := "/data/db_nous" // as the address writes it
 	if d.Path != want {
 		t.Errorf("Path = %q, want %q", d.Path, want)
 	}
@@ -70,7 +69,7 @@ func TestParseDSN_Sqlite3Scheme(t *testing.T) {
 	if err != nil {
 		t.Fatalf("parseDSN: %v", err)
 	}
-	want := filepath.FromSlash("/data/db_chronos.db")
+	want := "/data/db_chronos.db" // as the address writes it
 	if d.Path != want {
 		t.Errorf("Path = %q, want %q", d.Path, want)
 	}

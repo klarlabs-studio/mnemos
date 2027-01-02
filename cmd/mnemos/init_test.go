@@ -1,6 +1,7 @@
 package main
 
 import (
+	"path/filepath"
 	"strings"
 	"testing"
 )
@@ -192,22 +193,23 @@ func TestHookSpecsFor(t *testing.T) {
 
 func TestInitConfigPathScope(t *testing.T) {
 	t.Setenv("XDG_CONFIG_HOME", "/xdg")
-	if got := initConfigPath(false); got != "/xdg/mnemos/config.yaml" {
+	if got := filepath.ToSlash(initConfigPath(false)); got != "/xdg/mnemos/config.yaml" {
 		t.Errorf("user config path = %q", got)
 	}
-	if got := initConfigPath(true); !strings.HasSuffix(got, "/.mnemos/mnemos.yaml") {
+	if got := filepath.ToSlash(initConfigPath(true)); !strings.HasSuffix(got, "/.mnemos/mnemos.yaml") {
 		t.Errorf("project config path = %q, want .../.mnemos/mnemos.yaml", got)
 	}
 }
 
 func TestBuildInitPlanUserScopeDefaults(t *testing.T) {
 	t.Setenv("MNEMOS_DB_URL", "") // force default resolution
-	t.Setenv("XDG_DATA_HOME", "/data")
+	data := t.TempDir()           // "/data" is no absolute path on Windows
+	t.Setenv("XDG_DATA_HOME", data)
 	plan := buildInitPlan(initOptions{hooks: defaultHookSet()})
 	if plan.scope != "user" {
 		t.Errorf("scope = %q, want user", plan.scope)
 	}
-	if !strings.HasPrefix(plan.dsn, "sqlite:///data/mnemos/") {
+	if !strings.HasPrefix(plan.dsn, "sqlite://"+filepath.Join(data, "mnemos")+string(filepath.Separator)) {
 		t.Errorf("dsn = %q, want global XDG data path", plan.dsn)
 	}
 	if !plan.registerMCP {

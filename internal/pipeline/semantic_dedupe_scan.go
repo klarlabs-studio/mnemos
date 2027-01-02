@@ -108,7 +108,7 @@ func candidatePairsBudget(ctx context.Context, pool []indexedClaim, threshold fl
 					mu.Unlock()
 					break
 				}
-				if !deadline.IsZero() && time.Now().After(deadline) {
+				if !deadline.IsZero() && !time.Now().Before(deadline) {
 					break
 				}
 				r := rows[n]

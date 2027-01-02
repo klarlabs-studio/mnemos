@@ -189,7 +189,7 @@ func TestRunDoctor_HumanAndJSONUpdateBehavior(t *testing.T) {
 }
 
 func TestUpdateCheckCachePath_IsAbsoluteAndUnderDataDir(t *testing.T) {
-	t.Setenv("XDG_DATA_HOME", "/tmp/xdg-update-test")
+	t.Setenv("XDG_DATA_HOME", t.TempDir())
 
 	got := updateCheckCachePath()
 	if !filepath.IsAbs(got) {

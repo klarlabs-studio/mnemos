@@ -93,6 +93,8 @@ Mnemos stores claims, evidence events, embeddings, and synthesised lessons. Oper
 
 No secrets are stored in source. JWT signing material lives in `MNEMOS_AUTH_DIR/jwt-secret` (auto-created with 0600 permissions on first run) or in `MNEMOS_JWT_SECRET`. LLM API keys come from `MNEMOS_LLM_API_KEY` / `MNEMOS_EMBED_API_KEY` at process start.
 
+The file modes named here and elsewhere (0600, 0700) do not exist on Windows: a file mnemos writes there has the rights its folder passes on.
+
 ## Security gate and baseline
 
 [`nox`](https://github.com/nox-hq/nox) scans every push. `scripts/nox-gate.sh` runs in warden's pre-push hook, the gate on the way to `main`. It runs a pinned nox release, checks the archive against a committed sha256 before running it, and fails on any **critical or high finding that `.nox/baseline.json` does not list**. It also fails when an analyzer did not run or a `nox:ignore` comment covers nothing any more: `nox ci-gate` decides, as in the shared CI workflow. The shared CI workflow pins the same nox version. That matters because fingerprints differ between nox releases.

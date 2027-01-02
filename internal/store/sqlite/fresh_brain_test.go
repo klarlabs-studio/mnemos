@@ -65,5 +65,7 @@ func openAt(t *testing.T, path string) *sql.DB {
 	if err != nil {
 		t.Fatalf("open() error = %v", err)
 	}
+	// An open file cannot be removed on Windows; a second close does nothing.
+	t.Cleanup(func() { _ = db.Close() })
 	return db
 }

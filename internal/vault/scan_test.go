@@ -5,6 +5,7 @@ import (
 	"encoding/hex"
 	"os"
 	"path/filepath"
+	"slices"
 	"sort"
 	"strings"
 	"testing"
@@ -57,6 +58,7 @@ func TestScanSkipsHiddenSecretsAndLinks(t *testing.T) {
 	}
 	write(t, dir, "big.md", strings.Repeat("x", 100))
 	write(t, outside, "private.md", "PRIVATE")
+	links := true
 	for link, target := range map[string]string{
 		"out.md":   filepath.Join(outside, "private.md"),
 		"outdir":   outside,
@@ -65,7 +67,9 @@ func TestScanSkipsHiddenSecretsAndLinks(t *testing.T) {
 		"dangling": "nowhere",
 	} {
 		if err := os.Symlink(target, filepath.Join(dir, link)); err != nil {
-			t.Fatal(err)
+			t.Logf("no symbolic links here, the rest is checked without them: %v", err)
+			links = false
+			break
 		}
 	}
 
@@ -79,6 +83,9 @@ func TestScanSkipsHiddenSecretsAndLinks(t *testing.T) {
 	want := ".hidden.md=hidden .obsidian=hidden Secrets.md=secret_name big.md=too_large c.p12=secret_name dangling=symlink " +
 		"id_ed25519=secret_name id_rsa.pub=secret_name in.md=symlink loop=symlink my-credentials.md=secret_name " +
 		"out.md=symlink outdir=symlink p.kdbx=secret_name prod.env=secret_name tls.PEM=secret_name tls.key=secret_name"
+	if !links {
+		want = strings.Join(slices.DeleteFunc(strings.Fields(want), func(s string) bool { return strings.HasSuffix(s, "=symlink") }), " ")
+	}
 	if reasons(got.Skipped) != want {
 		t.Errorf("skipped:\n got %s\nwant %s", reasons(got.Skipped), want)
 	}
@@ -142,8 +149,15 @@ func replaceWithLink(t *testing.T, path, target string) {
 	if err := os.Rename(path, path+".moved"); err != nil {
 		t.Fatal(err)
 	}
-	if err := os.Symlink(target, path); err != nil {
-		t.Fatal(err)
+	symlink(t, target, path)
+}
+
+// symlink makes a link, or skips the test where the run may not: on Windows that
+// takes a right. The junction tests cover those paths there.
+func symlink(t *testing.T, target, name string) {
+	t.Helper()
+	if err := os.Symlink(target, name); err != nil {
+		t.Skipf("no symbolic links here: %v", err)
 	}
 }
 
@@ -181,11 +195,14 @@ func TestCheckRootRefusesHomeAndAbove(t *testing.T) {
 	if err := os.Mkdir(sub, 0o750); err != nil {
 		t.Fatal(err)
 	}
+	bads := []string{"/", home, filepath.Dir(home)}
 	link := filepath.Join(t.TempDir(), "l")
 	if err := os.Symlink(home, link); err != nil {
-		t.Fatal(err)
+		t.Logf("no symbolic links here, that case is not run: %v", err)
+	} else {
+		bads = append(bads, link)
 	}
-	for _, bad := range []string{"/", home, filepath.Dir(home), link} {
+	for _, bad := range bads {
 		if _, err := CheckRoot(bad); err == nil {
 			t.Errorf("CheckRoot(%q) accepted", bad)
 		}

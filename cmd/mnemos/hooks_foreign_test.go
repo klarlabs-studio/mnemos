@@ -167,7 +167,7 @@ func TestWriteSettingsReplacesTheFile(t *testing.T) {
 	}
 	// People keep their settings in a dotfiles folder and link to it.
 	if err := os.Symlink(real, link); err != nil {
-		t.Fatal(err)
+		t.Skipf("no symbolic links here: %v", err) // on Windows they take a right
 	}
 	if err := writeSettings(link, map[string]json.RawMessage{"model": json.RawMessage(`"new"`)}); err != nil {
 		t.Fatal(err)

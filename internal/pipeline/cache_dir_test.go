@@ -15,13 +15,14 @@ import (
 // Asserting absoluteness is asserting that a cache cannot be created inside a
 // user's project again.
 func TestExtractionCacheDir_IsAbsoluteAndUnderTheDataDir(t *testing.T) {
-	t.Setenv("XDG_DATA_HOME", "/tmp/xdg-test")
+	data := t.TempDir()
+	t.Setenv("XDG_DATA_HOME", data)
 
 	got := ExtractionCacheDir()
 	if !filepath.IsAbs(got) {
 		t.Fatalf("ExtractionCacheDir() = %q, must be absolute or it lands in the CWD", got)
 	}
-	if want := "/tmp/xdg-test/mnemos/cache/llm-extraction"; got != want {
+	if want := filepath.Join(data, "mnemos", "cache", "llm-extraction"); got != want {
 		t.Errorf("ExtractionCacheDir() = %q, want %q", got, want)
 	}
 }
@@ -30,9 +31,10 @@ func TestExtractionCacheDir_IsAbsoluteAndUnderTheDataDir(t *testing.T) {
 // response paid for in one project is a miss in the next. Sharing the brain's
 // data directory is what makes the cache actually cache.
 func TestExtractionCacheDir_HonoursXDGDataHome(t *testing.T) {
-	t.Setenv("XDG_DATA_HOME", "/tmp/somewhere-else")
+	data := t.TempDir()
+	t.Setenv("XDG_DATA_HOME", data)
 
-	if got, want := ExtractionCacheDir(), "/tmp/somewhere-else/mnemos/cache/llm-extraction"; got != want {
+	if got, want := ExtractionCacheDir(), filepath.Join(data, "mnemos", "cache", "llm-extraction"); got != want {
 		t.Errorf("ExtractionCacheDir() = %q, want %q", got, want)
 	}
 }

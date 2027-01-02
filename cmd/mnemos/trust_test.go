@@ -112,9 +112,11 @@ func TestMcpRunWhichTestToTrust_AmbiguousVerdictWhenMarginTight(t *testing.T) {
 func TestMcpRunWhichTestToTrust_NoCandidates(t *testing.T) {
 	t.Setenv("MNEMOS_DB_URL", "sqlite://"+filepath.Join(t.TempDir(), "mnemos.db"))
 	ctx := context.Background()
-	if _, err := openConn(ctx); err != nil {
+	conn, err := openConn(ctx)
+	if err != nil {
 		t.Fatalf("openConn: %v", err)
 	}
+	closeConn(conn)
 
 	out, err := mcpRunWhichTestToTrust(ctx, mcpWhichTestToTrustInput{RequirementRef: "REQ-DOES-NOT-EXIST"})
 	if err != nil {

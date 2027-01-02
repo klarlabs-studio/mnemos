@@ -236,7 +236,7 @@ func TestMCPGetClaim_ReadsAWorkspaceBelief(t *testing.T) {
 		if dsn == "" {
 			dsn = resolveDSN()
 		}
-		return mnemos.New(mnemos.WithStorage(dsn), mnemos.WithPassiveMode())
+		return closedWithTheTest(t)(mnemos.New(mnemos.WithStorage(dsn), mnemos.WithPassiveMode()))
 	}
 	out, err := mcpRunGetClaim(context.Background(), memFor, mcpGetClaimInput{ClaimID: id})
 	if err != nil {
@@ -250,7 +250,7 @@ func TestMCPGetClaim_ReadsAWorkspaceBelief(t *testing.T) {
 func TestMCPGetClaim_UnknownIDIsStructuredNotFound(t *testing.T) {
 	workspaceBrains(t)
 	memFor := func(_ context.Context, _ claimBrain) (mnemos.Memory, error) {
-		return mnemos.New(mnemos.WithStorage(resolveDSN()), mnemos.WithPassiveMode())
+		return closedWithTheTest(t)(mnemos.New(mnemos.WithStorage(resolveDSN()), mnemos.WithPassiveMode()))
 	}
 	_, err := mcpRunGetClaim(context.Background(), memFor, mcpGetClaimInput{ClaimID: "cl_nope"})
 	var perr *protocol.Error
@@ -323,5 +323,16 @@ func TestByIDBeliefTools_ResolveTheOwningBrain(t *testing.T) {
 		if !scopes[name] {
 			t.Errorf("%s takes a belief id but never calls mcpScopeToClaimBrain: it will only ever reach the global brain (#341)", name)
 		}
+	}
+}
+
+// closedWithTheTest closes a Memory a test opens for itself: the server keeps
+// its own for as long as it runs.
+func closedWithTheTest(t *testing.T) func(mnemos.Memory, error) (mnemos.Memory, error) {
+	return func(m mnemos.Memory, err error) (mnemos.Memory, error) {
+		if err == nil {
+			t.Cleanup(func() { _ = m.Close() })
+		}
+		return m, err
 	}
 }
