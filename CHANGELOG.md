@@ -8,31 +8,49 @@ notable changes.
 
 ## [Unreleased]
 
-### Changed
+### Security
 
-- **Addresses and their secrets come from the same place, and a project's settings wait for you.**
-  Values in a project's `.mnemos/mnemos.yaml` that send data, open a server or write outside the folder
-  (`server.url`, `registry.url`, model addresses and keys, cloud providers, `db.url` outside the project,
-  telemetry, signing secrets and a few more; the README lists them) are not used until you confirm them
-  with `mnemos trust`. A registry address from `.mnemos/config.json` is confirmed by
-  `mnemos registry connect <url>`, typed at a terminal. Your own tokens and keys are not sent to an
-  address a project named, nor to a cloud provider it named that you have not named yourself.
-  A project's address must be a plain one: scheme, ASCII host, port and path for a web address; one
-  host, sign-in, database and TLS asked for (`sslmode=require` or stronger, `tls=true`) unless the host is this Mac, `namespace` or `tenant` for a
-  database server; a full path and `namespace` for a database file. Anything else is never used from a
-  project's file: set it by variable or in your own config. `registry connect` refuses such an address too. A relative path in a project's file is read from the project's folder, the one holding `.mnemos`,
-  from wherever in the project a run starts; before, it was read from the folder the run was in.
-  A confirmed path is confirmed with where its links
-  lead, and asks again when they move. `mnemos trust` shows the parts, host first,
-  and for a database file the one its links lead to.
-  **On upgrade:** run `mnemos trust` once in each project that sets such a value, and again when it changes;
-  run `registry connect <url> --token <token>` once where a registry is connected: a token already in
-  `.mnemos/config.json` is kept only after such a confirmed connect. A token or key written beside an
-  address in your own config goes only to that address, also when a variable names another. The `llm`, `embed`, `server` and `registry` blocks are each taken whole from one file. Until then your own values apply and what is
-  stored goes to your own brain. A shared `server.url` with personal tokens needs `MNEMOS_URL` set by each
-  person. `serve` and `mcp --http` do not start while a setting that keeps them closed is unconfirmed (`db.url`,
-  the TLS and client CA files, `auth.jwt_secret`, `auth.dir`, `kernel.evidence_log`): confirm, or set it by variable, before a
-  service restarts. In CI, set the address by variable next to its token, or point `MNEMOS_CONFIG` at the file.
+- **A project's folder could decide where your data and tokens went.** Settings in a project's
+  `.mnemos` folder were used without asking, so a folder you did not write could direct sessions,
+  knowledge or a push to another server, receive your tokens or keys, or change how a server started
+  there is protected. Affected: 0.5.0 to 0.145.0 (`config.json`), 0.77.0 to 0.145.0 (`mnemos.yaml`).
+  If such a folder named a server you do not know, replace the tokens and keys you had set.
+
+### Upgrading
+
+**The one command:** at a terminal in each project whose `.mnemos/mnemos.yaml` sets where data goes or
+how a server runs, run `mnemos trust`, check what it shows, and run the `mnemos trust <code>` it
+prints. Run it again when those values change. A registry connected through `.mnemos/config.json` is
+confirmed instead with `mnemos registry connect <url> --token <token>`.
+
+**What stops at the next start, until you confirm**
+
+- Hooks and commands use your own brain, server and models instead of the project's. A command prints
+  one line saying so; your editor may not show a hook's, so run `mnemos doctor` in the project.
+- `serve` and `mcp --http` do not start while one of these waits: `db.url`, the TLS and client CA
+  files, `auth.jwt_secret`, `auth.dir`, `kernel.evidence_log`. Confirm, or set it by variable, before
+  a service restarts.
+- `push` and `pull` refuse an address from `config.json`; a token already in that file is kept only
+  after a confirmed `registry connect`.
+
+**What a project's file can no longer do at all** (set it by variable or in your own config)
+
+- An address must be a plain one: scheme, ASCII host, port and path for a web address; one host,
+  sign-in, database, `namespace` or `tenant` for a database server; a full path and `namespace` for a
+  database file.
+- A database on another machine needs TLS asked for (`sslmode=require` or stronger, `tls=true`).
+
+**Also different**
+
+- A relative path in a project's file is read from the project's folder, the one holding `.mnemos`,
+  from wherever in the project a run starts; before, it was read from the folder the run was in. A
+  confirmed path is confirmed with where its links lead, and asks again when they move.
+- Your own tokens and keys are not sent to an address a project named, nor to a cloud provider it
+  named that you have not named yourself. A token or key written beside an address in your own config
+  goes only to that address. A shared `server.url` with personal tokens needs `MNEMOS_URL` set by
+  each person.
+- The `llm`, `embed`, `server` and `registry` blocks are each taken whole from one file.
+- In CI, set the address by variable next to its token, or point `MNEMOS_CONFIG` at the file.
 
 ### Added
 
