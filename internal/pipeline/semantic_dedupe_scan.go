@@ -43,6 +43,10 @@ type scanStats struct {
 	Truncated bool
 }
 
+// scanClock is what the scan's time budget is measured by. A test sets it: a
+// coarse clock does not move within a short budget.
+var scanClock = time.Now
+
 // candidatePairsBudget is candidatePairs with a wall-clock budget. When budget
 // is positive and runs out, the scan stops, keeps the pairs it found and
 // reports Truncated; budget <= 0 scans everything. A truncated result is safe
@@ -81,7 +85,7 @@ func candidatePairsBudget(ctx context.Context, pool []indexedClaim, threshold fl
 
 	var deadline time.Time
 	if budget > 0 {
-		deadline = time.Now().Add(budget)
+		deadline = scanClock().Add(budget)
 		rand.Shuffle(len(rows), func(i, j int) { rows[i], rows[j] = rows[j], rows[i] })
 	}
 
@@ -108,7 +112,7 @@ func candidatePairsBudget(ctx context.Context, pool []indexedClaim, threshold fl
 					mu.Unlock()
 					break
 				}
-				if !deadline.IsZero() && !time.Now().Before(deadline) {
+				if !deadline.IsZero() && scanClock().After(deadline) {
 					break
 				}
 				r := rows[n]

@@ -136,3 +136,24 @@ func TestCheckRootRefusesAJunctionToHomeAndAbove(t *testing.T) {
 		}
 	}
 }
+
+// A root that is a junction only while it is opened is not read either.
+func TestARootAJunctionOnlyWhileItIsOpenedIsNotFollowed(t *testing.T) {
+	outside, dir := t.TempDir(), filepath.Join(t.TempDir(), "notes")
+	write(t, outside, "private.md", "PRIVATE")
+	write(t, dir, "a.md", "x")
+	root, err := CheckRoot(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	restore := func() {
+		_ = os.Remove(root)
+		_ = os.Rename(root+".moved", root)
+	}
+	defer restore()
+	got, err := Scan(root, Options{Resolved: true, beforeRoot: func() { replaceWithJunction(t, root, outside) }, afterRoot: restore})
+	nothingPrivate(t, got)
+	if err == nil {
+		t.Errorf("read %v", paths(got.Files))
+	}
+}

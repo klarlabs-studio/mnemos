@@ -202,15 +202,14 @@ func TestVaultOutputAndArguments(t *testing.T) {
 	if err := os.MkdirAll(dir, 0o750); err != nil {
 		t.Fatal(err)
 	}
-	link := filepath.Join(home, "linked")
-	if err := os.Symlink(dir, link); err != nil {
-		t.Skip("no symbolic links here")
-	}
 	real, err := filepath.EvalSymlinks(dir)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if out, err := vaultOut(t, Flags{Human: true}, "inspect", link); err != nil || !strings.Contains(out, real) {
+	link := filepath.Join(home, "linked")
+	if err := os.Symlink(dir, link); err != nil {
+		t.Logf("no symbolic links here, that case is not run: %v", err)
+	} else if out, err := vaultOut(t, Flags{Human: true}, "inspect", link); err != nil || !strings.Contains(out, real) {
 		t.Errorf("inspect does not say which folder it read: %v %s", err, out)
 	}
 	for _, f := range []Flags{{Human: true}, {JSON: true}} {
