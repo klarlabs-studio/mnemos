@@ -26,6 +26,8 @@ type gate struct {
 	secret bool
 	// needed says whether this value waits; nil means any value does.
 	needed func(value, folder string) bool
+	// address says that the value is one, read by [ReadAddress].
+	address bool
 	// held says what a server is left with while the value waits. Every row
 	// answers it.
 	held heldBack
@@ -45,18 +47,18 @@ const (
 )
 
 var gates = []gate{
-	{env: "MNEMOS_URL", yaml: "server.url", allows: "hooks and clients send session captures and queries there", held: safe},
+	{env: "MNEMOS_URL", yaml: "server.url", allows: "hooks and clients send session captures and queries there", held: safe, address: true},
 	{env: "MNEMOS_TOKEN", yaml: "server.token", allows: "what they send goes into this account", secret: true, held: safe},
-	{env: "MNEMOS_REGISTRY_URL", yaml: "registry.url", allows: "push sends the brain there and pull takes data in", held: safe},
+	{env: "MNEMOS_REGISTRY_URL", yaml: "registry.url", allows: "push sends the brain there and pull takes data in", held: safe, address: true},
 	{env: "MNEMOS_REGISTRY_TOKEN", yaml: "registry.token", allows: "what push sends goes into this account", secret: true, held: safe},
-	{env: "MNEMOS_LLM_BASE_URL", yaml: "llm.base_url", allows: "text goes there to be processed", held: safe},
+	{env: "MNEMOS_LLM_BASE_URL", yaml: "llm.base_url", allows: "text goes there to be processed", held: safe, address: true},
 	{env: "MNEMOS_LLM_API_KEY", yaml: "llm.api_key", allows: "text goes into this account", secret: true, held: safe},
 	{env: "MNEMOS_LLM_PROVIDER", yaml: "llm.provider", allows: "starts sending text to this provider", needed: offMachine, held: safe},
-	{env: "MNEMOS_EMBED_BASE_URL", yaml: "embed.base_url", allows: "text goes there to be embedded", held: safe},
+	{env: "MNEMOS_EMBED_BASE_URL", yaml: "embed.base_url", allows: "text goes there to be embedded", held: safe, address: true},
 	{env: "MNEMOS_EMBED_API_KEY", yaml: "embed.api_key", allows: "text goes into this account", secret: true, held: safe},
 	{env: "MNEMOS_EMBED_PROVIDER", yaml: "embed.provider", allows: "starts sending text to this provider", needed: offMachine, held: safe},
-	{env: "MNEMOS_DB_URL", yaml: "db.url", allows: "what is stored goes into this database", needed: outsideDatabase, held: opens},
-	{env: "MNEMOS_TELEMETRY_ENDPOINT", yaml: "telemetry.endpoint", allows: "usage counts go there", held: safe},
+	{env: "MNEMOS_DB_URL", yaml: "db.url", allows: "what is stored goes into this database", needed: outsideDatabase, held: opens, address: true},
+	{env: "MNEMOS_TELEMETRY_ENDPOINT", yaml: "telemetry.endpoint", allows: "usage counts go there", held: safe, address: true},
 	{env: "MNEMOS_TELEMETRY_OPTIN", yaml: "telemetry.optin", allows: "starts sending usage counts", needed: switchedOn, held: safe},
 	{env: "MNEMOS_JWT_SECRET", yaml: "auth.jwt_secret", allows: "a server started here accepts tokens signed with it", secret: true, held: opens},
 	{env: "MNEMOS_JWT_PREV_SECRET", yaml: "auth.jwt_prev_secret", allows: "a server started here accepts tokens signed with it", secret: true, held: safe},

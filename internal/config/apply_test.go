@@ -195,3 +195,35 @@ func TestApply_BothNameTheProvider(t *testing.T) {
 		})
 	}
 }
+
+// The person's own file steps in only where a project's value was held back.
+func TestApply_NothingOfThePersonsStepsInUnasked(t *testing.T) {
+	home, project := t.TempDir(), t.TempDir()
+	t.Setenv("HOME", home)
+	t.Setenv("XDG_CONFIG_HOME", filepath.Join(home, ".config"))
+	names := []string{"MNEMOS_DB_URL", "MNEMOS_URL", "MNEMOS_LLM_PROVIDER", "MNEMOS_LLM_MODEL", EnvConfigPath}
+	for _, n := range names {
+		t.Setenv(n, "")
+		_ = os.Unsetenv(n)
+	}
+	for path, body := range map[string]string{
+		UserFile(): "db:\n  url: postgres://mine.invalid/other\nserver:\n  url: https://mine.invalid\nllm:\n  provider: ollama\n  model: mine\n",
+		filepath.Join(project, ".mnemos", "mnemos.yaml"): "log:\n  level: debug\n",
+	} {
+		if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(path, []byte(body), 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	t.Chdir(project)
+	if _, err := Apply(""); err != nil {
+		t.Fatal(err)
+	}
+	for _, n := range names[:4] {
+		if v, set := os.LookupEnv(n); set {
+			t.Errorf("%s = %q, and the project held nothing back", n, v)
+		}
+	}
+}

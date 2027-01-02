@@ -11,7 +11,6 @@ import (
 	"go.klarlabs.de/mnemos/internal/attribution"
 	"go.klarlabs.de/mnemos/internal/config"
 	"go.klarlabs.de/mnemos/internal/domain"
-	"go.klarlabs.de/mnemos/internal/store"
 )
 
 // The registry address and its token come from the same place. A place is the
@@ -124,6 +123,9 @@ func chooseRegistry(flagURL, flagToken string) (registryChoice, error) {
 		if err != nil {
 			return out, err
 		}
+		if _, err := config.ReadAddress(address); err != nil {
+			return out, refusedAddress(err)
+		}
 		// A yaml address that was applied is confirmed, by the file or by
 		// connect.
 		if from != fromProjectYAML && !list.HasAddress(root, address) {
@@ -233,6 +235,14 @@ var atTerminal = stdinIsInteractive
 // The address stands on a line of its own and in no command: it is the
 // project's text, and what is copied into a shell runs.
 func unconfirmedAddress(address string) error {
-	return fmt.Errorf("the registry address comes from the project and you have not confirmed it; nothing was sent. The address is:\n  %s\nIf it is yours, run `mnemos registry connect` yourself, with that address",
-		config.Visible(store.RedactDSN(address)))
+	if _, err := config.ReadAddress(address); err != nil {
+		return refusedAddress(err)
+	}
+	var shown strings.Builder
+	printAddress(&shown, "  ", address)
+	return fmt.Errorf("the registry address comes from the project and you have not confirmed it; nothing was sent. It leads to:\n%sIf it is yours, run `mnemos registry connect` yourself, with that address", shown.String())
+}
+
+func refusedAddress(why error) error {
+	return fmt.Errorf("the registry address comes from the project and is refused, because %w; nothing was sent", why)
 }

@@ -156,8 +156,8 @@ func TestRegistrySource_AnAddressFromAProject(t *testing.T) {
 				if n, _ := reg.took(); n != 0 || code == 0 {
 					t.Fatalf("exit %d, %d requests before anybody confirmed:\n%s", code, n, out)
 				}
-				if !strings.Contains(out, "mnemos registry connect") || !strings.Contains(out, "\n  "+reg.url+"\n") {
-					t.Errorf("does not show the address on its own line and name the command:\n%s", out)
+				if !strings.Contains(out, "mnemos registry connect") || !strings.Contains(out, "host:   127.0.0.1\n") {
+					t.Errorf("does not show the host on its own line and name the command:\n%s", out)
 				}
 
 				// An agent cannot confirm it.

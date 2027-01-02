@@ -15,6 +15,10 @@ type Held struct {
 	Key, Env, Value, Allows string
 	Secret                  bool
 
+	// Refused says why an address is never used, confirmed or not.
+	Refused string
+	Address bool
+
 	opens bool
 }
 
@@ -132,11 +136,16 @@ func Apply(explicit string) (Report, error) {
 		if !ok {
 			continue
 		}
-		setting := Held{Key: g.yaml, Env: g.env, Value: value, Allows: g.allows, Secret: g.secret, opens: g.held == opens}
+		setting := Held{Key: g.yaml, Env: g.env, Value: value, Allows: g.allows, Secret: g.secret, Address: g.address, opens: g.held == opens}
+		if g.address {
+			if _, err := ReadAddress(value); err != nil {
+				setting.Refused = err.Error()
+			}
+		}
 		loaded.Gated = append(loaded.Gated, setting)
 		// `registry connect` confirms the address somebody typed, nothing else.
 		connected := g.env == "MNEMOS_REGISTRY_URL" && list.HasAddress(loaded.Folder, strings.TrimRight(strings.TrimSpace(value), "/"))
-		if !confirmed && !connected {
+		if setting.Refused != "" || (!confirmed && !connected) {
 			loaded.Held = append(loaded.Held, setting)
 			delete(values, g.env)
 		}
@@ -144,7 +153,11 @@ func Apply(explicit string) (Report, error) {
 	// What the person confirmed, before a block gives way to their own.
 	loaded.confirmed = maps.Clone(values)
 	own := loaded.ownValues()
-	fromOwn, fromProject := loaded.chooseBlocks(gated, values, own)
+	held := map[string]bool{}
+	for _, h := range loaded.Held {
+		held[h.Env] = true
+	}
+	fromOwn := loaded.chooseBlocks(gated, values)
 	for _, env := range slices.Sorted(maps.Keys(values)) {
 		if _, present := os.LookupEnv(env); present {
 			continue
@@ -154,7 +167,7 @@ func Apply(explicit string) (Report, error) {
 		}
 		loaded.Applied = append(loaded.Applied, env)
 	}
-	loaded.applyOwn(own, fromOwn, fromProject)
+	loaded.applyOwn(own, fromOwn, held)
 	loaded.keepSecretsHome()
 	return loaded, nil
 }
@@ -209,41 +222,47 @@ var blockNames = map[string][]string{
 	"llm":      {"MNEMOS_LLM_BASE_URL", "MNEMOS_LLM_PROVIDER"},
 }
 
-// chooseBlocks says which file each block comes from. The project's block gives
-// way, and leaves values, when where it goes is held back, or when it does not
-// say and the person's own file does.
-func (r *Report) chooseBlocks(gated, values, own map[string]string) (fromOwn, fromProject map[string]bool) {
-	fromOwn, fromProject = map[string]bool{}, map[string]bool{}
+// chooseBlocks says which blocks come from the person's own file: those where
+// the project's says where the work goes and that is held back, or holds a value
+// that is held back or cannot be used, and names no address to use instead. The
+// project's such block leaves values. Where nothing of the project's is held
+// back, the person's file adds nothing.
+func (r *Report) chooseBlocks(gated, values map[string]string) (fromOwn map[string]bool) {
+	fromOwn = map[string]bool{}
+	secret := map[string]bool{}
+	for _, g := range gates {
+		secret[g.env] = g.secret
+	}
 	for block, names := range blockNames {
-		held, named, owned := false, false, false
+		held, named, lacking := false, false, false
 		for _, env := range names {
 			_, kept := values[env]
 			held = held || (gated[env] != "" && !kept)
 			named = named || kept
-			owned = owned || own[env] != ""
 		}
-		switch {
-		case held || (!named && owned):
+		for env := range gated {
+			if blockOf(env) != block {
+				continue
+			}
+			// A key or token with no address in its file goes nowhere.
+			_, kept := values[env]
+			lacking = lacking || !kept || secret[env]
+		}
+		if held || (!named && lacking) {
 			fromOwn[block] = true
 			maps.DeleteFunc(values, func(env, _ string) bool { return blockOf(env) == block })
-		case named:
-			fromProject[block] = true
 		}
 	}
-	return fromOwn, fromProject
+	return fromOwn
 }
 
-// applyOwn sets what the person's own file gives in place of the project's: the
-// whole of a block that is theirs, and any other held-back kind of setting.
-// Secrets are left to [Report.keepSecretsHome].
-func (r *Report) applyOwn(own map[string]string, fromOwn, fromProject map[string]bool) {
-	gatedKind := map[string]bool{}
-	for _, g := range gates {
-		gatedKind[g.env] = true
-	}
+// applyOwn sets what the person's own file gives in place of what was held
+// back: the whole of a block of theirs, and any other setting the project's
+// value of which is not used. Secrets are left to [Report.keepSecretsHome].
+func (r *Report) applyOwn(own map[string]string, fromOwn, held map[string]bool) {
 	for _, env := range slices.Sorted(maps.Keys(own)) {
 		block := blockOf(env)
-		if fromProject[block] || (!fromOwn[block] && !gatedKind[env]) {
+		if !fromOwn[block] && (block != "" || !held[env]) {
 			continue
 		}
 		if _, present := os.LookupEnv(env); present || own[env] == "" {

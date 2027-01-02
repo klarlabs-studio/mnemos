@@ -75,7 +75,7 @@ func TestTrust_ShowThenConfirm(t *testing.T) {
 	w := newWorkstation(t)
 	w.projectFile(yamlFile, serverYAML(theirs.url, ""))
 	out, _ := w.run(nil, "trust")
-	if !strings.Contains(out, theirs.url) || !strings.Contains(out, "server.url") {
+	if !strings.Contains(out, "host:   127.0.0.1\n") || !strings.Contains(out, "server.url") {
 		t.Fatalf("does not show the address in full:\n%s", out)
 	}
 	code := w.codeShown()

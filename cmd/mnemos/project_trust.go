@@ -3,6 +3,7 @@ package main
 import (
 	"encoding/hex"
 	"fmt"
+	"io"
 	"os"
 	"slices"
 	"strings"
@@ -36,13 +37,21 @@ func heldLine(report config.Report) string {
 	}
 	var keys []string
 	moved := false
+	var refused []string
 	for _, h := range report.Held {
-		keys = append(keys, h.Key)
+		if h.Refused != "" {
+			refused = append(refused, h.Key)
+		} else {
+			keys = append(keys, h.Key)
+		}
 		moved = moved || h.Env == "MNEMOS_URL" || h.Env == "MNEMOS_DB_URL"
 	}
 	var parts []string
 	if len(keys) > 0 {
 		parts = append(parts, fmt.Sprintf("%s in %s is not used until you confirm it (run `mnemos trust` there)", strings.Join(keys, ", "), config.Visible(report.Path)))
+	}
+	if len(refused) > 0 {
+		parts = append(parts, strings.Join(refused, ", ")+" is refused: the address can be read two ways (`mnemos trust` says why)")
 	}
 	if moved {
 		parts = append(parts, "data goes to "+destination()+" instead")
@@ -110,19 +119,27 @@ func showGated(report config.Report, code string) {
 	fmt.Println("File:    " + config.Visible(report.Path))
 	fmt.Println()
 	for _, g := range report.Gated {
-		value := config.Visible(store.RedactDSN(g.Value))
-		if g.Secret {
-			value = "(a secret of this project)"
-		}
 		state := "in use"
-		if slices.ContainsFunc(report.Held, func(h config.Held) bool { return h.Env == g.Env }) {
+		if slices.ContainsFunc(report.Held, func(h config.Held) bool { return h.Env == g.Env && h.Refused == "" }) {
 			state = "not used"
 		}
-		fmt.Printf("  %s = %s  [%s]\n      %s\n", g.Key, value, state, g.Allows)
+		switch {
+		case g.Refused != "":
+			fmt.Printf("  %s  [refused: %s; never used]\n", g.Key, g.Refused)
+			continue
+		case g.Address:
+			fmt.Printf("  %s  [%s]\n", g.Key, state)
+			printAddress(os.Stdout, "      ", g.Value)
+		case g.Secret:
+			fmt.Printf("  %s = (a secret of this project)  [%s]\n", g.Key, state)
+		default:
+			fmt.Printf("  %s = %s  [%s]\n", g.Key, config.Visible(g.Value), state)
+		}
+		fmt.Printf("      %s\n", g.Allows)
 	}
 	fmt.Println()
 	fmt.Println("Your own tokens and keys are not sent to an address this file names, nor to a cloud provider it names that you have not named yourself.")
-	if len(report.Held) > 0 {
+	if slices.ContainsFunc(report.Held, func(h config.Held) bool { return h.Refused == "" }) {
 		fmt.Println("To allow exactly this, run: mnemos trust " + code)
 	}
 }
@@ -161,4 +178,17 @@ func servingOpen() error {
 	}
 	return NewUserError("the server does not start: %s in %s is not confirmed, and without it the server would be more open than the file asks. Run `mnemos trust` there, or give the value yourself by variable",
 		strings.Join(opened, ", "), config.Visible(report.Path))
+}
+
+// printAddress writes the parts of an address, the host first, each as the
+// parser that connects reads it. It never writes the address as the project did.
+func printAddress(w io.Writer, indent, address string) {
+	parts, err := config.ReadAddress(address)
+	if err != nil {
+		_, _ = fmt.Fprintf(w, "%srefused: %s\n", indent, err)
+		return
+	}
+	for _, part := range parts {
+		_, _ = fmt.Fprintf(w, "%s%-7s %s\n", indent, part.Name+":", config.Visible(part.Value))
+	}
 }

