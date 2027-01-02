@@ -192,7 +192,10 @@ func (r *Report) ownValues() map[string]string {
 		}
 		cfg, err := Load(path)
 		if err != nil {
-			r.Problems = append(r.Problems, err.Error())
+			// Asked more than once in a run, said once.
+			if !slices.Contains(r.Problems, err.Error()) {
+				r.Problems = append(r.Problems, err.Error())
+			}
 			return nil
 		}
 		return cfg.EnvOverrides()

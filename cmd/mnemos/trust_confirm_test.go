@@ -16,7 +16,7 @@ func TestTrust_ConnectRefusesWhatWouldBeRefusedLater(t *testing.T) {
 		if code == 0 || strings.Contains(out, "confirmed") {
 			t.Errorf("%s: exit %d:\n%s", address, code, out)
 		}
-		if _, err := os.Stat(filepath.Join(w.project, configJSON)); err == nil {
+		if _, err := os.Stat(filepath.Join(w.project, ".mnemos", "config.json")); err == nil {
 			t.Errorf("%s: saved", address)
 		}
 	}
