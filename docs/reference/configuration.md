@@ -70,6 +70,7 @@ file, the code, or any `MNEMOS_*` name the code reads disagree.
 | `MNEMOS_TASK_STATE` | `working_memory.task_state` | Enables the gated task-state block. Off by default. |
 | `MNEMOS_METRICS_SAMPLE_INTERVAL` | `metrics.sample_interval` | The product-metrics sampler cadence, as a Go duration. Default 60s; 0 disables it. |
 | `MNEMOS_LOG_LEVEL` | `log.level` | Sets log verbosity: trace, debug, info, warn or error. Default info. |
+| `MNEMOS_LOG_MODEL_CALLS` | `log.model_calls` | Records every call to a model (caller, model, sizes, duration, outcome; never its text) in the person's state folder. On by default; off, false, 0 or no switches it off. |
 | `MNEMOS_PRECEDENCE` | `precedence` | Selects the read-time federation policy (ADR 0011 Phase C): tenant-wins (default), global-wins, or surface-dissonance. It decides which tier wins — or whether the conflict is surfaced — when a federated read turns up the same topic from both the global and the tenant/repo brain. |
 | `MNEMOS_UPDATE_CHECK` | `update_check` | Controls whether `mnemos version` and `mnemos doctor` ask the public GitHub releases feed for a newer release (at most once a day, never in CI, without a terminal, or during queries/serving). On by default; set to off, false, 0, or no to switch it off. |
 

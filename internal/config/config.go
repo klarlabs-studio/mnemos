@@ -325,6 +325,10 @@ type Config struct {
 		// Level sets log verbosity: trace, debug, info, warn or error. Default
 		// info.
 		Level scalar `yaml:"level"`
+		// ModelCalls records every call to a model (caller, model, sizes,
+		// duration, outcome; never its text) in the person's state folder. On
+		// by default; off, false, 0 or no switches it off.
+		ModelCalls scalar `yaml:"model_calls"`
 	} `yaml:"log"`
 
 	// Precedence selects the read-time federation policy (ADR 0011 Phase C):
@@ -425,6 +429,7 @@ func (c *Config) EnvOverrides() map[string]string {
 		{"MNEMOS_METRICS_SAMPLE_INTERVAL", c.Metrics.SampleInterval},
 
 		{"MNEMOS_LOG_LEVEL", c.Log.Level},
+		{"MNEMOS_LOG_MODEL_CALLS", c.Log.ModelCalls},
 
 		{"MNEMOS_PRECEDENCE", c.Precedence},
 

@@ -12,6 +12,7 @@ import (
 
 	"go.klarlabs.de/mnemos/internal/embedding"
 	"go.klarlabs.de/mnemos/internal/govwrite"
+	"go.klarlabs.de/mnemos/internal/modelcall"
 	"go.klarlabs.de/mnemos/internal/pipeline"
 	"go.klarlabs.de/mnemos/internal/ports"
 	"go.klarlabs.de/mnemos/internal/store"
@@ -371,7 +372,7 @@ func reembedEntities(ctx context.Context, w *govwrite.Writer, client embedding.C
 	for start := 0; start < len(texts); start += batch {
 		end := min(start+batch, len(texts))
 
-		vectors, err := client.Embed(ctx, texts[start:end])
+		vectors, err := client.Embed(modelcall.WithCaller(ctx, "reembed"), texts[start:end])
 		if err != nil {
 			return stored, NewSystemError(err, "embed %ss (batch %d-%d of %d)", t.entityType, start, end, len(texts))
 		}

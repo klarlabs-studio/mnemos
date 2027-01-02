@@ -10,6 +10,7 @@ import (
 	"sync/atomic"
 	"time"
 
+	"go.klarlabs.de/mnemos/internal/modelcall"
 	"go.klarlabs.de/mnemos/internal/store/lexquery"
 
 	"go.klarlabs.de/mnemos/internal/clock"
@@ -2418,7 +2419,7 @@ func (e Engine) groundedAnswer(ctx context.Context, question string, claims []do
 		}
 	}
 
-	resp, err := e.llmClient.Complete(ctx, []llm.Message{
+	resp, err := e.llmClient.Complete(modelcall.WithCaller(ctx, "query"), []llm.Message{
 		{Role: llm.RoleSystem, Content: groundedSystemPrompt},
 		{Role: llm.RoleUser, Content: b.String()},
 	})

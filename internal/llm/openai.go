@@ -55,7 +55,7 @@ func NewOpenAIClient(baseURL, apiKey, model, provider string) *OpenAIClient {
 		apiKey:   apiKey,
 		model:    model,
 		provider: provider,
-		http:     defaultLLMHTTPClient(),
+		http:     defaultLLMHTTPClient(provider, model),
 	}
 }
 

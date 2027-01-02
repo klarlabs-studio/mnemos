@@ -174,6 +174,7 @@ func main() {
 	} else if path != "" && flags.Verbose {
 		printProgress("config: loaded %s (%d value(s) applied)", path, len(applied))
 	}
+	recordModelCalls()
 
 	// Episodic event typing (ADR 0023 part 2) is read inside internal/pipeline
 	// now, so every entrypoint honours MNEMOS_EPISODIC_EVENTS — not just this

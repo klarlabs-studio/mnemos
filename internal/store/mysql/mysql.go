@@ -21,6 +21,7 @@ import (
 	_ "embed"
 	"errors"
 	"fmt"
+	"net"
 	"net/url"
 	"regexp"
 	"strings"
@@ -112,6 +113,10 @@ func ParseDSN(dsn string) (DSN, error) {
 	host := u.Host
 	if host == "" {
 		host = "127.0.0.1:3306"
+	}
+	// The driver puts brackets of its own round an IPv6 host that has no port.
+	if u.Port() == "" && strings.HasPrefix(host, "[") {
+		host = net.JoinHostPort(u.Hostname(), "3306")
 	}
 	userInfo := ""
 	if u.User != nil {

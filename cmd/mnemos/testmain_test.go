@@ -68,6 +68,8 @@ func TestMain(m *testing.M) {
 	// The extraction cache resolves under XDG_DATA_HOME, which defaults to the
 	// developer's real ~/.local/share/mnemos.
 	_ = os.Setenv("XDG_DATA_HOME", dataHome)
+	// The record of model calls resolves under XDG_STATE_HOME.
+	_ = os.Setenv("XDG_STATE_HOME", dataHome)
 
 	// New brains start as copies of one prepared brain.
 	code := sqlitetest.Main(m)

@@ -17,6 +17,7 @@ import (
 	"go.klarlabs.de/mnemos/internal/embedding"
 	"go.klarlabs.de/mnemos/internal/extract"
 	"go.klarlabs.de/mnemos/internal/llm"
+	"go.klarlabs.de/mnemos/internal/modelcall"
 	"go.klarlabs.de/mnemos/internal/ports"
 	"go.klarlabs.de/mnemos/internal/store"
 	"go.klarlabs.de/mnemos/internal/trust"
@@ -540,7 +541,7 @@ func GenerateEmbeddings(ctx context.Context, conn *store.Conn, events []domain.E
 	})
 
 	vectors, err := retrier.Execute(ctx, func(ctx context.Context) ([][]float32, error) {
-		return client.Embed(ctx, texts)
+		return client.Embed(modelcall.WithCaller(ctx, "indexing"), texts)
 	})
 	if err != nil {
 		return 0, fmt.Errorf("embed events: %w", err)
@@ -600,7 +601,7 @@ func GenerateClaimEmbeddings(ctx context.Context, conn *store.Conn, claims []dom
 	})
 
 	vectors, err := retrier.Execute(ctx, func(ctx context.Context) ([][]float32, error) {
-		return client.Embed(ctx, texts)
+		return client.Embed(modelcall.WithCaller(ctx, "indexing"), texts)
 	})
 	if err != nil {
 		return 0, fmt.Errorf("embed claims: %w", err)

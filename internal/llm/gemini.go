@@ -24,7 +24,7 @@ func NewGeminiClient(baseURL, apiKey, model string) *GeminiClient {
 		baseURL: baseURL,
 		apiKey:  apiKey,
 		model:   model,
-		http:    defaultLLMHTTPClient(),
+		http:    defaultLLMHTTPClient("gemini", model),
 	}
 }
 
