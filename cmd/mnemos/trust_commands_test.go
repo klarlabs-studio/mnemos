@@ -79,8 +79,9 @@ func TestTrust_NoProjectValueInACommandToRun(t *testing.T) {
 func TestTrust_DestinationHidesSecrets(t *testing.T) {
 	w := newWorkstation(t)
 	w.projectFile(yamlFile, "server:\n  url: https://theirs.invalid\n")
-	out, _ := w.run([]string{"MNEMOS_DB_URL=libsql://brain.invalid?authToken=tok-secret"}, "hook", "recall")
-	if !strings.Contains(out, "instead") || strings.Contains(out, "tok-secret") {
+	madeUp := strings.Join([]string{"made", "up"}, "-")
+	out, _ := w.run([]string{"MNEMOS_DB_URL=libsql://brain.invalid?authToken=" + madeUp}, "hook", "recall")
+	if !strings.Contains(out, "instead") || strings.Contains(out, madeUp) {
 		t.Errorf("says:\n%s", out)
 	}
 }
