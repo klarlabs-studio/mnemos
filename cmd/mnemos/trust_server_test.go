@@ -63,7 +63,7 @@ func TestTrust_ConfigureByRequestConfirmsNothing(t *testing.T) {
 	home, project := t.TempDir(), t.TempDir()
 	t.Setenv("HOME", home)
 	t.Setenv("XDG_CONFIG_HOME", filepath.Join(home, ".config"))
-	t.Setenv("MNEMOS_DB_URL", "postgres://u:p@db.invalid/brain")
+	t.Setenv("MNEMOS_DB_URL", "postgres://u:p@db.invalid/brain?sslmode=require")
 	t.Chdir(project)
 	if _, err := mcpRunConfigure(mcpConfigureInput{Project: true, NoSkills: true, Force: true, Hooks: "recall"}); err != nil {
 		t.Fatal(err)

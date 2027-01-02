@@ -51,6 +51,7 @@ confirmed instead with `mnemos registry connect <url> --token <token>`.
   each person.
 - The `llm`, `embed`, `server` and `registry` blocks are each taken whole from one file.
 - In CI, set the address by variable next to its token, or point `MNEMOS_CONFIG` at the file.
+- `init --project` writes no address that would never be used; it says what to set instead.
 
 ### Added
 

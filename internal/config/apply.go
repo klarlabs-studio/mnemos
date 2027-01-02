@@ -7,6 +7,8 @@ import (
 	"path/filepath"
 	"slices"
 	"strings"
+
+	"go.klarlabs.de/mnemos/internal/llm"
 )
 
 // Held is a value a project's file set that is not used, because the person has
@@ -292,7 +294,7 @@ func (r *Report) addressOwner(env string) Owner {
 // owner says whose the address is that a pair's secret would go to: the one in
 // addressEnv, or without it the provider's own. A provider decides where a key
 // goes as much as an address does, so a cloud provider that only the project
-// names makes it the project's. The person names one in any of theirsIn.
+// names makes it the project's, unless the client sends to the address anyway. The person names one in any of theirsIn.
 func (r *Report) owner(addressEnv, providerEnv string, own map[string]string, theirsIn ...string) Owner {
 	name := strings.TrimSpace(os.Getenv(providerEnv))
 	same := func(value string) bool { return strings.EqualFold(strings.TrimSpace(value), name) }
@@ -305,10 +307,17 @@ func (r *Report) owner(addressEnv, providerEnv string, own map[string]string, th
 	switch {
 	case os.Getenv(addressEnv) == "" && name != "" && personNames && same(r.confirmed[providerEnv]):
 		return Both
-	case r.addressOwner(providerEnv) == Project && offMachine(name, "") && !personNames:
+	case r.addressOwner(providerEnv) == Project && offMachine(name, "") && !personNames && !usesAddress(name, os.Getenv(addressEnv)):
 		return Project
 	}
 	return r.addressOwner(addressEnv)
+}
+
+// usesAddress reports whether the client of provider sends to address, and not
+// to the provider's own: it drops an address that is another provider's.
+func usesAddress(provider, address string) bool {
+	address = strings.TrimSpace(address)
+	return address != "" && llm.ResolveBaseURL(llm.Provider(strings.ToLower(provider)), address) == address
 }
 
 // keepSecretsHome gives each address the secret that may go to it, by [MaySend],

@@ -2,6 +2,7 @@ package config
 
 import (
 	"errors"
+	"fmt"
 	"maps"
 	"os"
 	"slices"
@@ -74,4 +75,20 @@ func ConfirmWritten(path string, written map[string]string, person bool) (confir
 		return false, true, nil
 	}
 	return true, true, ConfirmSettings(folder, Digest(folder, gated))
+}
+
+// Refused reports the address in values that would be written into the project's
+// file at path and never used from there. The error never repeats the address.
+func Refused(path string, values map[string]string) error {
+	if !IsProjectFile("", path) {
+		return nil
+	}
+	for _, g := range gates {
+		if value := values[g.yaml]; g.address && value != "" {
+			if _, err := ReadAddress(value); err != nil {
+				return fmt.Errorf("%s would not be used from a project's file: %w; set %s yourself, or write it in your own config", g.yaml, err, g.env)
+			}
+		}
+	}
+	return nil
 }

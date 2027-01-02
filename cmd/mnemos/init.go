@@ -154,6 +154,11 @@ func handleInit(args []string, f Flags) {
 	}
 
 	plan := buildInitPlan(opts)
+	// Before anything is written.
+	if err := config.Refused(plan.configPath, plan.configKV); err != nil {
+		exitWithMnemosError(false, NewUserError("nothing was written: %s", err))
+		return
+	}
 	renderInitPlan(plan)
 
 	if plan.opts.dryRun {
@@ -861,6 +866,9 @@ func mcpRunConfigure(input mcpConfigureInput) (mcpConfigureOutput, error) {
 		opts.hooks = parseHookSelection(input.Hooks)
 	}
 	plan := buildInitPlan(opts)
+	if err := config.Refused(plan.configPath, plan.configKV); err != nil {
+		return mcpConfigureOutput{}, fmt.Errorf("nothing was written: %w", err)
+	}
 	res := applyInitPlan(plan)
 	return mcpConfigureOutput{
 		OK:          !res.fail,
