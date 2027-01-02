@@ -28,6 +28,8 @@ func standIn(t *testing.T, goos, folder string) {
 		wd:       func() (string, error) { return folder, nil },
 		lstat:    func(p string) (os.FileMode, error) { look(p); return 0, nil },
 		readlink: func(p string) (string, error) { look(p); return "", os.ErrInvalid },
+		// Only a name spelling the folder's own is asked about, and it is another here.
+		sameFile: func(_, _ string) bool { return false },
 	}
 }
 

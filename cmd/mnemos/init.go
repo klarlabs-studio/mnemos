@@ -451,6 +451,13 @@ func (r *initResult) warn(format string, a ...any) {
 func applyInitPlan(p initPlan) initResult {
 	var r initResult
 
+	if p.scope == "project" {
+		if err := projectWritable(p); err != nil {
+			r.err("%s", err)
+			return r
+		}
+	}
+
 	// Mode-specific setup: hosted probes the endpoint + registers the remote MCP;
 	// local creates the brain dir, bootstraps the schema, and registers the local
 	// MCP. Both then share the config + hooks steps below.

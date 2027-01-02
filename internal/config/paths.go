@@ -17,15 +17,27 @@ type system struct {
 	wd       func() (string, error)
 	lstat    func(string) (os.FileMode, error)
 	readlink func(string) (string, error)
+	// sameFile asks the volume whether two names are one file; links are not
+	// followed.
+	sameFile func(a, b string) bool
 }
 
-var host = system{goos: runtime.GOOS, wd: os.Getwd, readlink: os.Readlink, lstat: func(path string) (os.FileMode, error) {
+var host = system{goos: runtime.GOOS, wd: os.Getwd, readlink: os.Readlink, sameFile: sameFile, lstat: func(path string) (os.FileMode, error) {
 	info, err := os.Lstat(path)
 	if err != nil {
 		return 0, err
 	}
 	return info.Mode(), nil
 }}
+
+func sameFile(a, b string) bool {
+	first, err := os.Lstat(a)
+	if err != nil {
+		return false
+	}
+	second, err := os.Lstat(b)
+	return err == nil && os.SameFile(first, second)
+}
 
 // resolve walks an absolute path part by part and follows each link where it
 // stands, as the system does, so that ".." leaves the directory a link led to.

@@ -6,6 +6,8 @@ import (
 	"regexp"
 	"slices"
 	"strings"
+
+	"golang.org/x/text/unicode/norm"
 )
 
 var (
@@ -92,7 +94,9 @@ func plainName(name string) bool {
 }
 
 // follow says where path leads and whether that lies within folder, a project's
-// folder with its own links already followed. It looks at nothing but what lies
+// folder with its own links already followed. A link that leaves the folder makes
+// the path outside, also when it comes back: it is then followed to its end all
+// the same, so that a later link of the project is covered. It looks at nothing but what lies
 // in that folder: whatever a project names outside it, a share, a device or a
 // mount among it, is read as text until the person has said yes, and stays as
 // written. A share or a device is not looked at even in a project on one. leads
@@ -136,18 +140,36 @@ func follow(path, folder string) (leads string, within bool) {
 	if !same(root, base) {
 		return path, false
 	}
+	// spelled reports whether at is the folder or a part of the way to it under
+	// another spelling. Only then is a name beside that way asked about.
+	spelled := func(at []string) bool {
+		n := len(at)
+		if n == 0 || n > len(baseParts) || !prefix(at[:n-1], baseParts) ||
+			!strings.EqualFold(norm.NFC.String(at[n-1]), norm.NFC.String(baseParts[n-1])) {
+			return false
+		}
+		return host.sameFile(join(root, at), join(root, baseParts[:n]))
+	}
 	var at []string
+	left := false
 	for links := 0; len(parts) > 0; {
 		part := parts[0]
 		parts = parts[1:]
 		if part == ".." {
 			// What lies before has its links followed already.
+			was := prefix(baseParts, at)
 			at = at[:max(len(at)-1, 0)]
+			left = left || was && !prefix(baseParts, at)
 			continue
 		}
 		at = append(at, part)
 		// The folder and what leads to it are known and not looked at again.
 		if prefix(at, baseParts) {
+			continue
+		}
+		if spelled(at) {
+			// As the folder spells it, from here on.
+			at[len(at)-1] = baseParts[len(at)-1]
 			continue
 		}
 		if !prefix(baseParts, at) {
@@ -170,11 +192,14 @@ func follow(path, folder string) (leads string, within bool) {
 		}
 		if targetRoot != "" {
 			root, at = targetRoot, nil
+			if goos == "darwin" {
+				targetParts = fromSystemAlias(root, targetParts)
+			}
 			if !same(root, base) || goos == "windows" && strings.HasPrefix(root, "//") {
 				return join(root, append(targetParts, parts...)), false
 			}
 		}
 		parts = append(targetParts, parts...)
 	}
-	return join(root, at), prefix(baseParts, at)
+	return join(root, at), prefix(baseParts, at) && !left
 }

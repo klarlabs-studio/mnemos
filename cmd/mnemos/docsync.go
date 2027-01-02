@@ -11,6 +11,7 @@ import (
 	"sort"
 	"strings"
 
+	"go.klarlabs.de/mnemos/internal/config"
 	"go.klarlabs.de/mnemos/internal/domain"
 	"go.klarlabs.de/mnemos/internal/store"
 )
@@ -139,6 +140,9 @@ func syncRepoDocs(ctx context.Context, repoRoot, fileName, brainDSN string) (pat
 	}
 
 	path = filepath.Join(repoRoot, fileName)
+	if lerr := config.CheckProjectFile(repoRoot, fileName); lerr != nil {
+		return path, false, lerr
+	}
 	existing := ""
 	if data, rerr := os.ReadFile(path); rerr == nil { //nolint:gosec // repo-local doc path
 		existing = string(data)
@@ -149,7 +153,8 @@ func syncRepoDocs(ctx context.Context, repoRoot, fileName, brainDSN string) (pat
 		writeDocBaseline(repoRoot, fileName, block)
 		return path, false, nil
 	}
-	if werr := os.WriteFile(path, []byte(updated), 0o644); werr != nil { //nolint:gosec // agent-facing doc, world-readable by design
+	// An agent-facing doc, world-readable by design.
+	if werr := config.WriteProjectFile(repoRoot, fileName, []byte(updated), 0o644); werr != nil {
 		return path, false, werr
 	}
 	// Baseline the stored hash AFTER the write succeeds, so the brief-time
@@ -175,6 +180,10 @@ func ensureRepoGitignore(repoRoot string) {
 		".mnemos/.*.block",
 	}
 	path := filepath.Join(repoRoot, ".gitignore")
+	if err := config.CheckProjectFile(repoRoot, ".gitignore"); err != nil {
+		config.Tell(err)
+		return
+	}
 	existing := ""
 	if data, err := os.ReadFile(path); err == nil { //nolint:gosec // repo-local
 		existing = string(data)
@@ -204,7 +213,7 @@ func ensureRepoGitignore(repoRoot string) {
 	for _, p := range add {
 		b.WriteString(p + "\n")
 	}
-	_ = os.WriteFile(path, []byte(b.String()), 0o644) //nolint:gosec // repo-local ignore file
+	config.Tell(config.WriteProjectFile(repoRoot, ".gitignore", []byte(b.String()), 0o644))
 }
 
 // handleRebuild implements `mnemos rebuild` — reconstruct the gitignored repo
@@ -239,6 +248,14 @@ func handleRebuild(args []string, f Flags) {
 		repoRoot = cwd
 	}
 	docPath := filepath.Join(repoRoot, fileName)
+	if err := config.CheckProjectFile(repoRoot, fileName); err != nil {
+		exitWithMnemosError(f.Verbose, NewUserError("%s", err))
+		return
+	}
+	if err := config.CheckProjectBrain(repoRoot); err != nil {
+		exitWithMnemosError(f.Verbose, NewUserError("%s", err))
+		return
+	}
 	data, err := os.ReadFile(docPath) //nolint:gosec // repo-local doc
 	if err != nil {
 		exitWithMnemosError(f.Verbose, NewUserError("no %s at repo root %s — nothing to rebuild from", fileName, repoRoot))
@@ -304,6 +321,9 @@ func docHashPath(repoRoot, fileName string) string {
 }
 
 func readStoredDocHash(repoRoot, fileName string) string {
+	if config.CheckProjectFile(repoRoot, ".mnemos/."+fileName+".sha") != nil {
+		return ""
+	}
 	data, err := os.ReadFile(docHashPath(repoRoot, fileName)) //nolint:gosec // repo-local state file
 	if err != nil {
 		return ""
@@ -312,7 +332,7 @@ func readStoredDocHash(repoRoot, fileName string) string {
 }
 
 func writeStoredDocHash(repoRoot, fileName, hash string) {
-	_ = os.WriteFile(docHashPath(repoRoot, fileName), []byte(hash+"\n"), 0o644) //nolint:gosec // local state
+	config.Tell(config.WriteProjectFile(repoRoot, ".mnemos/."+fileName+".sha", []byte(hash+"\n"), 0o644))
 }
 
 // docBaselinePath is the sidecar holding the block itself, beside its hash, so
@@ -326,10 +346,13 @@ func docBaselinePath(repoRoot, fileName string) string {
 func writeDocBaseline(repoRoot, fileName, inner string) {
 	inner = strings.TrimSpace(inner)
 	writeStoredDocHash(repoRoot, fileName, blockHash(inner))
-	_ = os.WriteFile(docBaselinePath(repoRoot, fileName), []byte(inner+"\n"), 0o644) //nolint:gosec // local state
+	config.Tell(config.WriteProjectFile(repoRoot, ".mnemos/."+fileName+".block", []byte(inner+"\n"), 0o644))
 }
 
 func readDocBaselineBlock(repoRoot, fileName string) string {
+	if config.CheckProjectFile(repoRoot, ".mnemos/."+fileName+".block") != nil {
+		return ""
+	}
 	data, err := os.ReadFile(docBaselinePath(repoRoot, fileName)) //nolint:gosec // repo-local state file
 	if err != nil {
 		return ""
@@ -388,6 +411,10 @@ func blockBulletsText(inner string) string {
 // (fast, rule-based). It NEVER rewrites the doc, so the human's text is left in
 // place (no data loss). Best-effort / fail-open.
 func syncBackFromDocs(ctx context.Context, repoRoot, fileName, brainDSN string, useLLM bool) {
+	if err := config.CheckProjectFile(repoRoot, fileName); err != nil {
+		config.Tell(err)
+		return
+	}
 	data, err := os.ReadFile(filepath.Join(repoRoot, fileName)) //nolint:gosec // repo-local doc
 	if err != nil {
 		return

@@ -136,7 +136,13 @@ func outsideFile(value, folder string) bool { return !inside(value, folder) }
 // folder, the file the store would open.
 func outsideDatabase(value, folder string) bool {
 	file, ok := localFile(value)
-	return !ok || !inside(file, folder)
+	if !ok {
+		return true
+	}
+	// SQLite opens and creates files beside the database by itself.
+	return slices.ContainsFunc([]string{"", "-wal", "-shm", "-journal"}, func(side string) bool {
+		return !inside(file+side, folder)
+	})
 }
 
 // Digest is what a confirmation covers: the folder, every held-back key with its

@@ -361,8 +361,7 @@ func handleServe(args []string, _ Flags) {
 // It shares the store.Conn and auth verifier with the HTTP surface.
 func startGRPCServer(port int, conn *store.Conn, mem mnemos.Memory, requireTenant, publicReads bool) *grpc.Server {
 	_, projectRoot, _ := findProjectDB()
-	secretPath := auth.DefaultSecretPath(projectRoot)
-	secret, _, err := auth.LoadOrCreateSecret(secretPath)
+	secretPath, secret, _, err := signingSecrets(projectRoot)
 	if err != nil {
 		fmt.Fprintf(os.Stderr, "serve: load JWT secret for gRPC: %v\n", err)
 		os.Exit(int(ExitError))
@@ -435,8 +434,7 @@ func newServerMux(conn *store.Conn) http.Handler {
 // return 503.
 func newServerMuxWithMemory(conn *store.Conn, mem mnemos.Memory, requireTenant, publicReads, metricsPublic bool) http.Handler {
 	_, projectRoot, _ := findProjectDB()
-	secretPath := auth.DefaultSecretPath(projectRoot)
-	secret, created, err := auth.LoadOrCreateSecret(secretPath)
+	secretPath, secret, created, err := signingSecrets(projectRoot)
 	if err != nil {
 		// Secret resolution failing at boot is fatal — without it the
 		// server can't verify any token. Fail loudly so the operator can

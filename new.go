@@ -8,6 +8,7 @@ import (
 	"path/filepath"
 
 	"github.com/felixgeelhaar/chronos/embed"
+	fileconfig "go.klarlabs.de/mnemos/internal/config"
 	"go.klarlabs.de/mnemos/internal/domain"
 	"go.klarlabs.de/mnemos/internal/embedding"
 	"go.klarlabs.de/mnemos/internal/kernel"
@@ -286,8 +287,15 @@ func findProjectDB() (dbPath, projectRoot string, ok bool) {
 	dir := cwd
 	for {
 		candidate := filepath.Join(dir, ".mnemos", "mnemos.db")
-		if _, err := os.Stat(candidate); err == nil {
-			return candidate, dir, true
+		if _, err := os.Lstat(filepath.Dir(candidate)); err == nil {
+			// A database that leads out of the project is not looked at.
+			if err := fileconfig.CheckProjectBrain(dir); err != nil {
+				fileconfig.Tell(err)
+				return "", "", false
+			}
+			if _, err := os.Stat(candidate); err == nil {
+				return candidate, dir, true
+			}
 		}
 		parent := filepath.Dir(dir)
 		if parent == dir || parent == home {

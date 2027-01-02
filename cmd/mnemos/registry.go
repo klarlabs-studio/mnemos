@@ -54,6 +54,12 @@ func loadProjectConfig() (registryConfig, error) {
 	if err != nil {
 		return registryConfig{}, err
 	}
+	if _, root, ok := findProjectDB(); ok {
+		if err := config.CheckProjectFile(root, ".mnemos/"+registryConfigName); err != nil {
+			config.Tell(err)
+			return registryConfig{}, err
+		}
+	}
 	data, err := os.ReadFile(p) //nolint:gosec // G304: project config in user-owned .mnemos directory
 	if err != nil {
 		return registryConfig{}, err
@@ -74,7 +80,8 @@ func saveProjectConfig(cfg registryConfig) (string, error) {
 	if err != nil {
 		return "", fmt.Errorf("encode config: %w", err)
 	}
-	if err := os.WriteFile(p, data, 0o600); err != nil {
+	_, root, _ := findProjectDB()
+	if err := config.WriteProjectFile(root, ".mnemos/"+registryConfigName, data, 0o600); err != nil {
 		return "", fmt.Errorf("write %s: %w", p, err)
 	}
 	return p, nil

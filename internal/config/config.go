@@ -501,7 +501,18 @@ func walkUpForConfig() (string, bool) {
 	dir := cwd
 	for {
 		candidate := filepath.Join(dir, ".mnemos", "mnemos.yaml")
-		if info, err := os.Stat(candidate); err == nil && !info.IsDir() {
+		// The person's own file in their home is no project's.
+		held := error(nil)
+		if dir != home {
+			if held = CheckProjectFile(dir, ".mnemos"); held == nil {
+				held = CheckProjectFile(dir, ".mnemos/mnemos.yaml")
+			}
+		}
+		if held != nil {
+			if _, err := os.Lstat(filepath.Join(dir, ".mnemos")); err == nil {
+				Tell(held)
+			}
+		} else if info, err := os.Stat(candidate); err == nil && !info.IsDir() {
 			return candidate, true
 		}
 		if home != "" && dir == home {

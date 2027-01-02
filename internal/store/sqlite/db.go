@@ -4,6 +4,7 @@ import (
 	"database/sql"
 	"errors"
 	"fmt"
+	"io/fs"
 	"log/slog"
 	"os"
 	"path/filepath"
@@ -15,6 +16,10 @@ import (
 // seedNewBrain, when set, runs before a database file is opened. It is nil in
 // the product; sqlitetest sets it so that tests start from a prepared file.
 var seedNewBrain func(path string) error
+
+// OnNewFile is, when set, told of a database file that opening is about to
+// make.
+var OnNewFile func(path string)
 
 // SeedNewBrainsForTest installs seed for this process and returns a function
 // that removes it again. Only package sqlitetest calls it.
@@ -33,6 +38,12 @@ func open(path string) (*sql.DB, error) {
 
 	if err := os.MkdirAll(filepath.Dir(path), 0o750); err != nil {
 		return nil, fmt.Errorf("create database directory: %w", err)
+	}
+
+	if OnNewFile != nil {
+		if _, err := os.Lstat(path); errors.Is(err, fs.ErrNotExist) {
+			OnNewFile(path)
+		}
 	}
 
 	if seedNewBrain != nil {

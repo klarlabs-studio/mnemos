@@ -102,6 +102,10 @@ func findProjectDBFrom(startDir string) (dbPath, projectRoot string, ok bool) {
 		}
 		candidate := filepath.Join(dir, ".mnemos")
 		if info, err := os.Stat(candidate); err == nil && info.IsDir() {
+			if err := config.CheckProjectBrain(dir); err != nil {
+				config.Tell(err)
+				return "", "", false
+			}
 			return filepath.Join(candidate, "mnemos.db"), dir, true
 		}
 		parent := filepath.Dir(dir)

@@ -10,6 +10,7 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
+	"strings"
 	"time"
 
 	"go.klarlabs.de/mnemos/internal/filelock"
@@ -23,6 +24,12 @@ type TrustList struct {
 	Settings map[string]string `json:"settings,omitempty"`
 	// Addresses are registry addresses confirmed by `registry connect`.
 	Addresses []TrustedAddress `json:"registries,omitempty"`
+	// Files are, per project folder, its files the person allowed to lead out of
+	// it, and where to.
+	Files map[string]map[string]string `json:"files,omitempty"`
+	// Made are files mnemos made on this machine, or the person confirmed: the
+	// path, and the hash of the content where that counts.
+	Made map[string]string `json:"made,omitempty"`
 }
 
 // TrustedAddress is one registry address for one project.
@@ -117,6 +124,12 @@ func Revoke(project string) error {
 	return changeTrust(func(l *TrustList) {
 		p := RealPath(project)
 		delete(l.Settings, p)
+		delete(l.Files, p)
+		for path := range l.Made {
+			if strings.HasPrefix(path, p+string(filepath.Separator)) {
+				delete(l.Made, path)
+			}
+		}
 		l.Addresses = slices.DeleteFunc(l.Addresses, func(a TrustedAddress) bool { return a.Project == p })
 	})
 }

@@ -1,6 +1,7 @@
 package main
 
 import (
+	"crypto/sha256"
 	"encoding/hex"
 	"fmt"
 	"io"
@@ -89,13 +90,25 @@ func handleProjectTrust(args []string) {
 		revokeTrust(report)
 		return
 	}
-	if !report.Project || len(report.Gated) == 0 {
-		fmt.Println("Nothing to confirm: no project file here sets anything that waits for you.")
+	root, _ := projectHere()
+	var files []pending
+	if root != "" {
+		files = projectPending(root)
+	}
+	settings := report.Project && len(report.Gated) > 0
+	if !settings && len(files) == 0 {
+		fmt.Println("Nothing to confirm: nothing in this project waits for you.")
 		return
 	}
-	code := report.Digest[:codeLength]
+	code := trustCodeFor(report, files)
 	if len(args) == 0 {
-		showGated(report, code)
+		if settings {
+			showGated(report, code)
+		}
+		showPending(root, files)
+		if !settings {
+			fmt.Println("To allow exactly this, run: mnemos trust " + code)
+		}
 		return
 	}
 	if why := noPerson(); why != "" {
@@ -103,14 +116,69 @@ func handleProjectTrust(args []string) {
 		return
 	}
 	if args[0] != code {
-		exitWithMnemosError(false, NewUserError("that code does not match what %s says now; run `mnemos trust` and read it again", config.Visible(report.Path)))
+		exitWithMnemosError(false, NewUserError("that code does not match what this project says now; run `mnemos trust` and read it again"))
 		return
 	}
-	if err := config.ConfirmSettings(report.Folder, report.Digest); err != nil {
-		exitWithMnemosError(false, NewSystemError(err, "confirm"))
+	folder := report.Folder
+	if settings {
+		if err := config.ConfirmSettings(folder, report.Digest); err != nil {
+			exitWithMnemosError(false, NewSystemError(err, "confirm"))
+			return
+		}
+	}
+	if len(files) > 0 {
+		folder = config.RealPath(root)
+		if err := confirmPending(root, files); err != nil {
+			exitWithMnemosError(false, NewSystemError(err, "confirm"))
+			return
+		}
+	}
+	fmt.Println("Confirmed for " + config.Visible(folder) + ".")
+}
+
+// trustCodeFor is the code that stands for exactly what is shown.
+func trustCodeFor(report config.Report, files []pending) string {
+	if len(files) == 0 {
+		return report.Digest[:codeLength]
+	}
+	h := sha256.New()
+	_, _ = fmt.Fprintf(h, "%q", report.Digest)
+	for _, f := range files {
+		_, _ = fmt.Fprintf(h, "%q %q %t %q", f.Name, f.Leads, f.server, f.content)
+	}
+	return hex.EncodeToString(h.Sum(nil))[:codeLength]
+}
+
+// showPending prints the files that wait.
+func showPending(root string, files []pending) {
+	if len(files) == 0 {
 		return
 	}
-	fmt.Println("Confirmed for " + config.Visible(report.Folder) + ".")
+	fmt.Println("Files of the project in " + config.Visible(config.RealPath(root)) + " that are not used:")
+	for _, f := range files {
+		fmt.Printf("  %s %s\n", config.Visible(f.Name), f.Why)
+		if !f.server && f.Leads != "" {
+			fmt.Printf("      leads to: %s\n", config.Visible(f.Leads))
+		}
+	}
+}
+
+// confirmPending notes the yes for each.
+func confirmPending(root string, files []pending) error {
+	var links []config.Waiting
+	for _, f := range files {
+		if f.server {
+			if err := config.NoteMadeHere(f.path, f.content); err != nil {
+				return err
+			}
+			continue
+		}
+		links = append(links, f.Waiting)
+	}
+	if len(links) == 0 {
+		return nil
+	}
+	return config.ConfirmFiles(root, links)
 }
 
 // showGated prints what confirming would allow. It changes nothing.
@@ -177,6 +245,9 @@ func revokeTrust(report config.Report) {
 // servingOpen says why no server starts: a setting that keeps it closed waits
 // for the person.
 func servingOpen() error {
+	if err := serverFilesWaiting(); err != nil {
+		return err
+	}
 	report := config.Loaded()
 	opened := report.Opened()
 	if len(opened) == 0 {

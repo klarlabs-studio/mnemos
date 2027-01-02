@@ -23,6 +23,15 @@ the hooks `init` installs are the same as in 0.145.0.
   there is protected. Affected: 0.5.0 to 0.145.0 (`config.json`), 0.77.0 to 0.145.0 (`mnemos.yaml`).
   If such a folder named a server you do not know, replace the tokens and keys you had set.
 
+- **A project's folder could make Mnemos write over files outside it.** Files Mnemos opens or writes by
+  itself in a project were followed wherever they led, so a folder you did not write could have a file of
+  yours overwritten, with text it supplied, when a session started there. Affected: 0.82.0 to 0.145.0,
+  with supplied text from 0.133.0. If you started sessions in such a folder, check your shell start-up
+  files and other files that are run.
+
+- **A server took its keys and users from whatever the project folder held.** `serve` and `mcp --http`
+  used a project's `jwt-secret` and database as found.
+
 ### Upgrading
 
 **The one command:** at a terminal in each project whose `.mnemos/mnemos.yaml` sets where data goes or
@@ -32,6 +41,11 @@ confirmed instead with `mnemos registry connect <url> --token <token>`.
 
 **What stops at the next start, until you confirm**
 
+- A file of a project that leads out of it (`.mnemos` or a file in it, by a link) is not used. `mnemos
+  trust` shows where it leads. An `AGENTS.md` or project document that leads out is not read at all.
+- `serve` and `mcp --http` in a project with its own database or `jwt-secret` need `mnemos trust` once
+  after this upgrade, also where Mnemos made them: before, nothing recorded that. The same holds for
+  token commands with a project's `jwt-secret`.
 - Hooks and commands use your own brain, server and models instead of the project's. A command prints
   one line saying so; your editor may not show a hook's, so run `mnemos doctor` in the project.
 - `serve` and `mcp --http` do not start while one of these waits: `db.url`, the TLS and client CA

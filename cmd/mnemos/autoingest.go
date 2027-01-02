@@ -10,6 +10,7 @@ import (
 	"strings"
 	"time"
 
+	"go.klarlabs.de/mnemos/internal/config"
 	"go.klarlabs.de/mnemos/internal/domain"
 	"go.klarlabs.de/mnemos/internal/embedding"
 	"go.klarlabs.de/mnemos/internal/govwrite"
@@ -73,7 +74,16 @@ func discoverProjectDocs(root string) []string {
 	seen := make(map[string]struct{})
 	var paths []string
 
+	// What leads out of the project is not looked into.
+	inProject := func(p string) bool {
+		rel, err := filepath.Rel(root, p)
+		return err == nil && config.CheckProjectFile(root, filepath.ToSlash(rel)) == nil
+	}
+
 	add := func(p string) {
+		if !inProject(p) {
+			return
+		}
 		abs, err := filepath.Abs(p)
 		if err != nil {
 			return
@@ -103,6 +113,9 @@ func discoverProjectDocs(root string) []string {
 
 	for _, sub := range docDirs {
 		dir := filepath.Join(root, sub)
+		if !inProject(dir) {
+			continue
+		}
 		entries, err := os.ReadDir(dir)
 		if err != nil {
 			continue
@@ -119,6 +132,9 @@ func discoverProjectDocs(root string) []string {
 
 	for _, sub := range adrSubDirs {
 		dir := filepath.Join(root, sub)
+		if !inProject(dir) {
+			continue
+		}
 		_ = filepath.WalkDir(dir, func(path string, d os.DirEntry, err error) error {
 			if err != nil {
 				return nil

@@ -28,7 +28,7 @@ func FuzzPlainAddressIsReadAlike(f *testing.F) {
 		}
 		if file, local := read["file"]; local {
 			opened, _, _ := strings.Cut(strings.TrimPrefix(driverDSN, "file:"), "?")
-			if !strings.HasPrefix(driverDSN, "file:") || file != config.RealPath(opened) {
+			if !strings.HasPrefix(driverDSN, "file:") || file != opened {
 				t.Fatalf("%q: shown as %v, opened as %q", raw, parts, driverDSN)
 			}
 			return

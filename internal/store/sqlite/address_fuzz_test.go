@@ -21,7 +21,7 @@ func FuzzPlainAddressIsReadAlike(f *testing.F) {
 		if err != nil {
 			return // the store opens nothing
 		}
-		if len(parts) != 1 || parts[0].Value != config.RealPath(parsed.Path) {
+		if len(parts) != 1 || parts[0].Value != parsed.Path {
 			t.Fatalf("%q: shown as %v, opened as %q", raw, parts, parsed.Path)
 		}
 	})

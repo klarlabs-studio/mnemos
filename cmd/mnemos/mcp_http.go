@@ -111,8 +111,7 @@ func serveMCPHTTP(ctx context.Context, srv *mcp.Server, addr string, requireAuth
 // `mnemos serve` authenticates its gRPC surface.
 func buildMCPVerifier(ctx context.Context) (*auth.Verifier, error) {
 	_, projectRoot, _ := findProjectDB()
-	secretPath := auth.DefaultSecretPath(projectRoot)
-	secret, _, err := auth.LoadOrCreateSecret(secretPath)
+	secretPath, secret, _, err := signingSecrets(projectRoot)
 	if err != nil {
 		return nil, fmt.Errorf("load signing secret: %w", err)
 	}
