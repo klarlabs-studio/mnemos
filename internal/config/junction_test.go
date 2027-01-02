@@ -2,6 +2,7 @@ package config
 
 import (
 	"errors"
+	"fmt"
 	"os"
 	"strings"
 	"testing"
@@ -39,7 +40,7 @@ func TestEveryKindOfLinkIsReadAsALink(t *testing.T) {
 		"C:/proj/out": `D:\mine`, "C:/proj/in": `C:\proj\sub`, "C:/proj/volume": `\\?\Volume{1}\x`,
 		"C:/proj/closed": "", "C:/proj/sub/deeper": `D:\mine`,
 	}
-	for _, mode := range []os.FileMode{os.ModeSymlink, os.ModeIrregular, os.ModeIrregular | os.ModeDir} {
+	for _, mode := range []os.FileMode{os.ModeSymlink, os.ModeIrregular} {
 		reparse(t, mode, names)
 		for path, want := range map[string]bool{
 			`C:\proj\a.db`: true, `C:\proj\sub\a.db`: true, `C:\proj\in\a.db`: true,
@@ -69,5 +70,32 @@ func TestWhatCannotBeReadIsOutside(t *testing.T) {
 		if inside(`C:\proj\odd`, `C:\proj`) {
 			t.Errorf("%v counts as inside", mode)
 		}
+	}
+}
+
+// A path that cannot be followed to its end lies in no folder: more links in a
+// row than are walked, or a name that cannot be read.
+func TestWhatCannotBeFollowedIsNotInside(t *testing.T) {
+	names := map[string]string{"C:/proj/closed": "", "C:/proj/out": `D:\mine`}
+	for i := range maxLinks + 1 {
+		names[fmt.Sprintf("C:/proj/j%d", i)] = fmt.Sprintf(`C:\proj\j%d`, i+1)
+	}
+	reparse(t, os.ModeIrregular, names)
+	for path, want := range map[string]bool{
+		`C:\proj\a`: true, `C:\proj\j2\a`: true,
+		`C:\proj\j0\a`: false, `C:\proj\closed\a`: false, `C:\proj\out\a`: false,
+	} {
+		if got, ok := ResolveInside(path, `C:\proj`); ok != want {
+			t.Errorf("ResolveInside(%q) = %q, %v, want %v", path, got, ok, want)
+		}
+	}
+}
+
+// Windows marks a folder that is no stand-in for another place as a folder, also
+// where it is irregular: a cloud folder. What lies in it is inside.
+func TestACloudFolderIsAFolder(t *testing.T) {
+	reparse(t, os.ModeIrregular|os.ModeDir, map[string]string{"C:/proj/cloud": ""})
+	if !inside(`C:\proj\cloud\a.db`, `C:\proj`) {
+		t.Error("what lies in a cloud folder counts as outside")
 	}
 }

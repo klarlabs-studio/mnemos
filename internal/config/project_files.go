@@ -145,7 +145,7 @@ func HasProject(dir string) bool {
 	switch {
 	case err != nil:
 		return false
-	case info.Mode()&os.ModeType == os.ModeDir:
+	case info.IsDir():
 		return true
 	case info.Mode().IsRegular():
 		return false

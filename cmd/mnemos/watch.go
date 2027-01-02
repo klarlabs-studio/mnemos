@@ -112,12 +112,12 @@ func canonicalDir(dir string) string {
 	if err != nil {
 		return ""
 	}
-	resolved, err := filepath.EvalSymlinks(abs)
+	// Junctions first: on Windows EvalSymlinks fails on a path through one.
+	resolved, err := filepath.EvalSymlinks(config.RealPath(abs))
 	if err != nil {
 		return abs
 	}
-	// EvalSymlinks does not follow a Windows junction; RealPath does.
-	return config.RealPath(resolved)
+	return resolved
 }
 
 // resolveWatchPath turns a caller-supplied path into the canonical path the
@@ -136,17 +136,15 @@ func resolveWatchPath(root, path string) (string, error) {
 		return "", fmt.Errorf("resolve path: %w", err)
 	}
 	// EvalSymlinks requires the file to exist. It must: Add hashes the file
-	// immediately, so a non-existent path is an error either way.
-	resolved, err := filepath.EvalSymlinks(abs)
+	// immediately, so a non-existent path is an error either way. Junctions are
+	// followed first: on Windows EvalSymlinks fails on a path through one.
+	resolved, err := filepath.EvalSymlinks(config.RealPath(abs))
 	if err != nil {
 		return "", fmt.Errorf("resolve path: %w", err)
 	}
-	resolved = config.RealPath(resolved)
-	rel, err := filepath.Rel(root, resolved)
-	if err != nil {
-		return "", fmt.Errorf("%w (%s)", errWatchOutsideRoot, root)
-	}
-	if rel == ".." || strings.HasPrefix(rel, ".."+string(filepath.Separator)) || filepath.IsAbs(rel) {
+	// And asked again what can be followed to its end: anything else is refused.
+	resolved, within := config.ResolveInside(resolved, root)
+	if !within {
 		return "", fmt.Errorf("%w (%s)", errWatchOutsideRoot, root)
 	}
 	return resolved, nil

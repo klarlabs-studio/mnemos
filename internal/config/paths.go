@@ -31,10 +31,14 @@ var host = system{goos: runtime.GOOS, wd: os.Getwd, readlink: os.Readlink, sameF
 }}
 
 // linkLike reports whether a name is neither an ordinary file nor a folder. Every
-// such name is read as a link: Windows gives a junction no link mode.
+// such name is read as a link: Windows gives a junction no link mode. A folder
+// that stands for no other place is marked a folder, also where it is irregular,
+// as a cloud folder is; a link or a junction is never marked so.
 func linkLike(mode os.FileMode) bool {
-	kind := mode & os.ModeType
-	return kind != 0 && kind != os.ModeDir
+	if mode&os.ModeSymlink != 0 {
+		return true
+	}
+	return mode&os.ModeDir == 0 && mode&os.ModeType != 0
 }
 
 func sameFile(a, b string) bool {
@@ -117,4 +121,13 @@ func Leads(path, folder string) (leads string, within bool) { return follow(path
 func LeadsTo(path, folder string) string {
 	leads, _ := follow(path, folder)
 	return leads
+}
+
+// ResolveInside follows what is left to follow of path and reports whether it
+// lies in folder, whose own links are followed already. It is false also where
+// that cannot be told: a link in a circle, more links than are walked, or a name
+// that cannot be read.
+func ResolveInside(path, folder string) (string, bool) {
+	leads, within := follow(path, folder)
+	return leads, within && leads != ""
 }
