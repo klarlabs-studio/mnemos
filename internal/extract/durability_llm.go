@@ -7,6 +7,7 @@ import (
 	"strings"
 
 	"go.klarlabs.de/mnemos/internal/llm"
+	"go.klarlabs.de/mnemos/internal/modelcall"
 )
 
 // LLM-backed durability classification (ADR 0023).
@@ -121,7 +122,7 @@ func classifyDurabilityBatch(ctx context.Context, client llm.Client, texts []str
 		// index the model reports after it.
 		fmt.Fprintf(&b, "%d. %s\n", i, strings.ReplaceAll(strings.TrimSpace(t), "\n", " "))
 	}
-	resp, err := client.Complete(ctx, []llm.Message{{Role: llm.RoleUser, Content: b.String()}})
+	resp, err := client.Complete(modelcall.WithCaller(ctx, "durability"), []llm.Message{{Role: llm.RoleUser, Content: b.String()}})
 	if err != nil {
 		return out // all Unknown
 	}

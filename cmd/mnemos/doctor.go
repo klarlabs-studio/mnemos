@@ -9,6 +9,7 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"time"
 
 	"go.klarlabs.de/mnemos/internal/auth"
 	"go.klarlabs.de/mnemos/internal/store"
@@ -111,6 +112,9 @@ func runDoctorChecks(ctx context.Context) healthCheckResult {
 		probeNarrationJudge(ctx),
 		probeEmbedding(ctx),
 	)
+	if check, present := probeModelCalls(time.Now()); present {
+		checks = append(checks, check)
+	}
 
 	healthy := true
 	for _, c := range checks {

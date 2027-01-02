@@ -35,6 +35,7 @@ import (
 
 	"go.klarlabs.de/mnemos/internal/extract"
 	"go.klarlabs.de/mnemos/internal/llm"
+	"go.klarlabs.de/mnemos/internal/modelcall"
 )
 
 // PromptVersion names the judge prompt. It is part of every cached verdict and
@@ -170,7 +171,7 @@ func (j *Judge) classifyBatch(ctx context.Context, texts []string) ([]Verdict, e
 	for i, t := range texts {
 		fmt.Fprintf(&b, "%d. %s\n", i+1, strings.Join(strings.Fields(t), " "))
 	}
-	resp, err := j.client.Complete(ctx, []llm.Message{
+	resp, err := j.client.Complete(modelcall.WithCaller(ctx, "narration"), []llm.Message{
 		{Role: llm.RoleSystem, Content: Prompt},
 		{Role: llm.RoleUser, Content: b.String()},
 	})

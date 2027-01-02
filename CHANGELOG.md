@@ -10,6 +10,11 @@ notable changes.
 
 ### Added
 
+- **Every model call is recorded (#680).** Caller, model, sizes, duration and how it ended, never its
+  text, in `~/.local/state/mnemos/model-calls.jsonl`; `mnemos doctor` shows the last day by caller and
+  warns when a caller gives up on a quarter of them. `log.model_calls: off` switches it off. Nothing else
+  changes, and a program using the Go library writes nothing.
+
 - **`mnemos decision link --suggest [<id>]` finds links in a decision's text (#633).** It reads GitHub
   addresses, `owner/repo#n` and `owner/repo@<commit>`, and stores them as `suggested`: a search leaves them
   out unless asked, and `decision link` confirms one. A bare `#12` names no repository and is only listed.

@@ -203,6 +203,10 @@ log:
   # health degradation, promotion, the axi write-audit. One of trace|debug|info|warn|
   # error (default info). Set to warn to keep only degradation/anomaly logs.
   level:               # MNEMOS_LOG_LEVEL (default info)
+  # Record each call to a model: caller, model, sizes, duration and how it
+  # ended, never its text. Read by `mnemos doctor`. Kept in
+  # $XDG_STATE_HOME/mnemos/model-calls.jsonl (default ~/.local/state).
+  model_calls:         # MNEMOS_LOG_MODEL_CALLS (default on; off to switch off)
 
 # Read-time precedence when a federated read (global brain + tenant/repo brain)
 # surfaces the same topic from both tiers (ADR 0011 Phase C). One of:

@@ -32,6 +32,7 @@ import (
 	"go.klarlabs.de/mnemos/internal/govwrite"
 	"go.klarlabs.de/mnemos/internal/kernel"
 	"go.klarlabs.de/mnemos/internal/llm"
+	"go.klarlabs.de/mnemos/internal/modelcall"
 	"go.klarlabs.de/mnemos/internal/pipeline"
 	"go.klarlabs.de/mnemos/internal/plasticity"
 	"go.klarlabs.de/mnemos/internal/ports"
@@ -948,7 +949,7 @@ func (m *memory) embedAsync(entityID, entityType, text string) {
 		}
 		ctx, cancel := context.WithTimeout(parent, 30*time.Second)
 		defer cancel()
-		vectors, err := embedder.Embed(ctx, []string{text})
+		vectors, err := embedder.Embed(modelcall.WithCaller(ctx, "indexing"), []string{text})
 		if err != nil || len(vectors) == 0 || len(vectors[0]) == 0 {
 			if err == nil {
 				err = errors.New("embedder returned no vector")

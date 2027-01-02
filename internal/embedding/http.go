@@ -6,6 +6,8 @@ import (
 	"os"
 	"strings"
 	"time"
+
+	"go.klarlabs.de/mnemos/internal/modelcall"
 )
 
 // defaultEmbeddingTimeout bounds a single embedding call when
@@ -26,8 +28,8 @@ func Timeout() time.Duration {
 // defaultEmbeddingHTTPClient returns an http.Client with the configured
 // per-request timeout baked in. Use from every provider constructor so
 // no embedder ever runs with the zero-value timeout.
-func defaultEmbeddingHTTPClient() *http.Client {
-	return &http.Client{Timeout: Timeout()}
+func defaultEmbeddingHTTPClient(provider, model string) *http.Client {
+	return &http.Client{Timeout: Timeout(), Transport: modelcall.Transport(modelcall.Embedding, provider, model, nil)}
 }
 
 func envDuration(envVar string, def time.Duration) time.Duration {

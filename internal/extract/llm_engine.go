@@ -19,6 +19,7 @@ import (
 	"go.klarlabs.de/mnemos/internal/clock"
 	"go.klarlabs.de/mnemos/internal/domain"
 	"go.klarlabs.de/mnemos/internal/llm"
+	"go.klarlabs.de/mnemos/internal/modelcall"
 )
 
 // TokenUsage reports the input/output token counts a successful LLM
@@ -250,7 +251,7 @@ func (e LLMEngine) extractBatch(ctx context.Context, b promptBatch, usage *Token
 	})
 
 	resp, err := retrier.Execute(bctx, func(ctx context.Context) (llm.Response, error) {
-		return e.client.Complete(ctx, messages)
+		return e.client.Complete(modelcall.WithCaller(ctx, "extraction"), messages)
 	})
 	if err != nil {
 		reason := "llm_error"

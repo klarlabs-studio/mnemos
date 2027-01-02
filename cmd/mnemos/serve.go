@@ -32,6 +32,7 @@ import (
 	"go.klarlabs.de/mnemos/internal/incident"
 	"go.klarlabs.de/mnemos/internal/kbmetrics"
 	markdownpkg "go.klarlabs.de/mnemos/internal/markdown"
+	"go.klarlabs.de/mnemos/internal/modelcall"
 	"go.klarlabs.de/mnemos/internal/page"
 	"go.klarlabs.de/mnemos/internal/ports"
 	"go.klarlabs.de/mnemos/internal/query"
@@ -1280,7 +1281,7 @@ func semanticSearchClaimsHandler(conn *store.Conn, w http.ResponseWriter, r *htt
 		return
 	}
 
-	vectors, err := embedder.Embed(ctx, []string{similarTo})
+	vectors, err := embedder.Embed(modelcall.WithCaller(ctx, "search"), []string{similarTo})
 	if err != nil {
 		writeInternalError(w, "embed query", err)
 		return

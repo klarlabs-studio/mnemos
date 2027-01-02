@@ -26,6 +26,7 @@ import (
 	"go.klarlabs.de/mnemos/internal/ingest"
 	"go.klarlabs.de/mnemos/internal/kbmetrics"
 	"go.klarlabs.de/mnemos/internal/llm"
+	"go.klarlabs.de/mnemos/internal/modelcall"
 	"go.klarlabs.de/mnemos/internal/parser"
 	"go.klarlabs.de/mnemos/internal/pipeline"
 	"go.klarlabs.de/mnemos/internal/ports"
@@ -2759,7 +2760,7 @@ func mcpRunSearchMemory(ctx context.Context, input mcpSearchMemoryInput) (mcpSea
 		return mcpSearchMemoryOutput{Hits: []mcpSearchMemoryHit{}}, nil
 	}
 
-	vectors, err := embedder.Embed(ctx, []string{q})
+	vectors, err := embedder.Embed(modelcall.WithCaller(ctx, "search"), []string{q})
 	if err != nil {
 		return mcpSearchMemoryOutput{}, fmt.Errorf("embed query: %w", err)
 	}

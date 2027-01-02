@@ -6,6 +6,7 @@ import (
 	"sync"
 
 	"go.klarlabs.de/mnemos/internal/embedding"
+	"go.klarlabs.de/mnemos/internal/modelcall"
 	"go.klarlabs.de/mnemos/internal/ports"
 )
 
@@ -85,7 +86,7 @@ func (e Engine) questionVector(ctx context.Context, question string) ([]float32,
 // embedQuestion is the uncached call. It normalises "provider returned no
 // vectors" into an error so callers have one failure shape to handle.
 func (e Engine) embedQuestion(ctx context.Context, question string) ([]float32, error) {
-	vectors, err := e.embedClient.Embed(ctx, []string{question})
+	vectors, err := e.embedClient.Embed(modelcall.WithCaller(ctx, "recall"), []string{question})
 	if err != nil {
 		return nil, err
 	}

@@ -7,6 +7,8 @@ import (
 	"os"
 	"strings"
 	"time"
+
+	"go.klarlabs.de/mnemos/internal/modelcall"
 )
 
 // closeBody closes an io.ReadCloser (typically http.Response.Body),
@@ -35,8 +37,8 @@ func Timeout() time.Duration {
 // defaultLLMHTTPClient returns an http.Client with the configured
 // per-request timeout. The ctx passed through Complete still bounds the
 // logical operation; this timeout is the transport-level floor.
-func defaultLLMHTTPClient() *http.Client {
-	return &http.Client{Timeout: Timeout()}
+func defaultLLMHTTPClient(provider, model string) *http.Client {
+	return &http.Client{Timeout: Timeout(), Transport: modelcall.Transport(modelcall.Chat, provider, model, nil)}
 }
 
 // envDuration parses a duration from envVar, falling back to def when

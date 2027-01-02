@@ -9,6 +9,7 @@ import (
 
 	"go.klarlabs.de/mnemos/internal/domain"
 	"go.klarlabs.de/mnemos/internal/llm"
+	"go.klarlabs.de/mnemos/internal/modelcall"
 )
 
 // DetectCausalLLM augments DetectCausal with an LLM disambiguation
@@ -132,7 +133,7 @@ State change time: %s`,
 		formatTimeOrUnknown(claimEffectiveTime(action)),
 		formatTimeOrUnknown(claimEffectiveTime(effect)),
 	)
-	resp, err := client.Complete(ctx, []llm.Message{
+	resp, err := client.Complete(modelcall.WithCaller(ctx, "causal"), []llm.Message{
 		{Role: llm.RoleSystem, Content: causalSystemPrompt},
 		{Role: llm.RoleUser, Content: user},
 	})
