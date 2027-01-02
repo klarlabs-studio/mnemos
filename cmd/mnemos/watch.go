@@ -12,6 +12,7 @@ import (
 	"sync"
 	"time"
 
+	"go.klarlabs.de/mnemos/internal/config"
 	"go.klarlabs.de/mnemos/internal/domain"
 	"go.klarlabs.de/mnemos/internal/govwrite"
 	"go.klarlabs.de/mnemos/internal/ingest"
@@ -115,7 +116,8 @@ func canonicalDir(dir string) string {
 	if err != nil {
 		return abs
 	}
-	return resolved
+	// EvalSymlinks does not follow a Windows junction; RealPath does.
+	return config.RealPath(resolved)
 }
 
 // resolveWatchPath turns a caller-supplied path into the canonical path the
@@ -139,6 +141,7 @@ func resolveWatchPath(root, path string) (string, error) {
 	if err != nil {
 		return "", fmt.Errorf("resolve path: %w", err)
 	}
+	resolved = config.RealPath(resolved)
 	rel, err := filepath.Rel(root, resolved)
 	if err != nil {
 		return "", fmt.Errorf("%w (%s)", errWatchOutsideRoot, root)

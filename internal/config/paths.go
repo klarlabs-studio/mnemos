@@ -30,6 +30,13 @@ var host = system{goos: runtime.GOOS, wd: os.Getwd, readlink: os.Readlink, sameF
 	return info.Mode(), nil
 }}
 
+// linkLike reports whether a name is neither an ordinary file nor a folder. Every
+// such name is read as a link: Windows gives a junction no link mode.
+func linkLike(mode os.FileMode) bool {
+	kind := mode & os.ModeType
+	return kind != 0 && kind != os.ModeDir
+}
+
 func sameFile(a, b string) bool {
 	first, err := os.Lstat(a)
 	if err != nil {
@@ -58,12 +65,16 @@ func resolve(path string) (string, bool) {
 		}
 		next := filepath.Join(at, part)
 		mode, err := host.lstat(next)
-		if err != nil || mode&os.ModeSymlink == 0 {
+		if err != nil || !linkLike(mode) {
 			at = next
 			continue
 		}
 		links++
 		target, err := host.readlink(next)
+		if err != nil && mode&os.ModeSymlink == 0 {
+			at = next // not a link after all: the name is all there is
+			continue
+		}
 		if err != nil || links > maxLinks {
 			return "", false
 		}

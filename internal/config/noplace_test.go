@@ -13,6 +13,7 @@ func TestTrustList_NeedsAPlaceOfThePersons(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			project := t.TempDir()
 			t.Setenv("HOME", "")
+			t.Setenv("USERPROFILE", "") // the home folder on Windows
 			t.Setenv("XDG_CONFIG_HOME", xdg)
 			t.Setenv(EnvConfigPath, "")
 			t.Setenv("MNEMOS_URL", "")

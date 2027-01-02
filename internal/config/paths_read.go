@@ -177,11 +177,15 @@ func follow(path, folder string) (leads string, within bool) {
 		}
 		next := join(root, at)
 		mode, err := host.lstat(next)
-		if err != nil || mode&os.ModeSymlink == 0 {
+		if err != nil || !linkLike(mode) {
 			continue
 		}
 		links++
 		target, err := host.readlink(next)
+		if err != nil && mode&os.ModeSymlink == 0 {
+			// What cannot be read is outside, as written.
+			return join(root, append(at, parts...)), false
+		}
 		if err != nil || links > maxLinks {
 			return "", false
 		}

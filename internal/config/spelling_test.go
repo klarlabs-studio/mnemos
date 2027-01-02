@@ -70,7 +70,8 @@ func TestAnotherSpellingIsAskedOfTheVolume(t *testing.T) {
 			t.Errorf("%s counts as inside", path)
 		}
 	}
-	if got := strings.Join(asked, ", "); got != "/work/Proj /work/proj, /Work /work" {
+	// The names are asked of the volume with the host's separator.
+	if got := filepath.ToSlash(strings.Join(asked, ", ")); got != "/work/Proj /work/proj, /Work /work" {
 		t.Errorf("asked %q", got)
 	}
 }

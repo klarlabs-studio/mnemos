@@ -145,9 +145,9 @@ func HasProject(dir string) bool {
 	switch {
 	case err != nil:
 		return false
-	case info.IsDir():
+	case info.Mode()&os.ModeType == os.ModeDir:
 		return true
-	case info.Mode()&os.ModeSymlink == 0:
+	case info.Mode().IsRegular():
 		return false
 	}
 	var waiting *Waiting
