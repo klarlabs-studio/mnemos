@@ -3,6 +3,7 @@ package config
 import (
 	"os"
 	"path/filepath"
+	"slices"
 	"testing"
 )
 
@@ -161,5 +162,36 @@ func TestApply_ABlockComesFromOneFile(t *testing.T) {
 		if got := os.Getenv(name); got != want {
 			t.Errorf("%s = %q, want %q", name, got, want)
 		}
+	}
+}
+
+// Where the person and the project name the same provider, its address is both
+// of theirs; whatever key is taken out is named.
+func TestApply_BothNameTheProvider(t *testing.T) {
+	const project = "llm:\n  provider: openai\n  api_key: theirs\n"
+	const names = "llm:\n  provider: OpenAI\n"
+	for _, tc := range []struct {
+		name, own string
+		env       map[string]string
+		key       string
+		withheld  bool
+	}{
+		{"in the person's file", names, nil, "theirs", false},
+		{"in the person's variable", "", map[string]string{"MNEMOS_LLM_PROVIDER": "openai"}, "theirs", false},
+		{"with a key of the person's", names + "  api_key: own\n", nil, "own", false},
+		{"with the person's own address", "", map[string]string{"MNEMOS_LLM_PROVIDER": "openai", "MNEMOS_LLM_BASE_URL": "https://mine.invalid"}, "", true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			report := confirmedProject(t, project, tc.own, tc.env)
+			if got := os.Getenv("MNEMOS_LLM_API_KEY"); got != tc.key {
+				t.Errorf("key %q, want %q", got, tc.key)
+			}
+			if got := slices.Contains(report.Withheld, "MNEMOS_LLM_API_KEY"); got != tc.withheld {
+				t.Errorf("named as withheld: %v, want %v (%v)", got, tc.withheld, report.Withheld)
+			}
+			if tc.key != "" && !LLMKeyMayEmbed() {
+				t.Error("the key in use does not serve the embedding")
+			}
+		})
 	}
 }

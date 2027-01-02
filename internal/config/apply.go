@@ -31,8 +31,8 @@ type Report struct {
 	// Digest what confirming them would cover. Held are the ones not used.
 	Gated, Held []Held
 	Digest      string
-	// Secrets the person holds that were taken out of this run, because the
-	// address they would go to was named by the project.
+	// Secrets taken out of this run, because they may not go to the address in
+	// use.
 	Withheld []string
 	// Explicit is the file given with --config, as an absolute path.
 	Explicit string
@@ -250,21 +250,26 @@ func (r *Report) addressOwner(env string) Owner {
 	return Person
 }
 
-// providerOfProject reports whether a project's file named the cloud provider in
-// env and the person names it in none of theirsIn. A provider decides where a
-// key goes as much as an address does.
-func (r *Report) providerOfProject(env string, own map[string]string, theirsIn ...string) bool {
-	name := os.Getenv(env)
-	if r.addressOwner(env) != Project || !offMachine(name, "") {
-		return false
-	}
-	return !slices.ContainsFunc(theirsIn, func(e string) bool {
-		value := own[e]
+// owner says whose the address is that a pair's secret would go to: the one in
+// addressEnv, or without it the provider's own. A provider decides where a key
+// goes as much as an address does, so a cloud provider that only the project
+// names makes it the project's. The person names one in any of theirsIn.
+func (r *Report) owner(addressEnv, providerEnv string, own map[string]string, theirsIn ...string) Owner {
+	name := strings.TrimSpace(os.Getenv(providerEnv))
+	same := func(value string) bool { return strings.EqualFold(strings.TrimSpace(value), name) }
+	personNames := slices.ContainsFunc(theirsIn, func(e string) bool {
 		if r.addressOwner(e) != Project && os.Getenv(e) != "" {
-			value = os.Getenv(e)
+			return same(os.Getenv(e))
 		}
-		return strings.EqualFold(strings.TrimSpace(value), strings.TrimSpace(name))
+		return same(own[e])
 	})
+	switch {
+	case os.Getenv(addressEnv) == "" && name != "" && personNames && same(r.confirmed[providerEnv]):
+		return Both
+	case r.addressOwner(providerEnv) == Project && offMachine(name, "") && !personNames:
+		return Project
+	}
+	return r.addressOwner(addressEnv)
 }
 
 // keepSecretsHome gives each address the secret that may go to it, by [MaySend],
@@ -279,14 +284,8 @@ func (r *Report) keepSecretsHome() {
 	if os.Getenv(embedAddress) == "" {
 		embedAddress = "MNEMOS_LLM_BASE_URL"
 	}
-	embedOwner := r.addressOwner(embedAddress)
-	if r.providerOfProject(embedProvider, own, "MNEMOS_EMBED_PROVIDER", "MNEMOS_LLM_PROVIDER") {
-		embedOwner = Project
-	}
-	llmOwner := r.addressOwner("MNEMOS_LLM_BASE_URL")
-	if r.providerOfProject("MNEMOS_LLM_PROVIDER", own, "MNEMOS_LLM_PROVIDER") {
-		llmOwner = Project
-	}
+	embedOwner := r.owner(embedAddress, embedProvider, own, "MNEMOS_EMBED_PROVIDER", "MNEMOS_LLM_PROVIDER")
+	llmOwner := r.owner("MNEMOS_LLM_BASE_URL", "MNEMOS_LLM_PROVIDER", own, "MNEMOS_LLM_PROVIDER")
 
 	type pair struct {
 		addressEnv, secretEnv, providerEnv string
@@ -311,14 +310,15 @@ func (r *Report) keepSecretsHome() {
 		}
 		chosen, withheld := Choose(address, p.owner, held...)
 		r.put(p.secretEnv, chosen)
-		if chosen.Value == "" && slices.ContainsFunc(withheld, func(s Secret) bool { return s.Owner == Person }) {
+		// Whoever's it was: a key that is gone is named.
+		if chosen.Value == "" && len(withheld) > 0 {
 			r.Withheld = append(r.Withheld, p.secretEnv)
 		}
 	}
 	// The model key embeds only where it may go. It is the person's own
 	// convenience, so what it was written beside does not count.
 	keyOwner := r.addressOwner("MNEMOS_LLM_API_KEY")
-	r.noKeyToLend = (embedOwner == Project) != (keyOwner == Project)
+	r.noKeyToLend = embedOwner != Both && (embedOwner == Project) != (keyOwner == Project)
 }
 
 // providerAddress stands for the address a provider has by itself.

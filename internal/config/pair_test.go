@@ -21,6 +21,10 @@ func TestMaySend(t *testing.T) {
 		{Typed, Typed, true, true, true},
 		{Typed, Person, true, true, false},
 		{Typed, Project, false, false, false},
+		// Both name the provider whose own address it is.
+		{Both, Typed, true, true, true},
+		{Both, Person, true, true, false},
+		{Both, Project, false, true, false},
 	} {
 		for name, want := range map[string]bool{"nothing": tc.nothing, "this address": tc.this, "another": tc.another} {
 			if got := MaySend(a, tc.address, Secret{Value: "s", Owner: tc.secret, Beside: beside[name]}); got != want {

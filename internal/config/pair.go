@@ -20,6 +20,9 @@ const (
 	Person
 	// Project came with the folder: its mnemos.yaml or its connection file.
 	Project
+	// Both is an address only: a provider's own, which the person and the
+	// project each name.
+	Both
 )
 
 // Secret is a token or key, whose it is, and the address written in the same
@@ -31,8 +34,8 @@ type Secret struct {
 }
 
 // MaySend is the table. A secret typed with the command goes where the command
-// goes. Any other goes only to an address of the same owner, and one written
-// beside an address only to that one.
+// goes. Any other goes only to an address of the same owner, or of both, and
+// one written beside an address only to that one.
 //
 // With no address beside it the two owners differ. A project's secret goes
 // nowhere: anything can have put it into a file of the folder, and nothing says
@@ -45,7 +48,7 @@ func MaySend(address string, owner Owner, s Secret) bool {
 		return false
 	case s.Owner == Typed:
 		return true
-	case (s.Owner == Project) != (owner == Project):
+	case owner != Both && (s.Owner == Project) != (owner == Project):
 		return false
 	case s.Owner == Project && s.Beside == "":
 		return false
