@@ -4,6 +4,8 @@ import (
 	"os"
 	"path/filepath"
 	"testing"
+
+	"go.klarlabs.de/mnemos/internal/testhome"
 )
 
 // setupCaptureRepo builds an opted-in repo brain under a temp HOME, points the
@@ -13,7 +15,7 @@ import (
 func setupCaptureRepo(t *testing.T) (repo, centralDSN, transcript string) {
 	t.Helper()
 	home := t.TempDir()
-	t.Setenv("HOME", home)
+	testhome.Set(t, home)
 	t.Setenv("XDG_CONFIG_HOME", filepath.Join(home, ".config")) // no real workspaces
 	t.Setenv("MNEMOS_URL", "")                                  // not hosted
 	t.Setenv("MNEMOS_LLM_PROVIDER", "")                         // rule-based capture

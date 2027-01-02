@@ -5,6 +5,8 @@ import (
 	"path/filepath"
 	"testing"
 	"time"
+
+	"go.klarlabs.de/mnemos/internal/testhome"
 )
 
 // A session start writes into no file a project's link leads to. Everything is
@@ -12,8 +14,7 @@ import (
 func TestProjectLink_SessionStartWritesThroughNoLink(t *testing.T) {
 	home := t.TempDir()
 	project := filepath.Join(home, "project")
-	t.Setenv("HOME", home)
-	t.Setenv("USERPROFILE", home)
+	testhome.Set(t, home)
 	t.Setenv("XDG_DATA_HOME", filepath.Join(home, "data"))
 	t.Setenv("XDG_CONFIG_HOME", filepath.Join(home, "config"))
 	t.Setenv("MNEMOS_DB_URL", "sqlite://"+filepath.Join(home, "brain.db"))

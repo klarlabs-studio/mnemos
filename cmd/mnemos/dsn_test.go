@@ -8,6 +8,7 @@ import (
 	"testing"
 
 	"go.klarlabs.de/mnemos/internal/store"
+	"go.klarlabs.de/mnemos/internal/testhome"
 )
 
 // TestResolveDSN_URLEnvWinsEverything covers the headline contract:
@@ -16,7 +17,7 @@ import (
 // should not interpret the value as a file path.
 func TestResolveDSN_URLEnvWinsEverything(t *testing.T) {
 	root := t.TempDir()
-	t.Setenv("HOME", root)
+	testhome.Set(t, root)
 	if err := os.Mkdir(filepath.Join(root, ".mnemos"), 0o755); err != nil {
 		t.Fatalf("mkdir: %v", err)
 	}
@@ -38,7 +39,7 @@ func TestResolveDSN_URLEnvWinsEverything(t *testing.T) {
 // sqlite://<path> so the registry can dispatch.
 func TestResolveDSN_FallsBackToSQLiteFromProjectPath(t *testing.T) {
 	home := t.TempDir()
-	t.Setenv("HOME", home)
+	testhome.Set(t, home)
 	t.Setenv("MNEMOS_DB_URL", "")
 	// Project below home (ADR 0008: $HOME/.mnemos is the global fallback dir,
 	// not a project brain).
@@ -60,7 +61,7 @@ func TestResolveDSN_FallsBackToSQLiteFromProjectPath(t *testing.T) {
 // global default.
 func TestResolveDSN_FallsBackToXDGGlobal(t *testing.T) {
 	root := t.TempDir()
-	t.Setenv("HOME", root)
+	testhome.Set(t, root)
 	t.Setenv("MNEMOS_DB_URL", "")
 	xdg := filepath.Join(root, "xdg")
 	t.Setenv("XDG_DATA_HOME", xdg)
@@ -77,7 +78,7 @@ func TestResolveDSN_FallsBackToXDGGlobal(t *testing.T) {
 // cmd/mnemos and that resolveDSN+store.Open compose correctly.
 func TestOpenConn_OpensMemoryBackend(t *testing.T) {
 	root := t.TempDir()
-	t.Setenv("HOME", root)
+	testhome.Set(t, root)
 	t.Setenv("MNEMOS_DB_URL", "memory://")
 	t.Chdir(root)
 
@@ -97,7 +98,7 @@ func TestOpenConn_OpensMemoryBackend(t *testing.T) {
 // to the SQLite provider and surface a *sql.DB on Conn.Raw.
 func TestOpenConn_OpensSQLiteBackendFromURL(t *testing.T) {
 	root := t.TempDir()
-	t.Setenv("HOME", root)
+	testhome.Set(t, root)
 	t.Setenv("MNEMOS_DB_URL", "sqlite://"+filepath.Join(root, "explicit.db"))
 	t.Chdir(root)
 
@@ -117,7 +118,7 @@ func TestOpenConn_OpensSQLiteBackendFromURL(t *testing.T) {
 // namespace (?namespace=<derived>), and unsupported backends fail closed.
 func TestResolveDSNForContext_TenancyDispatch(t *testing.T) {
 	root := t.TempDir()
-	t.Setenv("HOME", root)
+	testhome.Set(t, root)
 	tenant := "acme.prod"
 	wantNS := store.TenantNamespace(tenant)
 
@@ -158,7 +159,7 @@ func TestResolveDSNForContext_TenancyDispatch(t *testing.T) {
 // namespace REPLACES a base ?namespace= rather than appending a duplicate
 // (providers read the first value, so a duplicate would silently keep the base).
 func TestResolveDSNForContext_NamespaceReplacesBase(t *testing.T) {
-	t.Setenv("HOME", t.TempDir())
+	testhome.Set(t, t.TempDir())
 	t.Setenv("MNEMOS_DB_URL", "sqlite:///srv/mnemos.db?namespace=mnemos")
 	ctx := withTenant(context.Background(), "acme")
 	got, err := resolveDSNForContext(ctx)

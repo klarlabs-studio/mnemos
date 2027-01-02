@@ -4,6 +4,8 @@ import (
 	"os"
 	"path/filepath"
 	"testing"
+
+	"go.klarlabs.de/mnemos/internal/testhome"
 )
 
 // A project naming a provider takes no key from an address the person set, as
@@ -20,7 +22,7 @@ func TestAProjectsProviderAndThePersonsAddress(t *testing.T) {
 	} {
 		t.Run(name, func(t *testing.T) {
 			home, project := t.TempDir(), RealPath(t.TempDir())
-			t.Setenv("HOME", home)
+			testhome.Set(t, home)
 			t.Setenv("XDG_CONFIG_HOME", filepath.Join(home, ".config"))
 			for _, n := range []string{"MNEMOS_LLM_PROVIDER", "MNEMOS_EMBED_PROVIDER", EnvConfigPath} {
 				t.Setenv(n, "")

@@ -13,6 +13,7 @@ import (
 
 	"go.klarlabs.de/mcp/protocol"
 	mnemos "go.klarlabs.de/mnemos"
+	"go.klarlabs.de/mnemos/internal/testhome"
 )
 
 // Regression cover for #341: query_knowledge federates the global brain with
@@ -28,7 +29,7 @@ import (
 func workspaceBrains(t *testing.T) (globalDSN, repoDSN string) {
 	t.Helper()
 	home := t.TempDir()
-	t.Setenv("HOME", home)
+	testhome.Set(t, home)
 	t.Setenv("XDG_CONFIG_HOME", filepath.Join(home, ".config"))
 	t.Setenv("MNEMOS_URL", "") // local, not hosted
 

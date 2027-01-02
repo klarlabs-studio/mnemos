@@ -5,6 +5,8 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+
+	"go.klarlabs.de/mnemos/internal/testhome"
 )
 
 // standIn takes the place of the machine: it holds no links, and any look at a
@@ -124,7 +126,7 @@ func TestMacSystemAliasesAreReadFromTheText(t *testing.T) {
 // leads to outside is not, while a moved link still asks again.
 func TestARunLooksNoFurtherThanTheProjectsOwnLinks(t *testing.T) {
 	home, project := t.TempDir(), RealPath(t.TempDir())
-	t.Setenv("HOME", home)
+	testhome.Set(t, home)
 	t.Setenv("XDG_CONFIG_HOME", filepath.Join(home, ".config"))
 	for _, g := range append([]gate{{env: EnvConfigPath}}, gates...) {
 		t.Setenv(g.env, "")

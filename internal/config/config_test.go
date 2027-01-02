@@ -4,6 +4,8 @@ import (
 	"os"
 	"path/filepath"
 	"testing"
+
+	"go.klarlabs.de/mnemos/internal/testhome"
 )
 
 func writeConfig(t *testing.T, dir, body string) string {
@@ -389,7 +391,7 @@ func TestLoadAndHydrateMissingImplicitIsFine(t *testing.T) {
 	restore := chdir(t, dir)
 	defer restore()
 	t.Setenv("XDG_CONFIG_HOME", filepath.Join(dir, "xdg-empty"))
-	t.Setenv("HOME", dir)
+	testhome.Set(t, dir)
 	path, applied, err := LoadAndHydrate("")
 	if err != nil {
 		t.Fatalf("implicit miss should not error: %v", err)

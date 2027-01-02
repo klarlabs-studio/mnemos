@@ -6,6 +6,8 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+
+	"go.klarlabs.de/mnemos/internal/testhome"
 )
 
 func TestLoadOrCreateSecret_GeneratesWhenMissing(t *testing.T) {
@@ -82,7 +84,7 @@ func TestDefaultSecretPath_ProjectVsHome(t *testing.T) {
 	if got := DefaultSecretPath("/some/project"); got != "/some/project/.mnemos/jwt-secret" {
 		t.Errorf("project path = %q", got)
 	}
-	t.Setenv("HOME", "/test/home")
+	testhome.Set(t, "/test/home")
 	if got := DefaultSecretPath(""); got != "/test/home/.mnemos/jwt-secret" {
 		t.Errorf("home path = %q", got)
 	}

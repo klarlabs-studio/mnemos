@@ -9,6 +9,8 @@ import (
 	"runtime"
 	"strings"
 	"testing"
+
+	"go.klarlabs.de/mnemos/internal/testhome"
 )
 
 func vaultOut(t *testing.T, f Flags, args ...string) (string, error) {
@@ -20,7 +22,7 @@ func vaultOut(t *testing.T, f Flags, args ...string) (string, error) {
 
 func TestVaultCommands(t *testing.T) {
 	home := t.TempDir()
-	t.Setenv("HOME", home)
+	testhome.Set(t, home)
 	t.Setenv("XDG_DATA_HOME", filepath.Join(home, "data"))
 	dir := filepath.Join(home, "notes")
 	// Windows forbids control characters in file names; the link text still
@@ -99,7 +101,7 @@ func TestVaultUsesNoModel(t *testing.T) {
 
 func TestVaultWikiLinksWithoutCase(t *testing.T) {
 	home := t.TempDir()
-	t.Setenv("HOME", home)
+	testhome.Set(t, home)
 	t.Setenv("XDG_DATA_HOME", filepath.Join(home, "data"))
 	dir := filepath.Join(home, "notes")
 	for name, body := range map[string]string{
@@ -165,7 +167,7 @@ func TestVaultWikiLinksWithoutCase(t *testing.T) {
 
 func TestVaultDryRunWritesNothing(t *testing.T) {
 	home := t.TempDir()
-	t.Setenv("HOME", home)
+	testhome.Set(t, home)
 	t.Setenv("XDG_DATA_HOME", filepath.Join(home, "data"))
 	dir := filepath.Join(home, "notes")
 	if err := os.MkdirAll(dir, 0o750); err != nil {
@@ -194,7 +196,7 @@ func (full) Write([]byte) (int, error) { return 0, errors.New("disk full") }
 
 func TestVaultOutputAndArguments(t *testing.T) {
 	home := t.TempDir()
-	t.Setenv("HOME", home)
+	testhome.Set(t, home)
 	t.Setenv("XDG_DATA_HOME", filepath.Join(home, "data"))
 	dir := filepath.Join(home, "notes")
 	if err := os.MkdirAll(dir, 0o750); err != nil {
@@ -233,7 +235,7 @@ func TestVaultOutputAndArguments(t *testing.T) {
 
 func TestVaultInclude(t *testing.T) {
 	home := t.TempDir()
-	t.Setenv("HOME", home)
+	testhome.Set(t, home)
 	t.Setenv("XDG_DATA_HOME", filepath.Join(home, "data"))
 	dir := filepath.Join(home, "notes")
 	if err := os.MkdirAll(dir, 0o750); err != nil {

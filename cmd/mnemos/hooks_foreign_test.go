@@ -5,7 +5,10 @@ import (
 	"encoding/json"
 	"os"
 	"path/filepath"
+	"runtime"
 	"testing"
+
+	"go.klarlabs.de/mnemos/internal/testhome"
 )
 
 // Hooks of other programs, with fields and types mnemos does not know.
@@ -25,7 +28,7 @@ var foreignGroups = map[string][]string{
 
 func seedSettings(t *testing.T, body string) string {
 	t.Helper()
-	t.Setenv("HOME", t.TempDir())
+	testhome.Set(t, t.TempDir())
 	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
 	path := filepath.Join(t.TempDir(), "settings.json")
 	if err := os.WriteFile(path, []byte(body), 0o600); err != nil {
@@ -179,7 +182,7 @@ func TestWriteSettingsReplacesTheFile(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if info.Mode().Perm() != 0o640 {
+	if runtime.GOOS != "windows" && info.Mode().Perm() != 0o640 {
 		t.Errorf("mode = %v, want 0640", info.Mode().Perm())
 	}
 	if data, _ := os.ReadFile(real); compact(t, data) != `{"model":"new"}` {

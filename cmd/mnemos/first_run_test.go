@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"go.klarlabs.de/mnemos/internal/govwrite"
+	"go.klarlabs.de/mnemos/internal/testhome"
 	"go.klarlabs.de/mnemos/internal/workflow"
 )
 
@@ -36,7 +37,7 @@ func stderrOf(t *testing.T, f func()) string {
 func isolateDefaultBrain(t *testing.T) string {
 	t.Helper()
 	dir := t.TempDir()
-	t.Setenv("HOME", dir)
+	testhome.Set(t, dir)
 	t.Setenv("XDG_DATA_HOME", filepath.Join(dir, "xdg"))
 	t.Chdir(dir) // no .mnemos above the working directory
 	return dir

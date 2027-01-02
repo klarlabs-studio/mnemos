@@ -8,6 +8,8 @@ import (
 	"sort"
 	"strings"
 	"testing"
+
+	"go.klarlabs.de/mnemos/internal/testhome"
 )
 
 // write makes a made-up file below dir, with its folders.
@@ -174,8 +176,7 @@ func TestScanReportsAFileThatChangesOrVanishes(t *testing.T) {
 
 func TestCheckRootRefusesHomeAndAbove(t *testing.T) {
 	home := t.TempDir()
-	t.Setenv("HOME", home)
-	t.Setenv("USERPROFILE", home) // what Windows asks
+	testhome.Set(t, home)
 	sub := filepath.Join(home, "notes")
 	if err := os.Mkdir(sub, 0o750); err != nil {
 		t.Fatal(err)

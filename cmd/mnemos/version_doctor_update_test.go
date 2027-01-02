@@ -317,6 +317,7 @@ func TestVersionAndDoctorSubcommands_EndToEndNonInteractive(t *testing.T) {
 			"PATH=" + os.Getenv("PATH"),
 			"HOME=" + home,
 			"USERPROFILE=" + home,
+			"USERPROFILE=" + home,
 			"XDG_DATA_HOME=" + filepath.Join(home, "xdg"),
 			"MNEMOS_DB_URL=memory://doctor-e2e",
 			"MNEMOS_LLM_PROVIDER=none",

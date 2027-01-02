@@ -3,8 +3,6 @@ package main
 import (
 	"context"
 	"encoding/json"
-	"io"
-	"os"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -38,13 +36,9 @@ func TestHandleConsolidate_RunsAndEmitsJSON(t *testing.T) {
 	_ = seedMem.Close()
 
 	// Capture stdout (emitJSON writes there).
-	orig := os.Stdout
-	r, w, _ := os.Pipe()
-	os.Stdout = w
-	handleConsolidate([]string{"--forget-refuted", "--reinforce-validated"}, Flags{})
-	_ = w.Close()
-	os.Stdout = orig
-	out, _ := io.ReadAll(r)
+	out := []byte(captureStdout(t, func() {
+		handleConsolidate([]string{"--forget-refuted", "--reinforce-validated"}, Flags{})
+	}))
 
 	if !strings.Contains(string(out), "claims_scanned") {
 		t.Fatalf("expected consolidate JSON with claims_scanned; got: %s", out)

@@ -4,13 +4,15 @@ import (
 	"os"
 	"path/filepath"
 	"testing"
+
+	"go.klarlabs.de/mnemos/internal/testhome"
 )
 
 // A relative path in a project's file means one file, from wherever in the
 // project a run starts: what is confirmed, and what is used.
 func TestARelativePathOfAProjectMeansOneFile(t *testing.T) {
 	home, project := t.TempDir(), RealPath(t.TempDir())
-	t.Setenv("HOME", home)
+	testhome.Set(t, home)
 	t.Setenv("XDG_CONFIG_HOME", filepath.Join(home, ".config"))
 	names := []string{"MNEMOS_TLS_CERT_FILE", "MNEMOS_AXI_EVIDENCE_LOG", EnvConfigPath}
 	for _, n := range names {

@@ -12,6 +12,7 @@ import (
 	"testing"
 
 	"go.klarlabs.de/mnemos/internal/domain"
+	"go.klarlabs.de/mnemos/internal/testhome"
 )
 
 // TestProcessEndpoint drives POST /v1/process end-to-end: it runs the real
@@ -19,7 +20,7 @@ import (
 // response counts plus that claims actually landed in the store. This is the
 // server-side path a hosted capture hook POSTs to.
 func TestProcessEndpoint(t *testing.T) {
-	t.Setenv("HOME", t.TempDir())
+	testhome.Set(t, t.TempDir())
 	t.Setenv("MNEMOS_URL", "") // ensure local, not hosted
 	dbPath := filepath.Join(t.TempDir(), "brain.db")
 	t.Setenv("MNEMOS_DB_URL", "sqlite://"+dbPath)

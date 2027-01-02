@@ -28,7 +28,7 @@ func TestModelCalls_RecordedAndReported(t *testing.T) {
 		cmd := exec.Command(bin, args...)
 		cmd.Dir = home
 		cmd.Env = append([]string{
-			"HOME=" + home, "PATH=" + os.Getenv("PATH"), "XDG_CONFIG_HOME=" + home + "/config", "XDG_STATE_HOME=" + home + "/state",
+			"HOME=" + home, "USERPROFILE=" + home, "PATH=" + os.Getenv("PATH"), "XDG_CONFIG_HOME=" + home + "/config", "XDG_STATE_HOME=" + home + "/state",
 			"MNEMOS_DB_URL=sqlite://" + home + "/brain.db", "MNEMOS_LLM_PROVIDER=openai-compat", "MNEMOS_LLM_BASE_URL=" + srv.URL,
 			"MNEMOS_LLM_MODEL=m1", "MNEMOS_EMBED_PROVIDER=none", runCommandEnv + "=1",
 		}, extra...)

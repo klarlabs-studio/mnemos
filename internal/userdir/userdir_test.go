@@ -3,6 +3,8 @@ package userdir
 import (
 	"path/filepath"
 	"testing"
+
+	"go.klarlabs.de/mnemos/internal/testhome"
 )
 
 // There is a place only where the person has an absolute one; never the folder
@@ -18,8 +20,7 @@ func TestPath(t *testing.T) {
 		"both relative":    {"state", "home", ""},
 	} {
 		t.Setenv("XDG_STATE_HOME", c.state)
-		t.Setenv("HOME", c.home)
-		t.Setenv("USERPROFILE", c.home)
+		testhome.Set(t, c.home)
 		got, err := Path("XDG_STATE_HOME", []string{".local", "state"}, "mnemos", "x")
 		if got != c.want || (err == nil) != (c.want != "") {
 			t.Errorf("%s: %q, %v", name, got, err)
