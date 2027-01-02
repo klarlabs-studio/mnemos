@@ -953,7 +953,7 @@ Tagged releases are published with GoReleaser via `.github/workflows/release.yml
 Each archive is attested and signed by the release workflow for its tag. Download the archive and `checksums.txt` into an empty folder (for releases after 0.141.0, also the archive's `.sigstore.json` bundle), then check any of these:
 
 ```bash
-V=0.145.0 A=darwin_arm64   # the version and platform you downloaded
+V=0.146.0 A=darwin_arm64   # the version and platform you downloaded
 
 # Checksum
 shasum -a 256 -c --ignore-missing checksums.txt

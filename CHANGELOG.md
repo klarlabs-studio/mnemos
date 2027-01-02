@@ -8,6 +8,13 @@ notable changes.
 
 ## [Unreleased]
 
+## [0.146.0] — 2027-01-02
+
+**A security release, and some projects need one command after it.** A project's `.mnemos` folder no
+longer decides on its own where your data and tokens go: what it sets for that waits until you confirm
+it with `mnemos trust`. Read Upgrading below before you upgrade a server. The schema stays at v44 and
+the hooks `init` installs are the same as in 0.145.0.
+
 ### Security
 
 - **A project's folder could decide where your data and tokens went.** Settings in a project's
