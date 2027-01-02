@@ -5,6 +5,7 @@ import (
 	"net/netip"
 	"path/filepath"
 	"regexp"
+	"runtime"
 	"strconv"
 	"strings"
 	"unicode"
@@ -71,7 +72,9 @@ func readOptions(kind, query string) (map[string]string, bool) {
 
 // localFile is the database file a store opens for an address, and whether the
 // address is a plain one of a file.
-func localFile(raw string) (string, bool) {
+func localFile(raw string) (string, bool) { return localFileOn(runtime.GOOS, raw) }
+
+func localFileOn(goos, raw string) (string, bool) {
 	p := match(fileAddress, raw)
 	if p == nil || strings.ContainsFunc(p["path"], func(r rune) bool { return !unicode.IsPrint(r) }) {
 		return "", false
@@ -80,7 +83,7 @@ func localFile(raw string) (string, bool) {
 	if !ok {
 		return "", false
 	}
-	path := p["path"]
+	path := asOpened(goos, p["path"])
 	// With a namespace of its own the store opens another file beside it.
 	if ns := options["namespace"]; ns != "" && ns != "mnemos" {
 		ext := filepath.Ext(path)

@@ -3,17 +3,12 @@ package config
 import (
 	"os"
 	"path/filepath"
-	"slices"
+	"runtime"
 	"strings"
 )
 
 // maxLinks is how many links one path may lead through.
 const maxLinks = 40
-
-// hasDotDot reports whether a path has a ".." part.
-func hasDotDot(path string) bool {
-	return slices.Contains(strings.Split(filepath.ToSlash(path), "/"), "..")
-}
 
 // resolve walks an absolute path part by part and follows each link where it
 // stands, as the system does, so that ".." leaves the directory a link led to.
@@ -62,25 +57,8 @@ func RealPath(path string) string {
 }
 
 // inside reports whether path, as the system would open it, lies within folder.
-// A path with ".." in it never does: what it means depends on the links before.
 func inside(path, folder string) bool {
-	if path == "" || hasDotDot(path) {
-		return false
-	}
-	if !filepath.IsAbs(path) {
-		wd, err := os.Getwd()
-		if err != nil {
-			return false
-		}
-		path = wd + string(filepath.Separator) + path
-	}
-	real, ok := resolve(path)
-	root, rootOK := resolve(folder)
-	if !ok || !rootOK {
-		return false
-	}
-	rel, err := filepath.Rel(root, real)
-	return err == nil && rel != ".." && !strings.HasPrefix(rel, ".."+string(filepath.Separator))
+	return insideOn(runtime.GOOS, path, folder, os.Getwd, resolve)
 }
 
 // LeadsTo is the file or folder that opening path from here reaches, empty

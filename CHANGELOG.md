@@ -49,6 +49,9 @@ confirmed instead with `mnemos registry connect <url> --token <token>`.
 
 **Also different**
 
+- On Windows, a database or audit file counts as inside the project only when written so that it can
+  be told: with the project's drive or share, or relative. One written from the root without a drive
+  (`sqlite:///tmp/a.db`), relative to a drive (`C:a.db`) or by a device name waits for confirmation.
 - A relative path in a project's file is read from the project's folder, the one holding `.mnemos`,
   from wherever in the project a run starts; before, it was read from the folder the run was in. A
   confirmed path is confirmed with where its links lead, and asks again when they move.
