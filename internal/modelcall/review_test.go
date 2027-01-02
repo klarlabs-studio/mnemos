@@ -4,6 +4,7 @@ import (
 	"context"
 	"net"
 	"net/http"
+	"net/http/httptest"
 	"os"
 	"path/filepath"
 	"strings"
@@ -89,6 +90,29 @@ func TestNoConnectionIsUnreachable(t *testing.T) {
 	}
 	got := Summary(path, time.Now().Add(-time.Hour), time.Now())
 	if got["other"] != (Counts{Calls: 1, Unreachable: 1}) {
+		t.Errorf("%+v", got["other"])
+	}
+}
+
+// A connection that stood and then broke has failed: the model was reached.
+func TestABrokenConnectionHasFailed(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "model-calls.jsonl")
+	Install(path)
+	t.Cleanup(func() { Install("") })
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		c, _, err := w.(http.Hijacker).Hijack()
+		if err == nil {
+			_ = c.Close()
+		}
+	}))
+	defer srv.Close()
+	client := &http.Client{Transport: Transport(Chat, "p", "m", &http.Transport{})}
+	if resp, err := client.Post(srv.URL, "text/plain", strings.NewReader("x")); err == nil {
+		_ = resp.Body.Close()
+		t.Fatal("answered")
+	}
+	got := Summary(path, time.Now().Add(-time.Hour), time.Now())
+	if got["other"] != (Counts{Calls: 1, Failed: 1}) {
 		t.Errorf("%+v", got["other"])
 	}
 }

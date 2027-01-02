@@ -147,11 +147,15 @@ func (t transport) RoundTrip(req *http.Request) (*http.Response, error) {
 	if err != nil {
 		// A connection that never came about is no slow answer, also when a
 		// time limit ended the wait.
-		if !connected.Load() && !errors.Is(req.Context().Err(), context.Canceled) {
-			finish(outcomeUnreachable, 0, 0)
-		} else {
-			end(0, 0, err)
+		how := outcome(req.Context(), 0, err)
+		switch {
+		case !connected.Load() && how != outcomeCancelled:
+			how = outcomeUnreachable
+		case connected.Load() && how == outcomeUnreachable:
+			// It stood and then broke.
+			how = outcomeFailed
 		}
+		finish(how, 0, 0)
 		return resp, err
 	}
 	resp.Body = &body{ReadCloser: resp.Body, end: func(received int64, readErr error) { end(resp.StatusCode, received, readErr) }}
