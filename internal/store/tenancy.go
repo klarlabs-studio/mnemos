@@ -3,7 +3,10 @@ package store
 import (
 	"crypto/sha256"
 	"encoding/hex"
+	"runtime"
 	"strings"
+
+	"go.klarlabs.de/mnemos/internal/dbaddress"
 )
 
 // TenancyMode describes how a backend isolates one tenant's data from another's.
@@ -54,7 +57,7 @@ func TenancyModeForDSN(dsn string) TenancyMode {
 		// isolates by file, exactly like SQLite. Remote mode
 		// (libsql://host.turso.io?authToken=…) ignores namespace entirely, so it
 		// cannot isolate tenants within one process and must fail closed.
-		if strings.HasPrefix(rest, "/") {
+		if _, _, isFile := dbaddress.File(runtime.GOOS, rest); isFile || strings.HasPrefix(rest, "/") {
 			return TenancyNamespace
 		}
 		return TenancyNone

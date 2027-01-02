@@ -33,8 +33,10 @@ import (
 	"fmt"
 	"path/filepath"
 	"regexp"
+	"runtime"
 	"strings"
 
+	"go.klarlabs.de/mnemos/internal/dbaddress"
 	"go.klarlabs.de/mnemos/internal/store"
 	"go.klarlabs.de/mnemos/internal/store/sqlite"
 
@@ -126,7 +128,9 @@ func openProvider(ctx context.Context, dsn string) (*store.Conn, error) {
 // for namespace-per-tenant. For a REMOTE DSN the namespace param is dropped
 // (libSQL has no schema-namespace concept there); tenancy is gated off for
 // remote libSQL by store.TenancyModeForDSN.
-func translateDSN(dsn string) (string, error) {
+func translateDSN(dsn string) (string, error) { return translateDSNOn(runtime.GOOS, dsn) }
+
+func translateDSNOn(goos, dsn string) (string, error) {
 	if !strings.HasPrefix(dsn, "libsql://") {
 		return "", fmt.Errorf("libsql: not a libsql dsn: %q", redactDSN(dsn))
 	}
@@ -137,6 +141,12 @@ func translateDSN(dsn string) (string, error) {
 	// of the URL intact. We do this with simple string surgery to
 	// avoid net/url's re-encoding of legitimate driver params.
 	stripped := stripQueryParam(dsn, "namespace")
+
+	// A drive or share path of Windows is a local file, read as the three-slash
+	// form is.
+	if _, _, isFile := dbaddress.File(goos, strings.TrimPrefix(stripped, "libsql://")); isFile {
+		stripped = "libsql:///" + strings.TrimPrefix(stripped, "libsql://")
+	}
 
 	// Local-file form: libsql:///absolute/path.db. The driver wants
 	// file:/absolute/path.db. Detect by the empty host between the

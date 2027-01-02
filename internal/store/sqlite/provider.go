@@ -6,8 +6,10 @@ import (
 	"net/url"
 	"path/filepath"
 	"regexp"
+	"runtime"
 	"strings"
 
+	"go.klarlabs.de/mnemos/internal/dbaddress"
 	"go.klarlabs.de/mnemos/internal/store"
 )
 
@@ -90,7 +92,9 @@ type dsn struct {
 // non-default namespace is provided, the path is modified to include it
 // (e.g. "/path/to/db.db" with namespace "chronos" becomes
 // "/path/to/db_chronos.db"), producing distinct files per namespace.
-func parseDSN(raw string) (dsn, error) {
+func parseDSN(raw string) (dsn, error) { return parseDSNOn(runtime.GOOS, raw) }
+
+func parseDSNOn(goos, raw string) (dsn, error) {
 	const (
 		prefix2 = "sqlite://"
 		prefix3 = "sqlite3://"
@@ -105,20 +109,26 @@ func parseDSN(raw string) (dsn, error) {
 		return dsn{}, fmt.Errorf("sqlite: not a sqlite dsn: %q", raw)
 	}
 
-	u, err := url.Parse("sqlite://" + rest)
-	if err != nil {
-		return dsn{}, fmt.Errorf("sqlite: parse dsn: %w", err)
-	}
-
-	path := u.Path
-	if path == "" {
-		path = u.Opaque // handle sqlite://relative/path without leading /
+	path, options, isFile := dbaddress.File(goos, rest)
+	var query url.Values
+	if isFile {
+		query, _ = url.ParseQuery(options) // what cannot be read is left out, as by url.URL.Query
+	} else {
+		u, err := url.Parse("sqlite://" + rest)
+		if err != nil {
+			return dsn{}, fmt.Errorf("sqlite: parse dsn: %w", err)
+		}
+		path = u.Path
+		if path == "" {
+			path = u.Opaque // handle sqlite://relative/path without leading /
+		}
+		path, query = dbaddress.Opened(goos, path), u.Query()
 	}
 	if path == "" {
 		return dsn{}, fmt.Errorf("sqlite: dsn %q has no path", raw)
 	}
 
-	ns := u.Query().Get("namespace")
+	ns := query.Get("namespace")
 	if ns == "" {
 		ns = defaultNamespace
 	}
