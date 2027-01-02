@@ -4,11 +4,13 @@ import (
 	"os"
 	"path/filepath"
 	"testing"
+
+	"go.klarlabs.de/mnemos/internal/testhome"
 )
 
 func TestFindProjectDB_NoMnemosDirReturnsFalse(t *testing.T) {
 	root := t.TempDir()
-	t.Setenv("HOME", root)
+	testhome.Set(t, root)
 	t.Chdir(root)
 
 	got, _, ok := findProjectDB()
@@ -21,7 +23,7 @@ func TestFindProjectDB_FindsInCurrentDirectory(t *testing.T) {
 	// Project brains live strictly BELOW $HOME (ADR 0008), so put the project
 	// in a subdirectory of home rather than at home itself.
 	home := t.TempDir()
-	t.Setenv("HOME", home)
+	testhome.Set(t, home)
 	proj := filepath.Join(home, "proj")
 	if err := os.MkdirAll(filepath.Join(proj, ".mnemos"), 0o755); err != nil {
 		t.Fatalf("mkdir: %v", err)
@@ -40,7 +42,7 @@ func TestFindProjectDB_FindsInCurrentDirectory(t *testing.T) {
 
 func TestFindProjectDB_WalksUpToAncestor(t *testing.T) {
 	home := t.TempDir()
-	t.Setenv("HOME", home)
+	testhome.Set(t, home)
 	proj := filepath.Join(home, "proj")
 	if err := os.MkdirAll(filepath.Join(proj, ".mnemos"), 0o755); err != nil {
 		t.Fatalf("mkdir: %v", err)
@@ -63,7 +65,7 @@ func TestFindProjectDB_WalksUpToAncestor(t *testing.T) {
 
 func TestFindProjectDB_PrefersNearestAncestor(t *testing.T) {
 	home := t.TempDir()
-	t.Setenv("HOME", home)
+	testhome.Set(t, home)
 	outer := filepath.Join(home, "outer")
 	if err := os.MkdirAll(filepath.Join(outer, ".mnemos"), 0o755); err != nil {
 		t.Fatalf("mkdir outer: %v", err)
@@ -98,7 +100,7 @@ func TestFindProjectDB_StopsAtHomeDirectory(t *testing.T) {
 	if err := os.MkdirAll(home, 0o755); err != nil {
 		t.Fatalf("mkdir home: %v", err)
 	}
-	t.Setenv("HOME", home)
+	testhome.Set(t, home)
 	t.Chdir(home)
 
 	if got, _, ok := findProjectDB(); ok {
@@ -111,7 +113,7 @@ func TestFindProjectDB_StopsAtHomeDirectory(t *testing.T) {
 // discovery must fall through to the XDG default rather than adopt it.
 func TestFindProjectDB_HomeMnemosNotAdopted(t *testing.T) {
 	home := t.TempDir()
-	t.Setenv("HOME", home)
+	testhome.Set(t, home)
 	if err := os.Mkdir(filepath.Join(home, ".mnemos"), 0o755); err != nil {
 		t.Fatalf("mkdir: %v", err)
 	}
@@ -134,7 +136,7 @@ func TestFindProjectDB_HomeMnemosNotAdopted(t *testing.T) {
 
 func TestResolveDBPath_ProjectBeatsGlobalDefault(t *testing.T) {
 	home := t.TempDir()
-	t.Setenv("HOME", home)
+	testhome.Set(t, home)
 	t.Setenv("XDG_DATA_HOME", filepath.Join(home, "xdg"))
 	// Project below home (ADR 0008: home itself is never a project root).
 	proj := filepath.Join(home, "proj")
@@ -151,7 +153,7 @@ func TestResolveDBPath_ProjectBeatsGlobalDefault(t *testing.T) {
 
 func TestResolveDBPath_FallsBackToXDGGlobal(t *testing.T) {
 	root := t.TempDir()
-	t.Setenv("HOME", root)
+	testhome.Set(t, root)
 	xdg := filepath.Join(root, "xdg")
 	t.Setenv("XDG_DATA_HOME", xdg)
 	t.Chdir(root)

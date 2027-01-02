@@ -74,11 +74,16 @@ func captureStdout(t *testing.T, fn func()) string {
 	orig := os.Stdout
 	r, w, _ := os.Pipe()
 	os.Stdout = w
+	defer func() { os.Stdout = orig }()
+	// Read while fn writes: a pipe holds little, on Windows very little.
+	done := make(chan []byte, 1)
+	go func() {
+		out, _ := io.ReadAll(r)
+		done <- out
+	}()
 	fn()
 	_ = w.Close()
-	os.Stdout = orig
-	out, _ := io.ReadAll(r)
-	return string(out)
+	return string(<-done)
 }
 
 // TestHandlePromote_ApplyOperatorThenApprove exercises Deliverable 1 end-to-end:

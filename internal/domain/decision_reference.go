@@ -180,10 +180,16 @@ var ErrReferenceNotFound = errors.New("reference not found")
 // and a suggestion never replaces a given one.
 func AddReferences(stored []DecisionReference, refs []Reference, origin ReferenceOrigin, by WrittenBy, at time.Time) ([]DecisionReference, []DecisionReferenceChange, error) {
 	has := make(map[Reference]ReferenceOrigin, len(stored)+len(refs))
+	// A list is "oldest first" by these times alone, so each one saved is later
+	// than every one before it, also where the clock has not moved since. Stores
+	// keep microseconds.
+	by, at = by.OrUnknown(), at.UTC().Truncate(time.Microsecond)
 	for _, s := range stored {
 		has[s.Reference] = s.Origin
+		if !at.After(s.At) {
+			at = s.At.Add(time.Microsecond)
+		}
 	}
-	by, at = by.OrUnknown(), at.UTC()
 	var save []DecisionReference
 	var history []DecisionReferenceChange
 	for _, r := range refs {
@@ -204,6 +210,7 @@ func AddReferences(stored []DecisionReference, refs []Reference, origin Referenc
 		has[exact] = origin
 		save = append(save, DecisionReference{Reference: exact, Origin: origin, By: by, At: at})
 		history = append(history, DecisionReferenceChange{Reference: exact, Change: change, By: by, At: at})
+		at = at.Add(time.Microsecond)
 	}
 	if len(has) > MaxDecisionReferences {
 		return nil, nil, fmt.Errorf("%w, this would make %d", ErrTooManyReferences, len(has))

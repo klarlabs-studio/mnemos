@@ -33,8 +33,10 @@ import (
 	"fmt"
 	"path/filepath"
 	"regexp"
+	"runtime"
 	"strings"
 
+	"go.klarlabs.de/mnemos/internal/dbaddress"
 	"go.klarlabs.de/mnemos/internal/store"
 	"go.klarlabs.de/mnemos/internal/store/sqlite"
 
@@ -126,7 +128,9 @@ func openProvider(ctx context.Context, dsn string) (*store.Conn, error) {
 // for namespace-per-tenant. For a REMOTE DSN the namespace param is dropped
 // (libSQL has no schema-namespace concept there); tenancy is gated off for
 // remote libSQL by store.TenancyModeForDSN.
-func translateDSN(dsn string) (string, error) {
+func translateDSN(dsn string) (string, error) { return translateDSNOn(runtime.GOOS, dsn) }
+
+func translateDSNOn(goos, dsn string) (string, error) {
 	if !strings.HasPrefix(dsn, "libsql://") {
 		return "", fmt.Errorf("libsql: not a libsql dsn: %q", redactDSN(dsn))
 	}
@@ -138,16 +142,14 @@ func translateDSN(dsn string) (string, error) {
 	// avoid net/url's re-encoding of legitimate driver params.
 	stripped := stripQueryParam(dsn, "namespace")
 
-	// Local-file form: libsql:///absolute/path.db. The driver wants
-	// file:/absolute/path.db. Detect by the empty host between the
-	// scheme's `//` and the path's leading `/`.
-	if strings.HasPrefix(stripped, "libsql:///") {
-		path := strings.TrimPrefix(stripped, "libsql://")
+	// Local-file form: libsql:///absolute/path.db, or a drive or share path of
+	// Windows behind the two slashes. The driver wants a file: URI.
+	rest := strings.TrimPrefix(stripped, "libsql://")
+	_, _, isWindows := dbaddress.File(goos, rest)
+	if isWindows || strings.HasPrefix(rest, "/") {
 		// Drop any query string for local files — libsql file mode
 		// doesn't accept libsql query params.
-		if i := strings.Index(path, "?"); i >= 0 {
-			path = path[:i]
-		}
+		path, _, _ := strings.Cut(rest, "?")
 		// Non-default namespace → distinct file (mirrors the SQLite provider).
 		if ns != "" && ns != defaultNamespace {
 			if !namespaceRE.MatchString(ns) {
@@ -160,11 +162,30 @@ func translateDSN(dsn string) (string, error) {
 		// setting: it answers each statement on whichever connection it likes, so
 		// a PRAGMA sent once would hold for some statements and not for others.
 		// The deletes therefore name every table themselves.
-		return "file:" + path + "?_pragma=foreign_keys(1)&_pragma=secure_delete(1)", nil
+		return fileURI(path, isWindows) + "?_pragma=foreign_keys(1)&_pragma=secure_delete(1)", nil
 	}
 	// Remote form: pass through unchanged. The driver parses
 	// libsql://… directly.
 	return stripped, nil
+}
+
+// fileURI is the file: URI of path. A three-slash address is a URL already and
+// is taken as written; a Windows path is a file's name and is escaped.
+func fileURI(path string, isWindows bool) string {
+	switch {
+	case !isWindows:
+		return "file:" + path
+	case strings.HasPrefix(path, `\\`):
+		// A share takes four slashes.
+		return "file://" + escapeURIPath(strings.ReplaceAll(path, `\`, "/"))
+	}
+	return "file:/" + escapeURIPath(path)
+}
+
+// escapeURIPath keeps what a URI would read as its own: a percent escape, the
+// start of the options or of a fragment.
+func escapeURIPath(path string) string {
+	return strings.NewReplacer("%", "%25", "?", "%3F", "#", "%23").Replace(path)
 }
 
 // queryParam returns the value of a single named query parameter, or "" if

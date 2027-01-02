@@ -8,6 +8,7 @@ import (
 
 	"go.klarlabs.de/mnemos/internal/domain"
 	"go.klarlabs.de/mnemos/internal/relate"
+	"go.klarlabs.de/mnemos/internal/testhome"
 )
 
 // `relate --prune-stale` against a temp brain seeded with the noise a real
@@ -20,7 +21,7 @@ func TestPruneStale_DropsPreV4NoiseAndCapsHubs(t *testing.T) {
 	ctx := context.Background()
 	dir := t.TempDir()
 	// Never let this test resolve to a real brain.
-	t.Setenv("HOME", dir)
+	testhome.Set(t, dir)
 	t.Setenv("XDG_DATA_HOME", dir)
 	t.Setenv("MNEMOS_DB_URL", "sqlite://"+dir+"/brain.db")
 
@@ -119,7 +120,7 @@ func TestPruneStale_DropsScopeBlindNumericEdges(t *testing.T) {
 	ctx := context.Background()
 	dir := t.TempDir()
 	// Never let this test resolve to a real brain.
-	t.Setenv("HOME", dir)
+	testhome.Set(t, dir)
 	t.Setenv("XDG_DATA_HOME", dir)
 	t.Setenv("MNEMOS_DB_URL", "sqlite://"+dir+"/brain.db")
 

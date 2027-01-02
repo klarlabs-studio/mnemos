@@ -6,9 +6,12 @@ import (
 	"os"
 	"path/filepath"
 	"reflect"
+	"runtime"
 	"strings"
 	"testing"
 	"time"
+
+	"go.klarlabs.de/mnemos/internal/testhome"
 )
 
 // #668: what the user added to one of our entries stays, a run that changes
@@ -215,7 +218,7 @@ func TestABackupTakesAFreeName(t *testing.T) {
 		t.Error("written over a file")
 	}
 	info, err := os.Stat(backup)
-	if err != nil || info.Mode().Perm() != 0o600 {
+	if err != nil || (runtime.GOOS != "windows" && info.Mode().Perm() != 0o600) {
 		t.Errorf("%v %v", info.Mode(), err)
 	}
 	if left, _ := filepath.Glob(path + ".*tmp*"); len(left) != 0 {
@@ -373,7 +376,7 @@ func TestAnEarlierComputedTimeoutThatIsNowTooShortWarns(t *testing.T) {
 }
 
 func TestInitShowsTheWarning(t *testing.T) {
-	t.Setenv("HOME", t.TempDir())
+	testhome.Set(t, t.TempDir())
 	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
 	path := settingsFile(t, `{"hooks":{"SessionEnd":[{"hooks":[{"type":"command","command":"/b/mnemos hook capture","timeout":60}]}]}}`)
 	var r initResult

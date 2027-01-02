@@ -263,6 +263,12 @@ func TestPlanSemanticDedupeBudget_ReportsPartialScan(t *testing.T) {
 	db, conn := openDedupeDB(t)
 	seedParaphrasePair(t, db)
 
+	// Every look at the clock finds it a second on, so the budget is used up.
+	at := time.Now()
+	was := scanClock
+	scanClock = func() time.Time { at = at.Add(time.Second); return at }
+	t.Cleanup(func() { scanClock = was })
+
 	short, err := PlanSemanticDedupeBudget(context.Background(), conn, 0.95, time.Nanosecond)
 	if err != nil {
 		t.Fatalf("plan: %v", err)

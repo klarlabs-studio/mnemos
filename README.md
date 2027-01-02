@@ -944,7 +944,7 @@ Contributions welcome. See [PRD.md](./PRD.md) for product direction and [TDD.md]
 
 ## Releases
 
-Tagged releases are published with GoReleaser via `.github/workflows/release.yml`, including Homebrew formula updates and Docker images. Human-readable release history: [`CHANGELOG.md`](CHANGELOG.md).
+Tagged releases are published with GoReleaser via `.github/workflows/release.yml`, including Homebrew formula updates and Docker images. Before a release the tests are also run on Windows, which CI does not cover. Human-readable release history: [`CHANGELOG.md`](CHANGELOG.md).
 
 `mnemos version` and `mnemos doctor` check the public GitHub releases feed at most once a day (in interactive terminals outside CI, never during queries or serving) and write one line to `stderr` when a newer release is out — noting when an intervening release includes a security fix. Set `MNEMOS_UPDATE_CHECK=off` or `update_check: off` in `mnemos.yaml` to turn it off. Details: [`docs/update-check.md`](docs/update-check.md).
 

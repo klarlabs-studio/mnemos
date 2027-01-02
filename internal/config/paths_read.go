@@ -8,22 +8,17 @@ import (
 	"strings"
 
 	"golang.org/x/text/unicode/norm"
+
+	"go.klarlabs.de/mnemos/internal/dbaddress"
 )
 
 var (
-	slashBeforeDrive = regexp.MustCompile(`^/[A-Za-z]:`)
 	// Names Windows opens as a device, whatever folder or extension they carry.
 	deviceName = regexp.MustCompile(`(?i)^(con|prn|aux|nul|conin\$|conout\$|(com|lpt)[0-9¹²³]) *(\.|$)`)
 )
 
-// asOpened is the path a system of kind goos opens for path: on Windows SQLite
-// drops a slash that stands before a drive.
-func asOpened(goos, path string) string {
-	if goos == "windows" && slashBeforeDrive.MatchString(path) {
-		return path[1:]
-	}
-	return path
-}
+// asOpened is the path a system of kind goos opens for path.
+func asOpened(goos, path string) string { return dbaddress.Opened(goos, path) }
 
 // splitPath reads path as a system of kind goos opens it: root is the drive or
 // share it starts at, empty for a relative path, and parts are the names that

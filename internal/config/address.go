@@ -8,6 +8,8 @@ import (
 	"strconv"
 	"strings"
 	"unicode"
+
+	"go.klarlabs.de/mnemos/internal/dbaddress"
 )
 
 // AddressPart is one named part of where a value leads.
@@ -74,21 +76,42 @@ func readOptions(kind, query string) (map[string]string, bool) {
 func localFile(raw string) (string, bool) { return localFileOn(host.goos, raw) }
 
 func localFileOn(goos, raw string) (string, bool) {
-	p := match(fileAddress, raw)
-	if p == nil || strings.ContainsFunc(p["path"], func(r rune) bool { return !unicode.IsPrint(r) }) {
+	path, query, ok := driveFile(goos, raw)
+	if !ok {
+		p := match(fileAddress, raw)
+		if p == nil {
+			return "", false
+		}
+		path, query = asOpened(goos, p["path"]), p["options"]
+	}
+	if strings.ContainsFunc(path, func(r rune) bool { return !unicode.IsPrint(r) }) {
 		return "", false
 	}
-	options, ok := readOptions("sqlite", p["options"])
+	options, ok := readOptions("sqlite", query)
 	if !ok {
 		return "", false
 	}
-	path := asOpened(goos, p["path"])
 	// With a namespace of its own the store opens another file beside it.
 	if ns := options["namespace"]; ns != "" && ns != "mnemos" {
 		ext := filepath.Ext(path)
 		path = strings.TrimSuffix(path, ext) + "_" + ns + ext
 	}
 	return path, true
+}
+
+// driveFile reads an address with a drive path of Windows, as the stores do.
+// A share is not plain for a project's value, and neither is what a URL reading
+// would change.
+func driveFile(goos, raw string) (path, query string, ok bool) {
+	scheme, rest, _ := strings.Cut(raw, "://")
+	if scheme != "sqlite" && scheme != "sqlite3" && scheme != "libsql" {
+		return "", "", false
+	}
+	path, query, ok = dbaddress.File(goos, rest)
+	if !ok || strings.HasPrefix(path, `\\`) || strings.ContainsAny(path, "#%") {
+		return "", "", false
+	}
+	return path, query, true
 }
 
 // DatabaseFile is the file a store opens for a plain address of one, as written:

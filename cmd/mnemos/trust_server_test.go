@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"go.klarlabs.de/mnemos/internal/config"
+	"go.klarlabs.de/mnemos/internal/testhome"
 )
 
 // startsAndStops runs a command that must end by itself, as a server that
@@ -24,7 +25,7 @@ func (w workstation) startsAndStops(args ...string) (out string, ended bool) {
 	}
 	cmd := exec.CommandContext(ctx, bin, args...)
 	cmd.Dir = w.project
-	cmd.Env = []string{"HOME=" + w.home, "XDG_CONFIG_HOME=" + filepath.Join(w.home, ".config"), "PATH=" + os.Getenv("PATH"),
+	cmd.Env = []string{"HOME=" + w.home, "USERPROFILE=" + w.home, "XDG_CONFIG_HOME=" + filepath.Join(w.home, ".config"), "PATH=" + os.Getenv("PATH"),
 		"MNEMOS_DB_URL=sqlite://" + filepath.Join(w.home, "brain.db"), "MNEMOS_LLM_PROVIDER=none", "MNEMOS_EMBED_PROVIDER=none",
 		"MNEMOS_JWT_SECRET=" + os.Getenv("MNEMOS_JWT_SECRET"), runCommandEnv + "=1"}
 	raw, _ := cmd.CombinedOutput()
@@ -61,7 +62,7 @@ func TestTrust_ConfigureByRequestConfirmsNothing(t *testing.T) {
 		t.Fatalf("the test cannot stand in for a person: %s", why)
 	}
 	home, project := t.TempDir(), t.TempDir()
-	t.Setenv("HOME", home)
+	testhome.Set(t, home)
 	t.Setenv("XDG_CONFIG_HOME", filepath.Join(home, ".config"))
 	t.Setenv("MNEMOS_DB_URL", "postgres://u:p"+atSign+"db.invalid/brain?sslmode=require")
 	t.Chdir(project)

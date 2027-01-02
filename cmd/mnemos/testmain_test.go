@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"runtime"
 	"testing"
 
 	"go.klarlabs.de/mnemos/internal/store/sqlite/sqlitetest"
@@ -78,6 +79,10 @@ func TestMain(m *testing.M) {
 	_ = os.Setenv("XDG_DATA_HOME", dataHome)
 	// The record of model calls resolves under XDG_STATE_HOME.
 	_ = os.Setenv("XDG_STATE_HOME", dataHome)
+	// On Windows the home folder is USERPROFILE, which HOME does not move.
+	if runtime.GOOS == "windows" {
+		_ = os.Setenv("USERPROFILE", dataHome)
+	}
 
 	// New brains start as copies of one prepared brain.
 	code := sqlitetest.Main(m)

@@ -5,13 +5,15 @@ import (
 	"os"
 	"path/filepath"
 	"testing"
+
+	"go.klarlabs.de/mnemos/internal/testhome"
 )
 
 // linkFarm is a project with a folder of the person's beside it.
 func linkFarm(t *testing.T) (project, outside string) {
 	t.Helper()
 	home := RealPath(t.TempDir())
-	t.Setenv("HOME", home)
+	testhome.Set(t, home)
 	t.Setenv("XDG_CONFIG_HOME", filepath.Join(home, ".config"))
 	project, outside = filepath.Join(home, "project"), filepath.Join(home, "mine")
 	for _, dir := range []string{filepath.Join(project, ".mnemos"), outside} {

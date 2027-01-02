@@ -12,6 +12,7 @@ import (
 	"go.klarlabs.de/mnemos/internal/govwrite"
 	"go.klarlabs.de/mnemos/internal/store"
 	_ "go.klarlabs.de/mnemos/internal/store/sqlite"
+	"go.klarlabs.de/mnemos/internal/testhome"
 )
 
 // watch_file is reachable over `mcp --http`, and Watcher.Add used to accept any
@@ -183,7 +184,7 @@ func TestResolveWatchPath_PrefixSiblingIsOutside(t *testing.T) {
 func TestResolveWatchRoot(t *testing.T) {
 	t.Run("project root wins", func(t *testing.T) {
 		home := t.TempDir()
-		t.Setenv("HOME", home)
+		testhome.Set(t, home)
 		proj := filepath.Join(home, "proj")
 		if err := os.MkdirAll(filepath.Join(proj, ".mnemos"), 0o750); err != nil {
 			t.Fatalf("mkdir: %v", err)
@@ -200,7 +201,7 @@ func TestResolveWatchRoot(t *testing.T) {
 
 	t.Run("falls back to the working directory", func(t *testing.T) {
 		home := t.TempDir()
-		t.Setenv("HOME", home)
+		testhome.Set(t, home)
 		dir := filepath.Join(home, "plain")
 		if err := os.MkdirAll(dir, 0o750); err != nil {
 			t.Fatalf("mkdir: %v", err)

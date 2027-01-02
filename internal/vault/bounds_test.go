@@ -227,14 +227,14 @@ func TestARootSwappedForALinkBeforeItIsOpened(t *testing.T) {
 				_ = os.Remove(root)
 				_ = os.Rename(root+".moved", root)
 			}
+			// Before the scan: a test that skips inside it puts the folder back too.
+			defer restore()
 			got, err := Scan(root, Options{
 				beforeRoot: func() {
 					if err := os.Rename(root, root+".moved"); err != nil {
 						t.Fatal(err)
 					}
-					if err := os.Symlink(outside, root); err != nil {
-						t.Fatal(err)
-					}
+					symlink(t, outside, root)
 				},
 				afterRoot: func() {
 					if swapBack {
@@ -242,7 +242,6 @@ func TestARootSwappedForALinkBeforeItIsOpened(t *testing.T) {
 					}
 				},
 			})
-			defer restore()
 			if err == nil {
 				t.Errorf("read %v", paths(got.Files))
 			}
@@ -274,7 +273,11 @@ func TestAReaderRacingRemoveLeavesNothing(t *testing.T) {
 func TestAStoreInAFolderWithOddCharacters(t *testing.T) {
 	dir := t.TempDir()
 	write(t, dir, "a.md", "[[x]]")
-	s := Open(filepath.Join(t.TempDir(), "a ?b#c %41&d", "vaults"))
+	odd := "a ?b#c %41&d"
+	if runtime.GOOS == "windows" {
+		odd = "a b#c %41&d" // no "?" in a name there
+	}
+	s := Open(filepath.Join(t.TempDir(), odd, "vaults"))
 	v, err := s.Add(dir, "v")
 	if err != nil {
 		t.Fatal(err)
@@ -322,9 +325,7 @@ func TestAParentSwappedForALinkIsNotFollowed(t *testing.T) {
 		if err := os.Rename(parent, parent+".moved"); err != nil {
 			t.Fatal(err)
 		}
-		if err := os.Symlink(outside, parent); err != nil {
-			t.Fatal(err)
-		}
+		symlink(t, outside, parent)
 	}})
 	if err == nil {
 		t.Errorf("read %v", paths(got.Files))
@@ -441,17 +442,15 @@ func TestAnAncestorSwappedWhileItIsOpened(t *testing.T) {
 		_ = os.Remove(parent)
 		_ = os.Rename(parent+".moved", parent)
 	}
+	defer restore()
 	got, err := Scan(root, Options{Resolved: true, beforePart: func(part string) {
 		if part == parent {
 			if err := os.Rename(parent, parent+".moved"); err != nil {
 				t.Fatal(err)
 			}
-			if err := os.Symlink(outside, parent); err != nil {
-				t.Fatal(err)
-			}
+			symlink(t, outside, parent)
 		}
 	}})
-	restore()
 	if err == nil {
 		t.Errorf("read %v", paths(got.Files))
 	}

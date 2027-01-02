@@ -4,6 +4,8 @@ import (
 	"os"
 	"path/filepath"
 	"testing"
+
+	"go.klarlabs.de/mnemos/internal/testhome"
 )
 
 // Without a folder of the person's there is no list: a file of that name in the
@@ -12,8 +14,7 @@ func TestTrustList_NeedsAPlaceOfThePersons(t *testing.T) {
 	for name, xdg := range map[string]string{"nothing set": "", "a relative folder": "."} {
 		t.Run(name, func(t *testing.T) {
 			project := t.TempDir()
-			t.Setenv("HOME", "")
-			t.Setenv("USERPROFILE", "") // the home folder on Windows
+			testhome.Set(t, "")
 			t.Setenv("XDG_CONFIG_HOME", xdg)
 			t.Setenv(EnvConfigPath, "")
 			t.Setenv("MNEMOS_URL", "")

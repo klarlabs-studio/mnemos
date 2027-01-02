@@ -165,6 +165,10 @@ func (r Repository) read(ctx context.Context, q querier, ids []string) (map[stri
 		out[id] = append(out[id], ref)
 		return nil
 	})
+	// By the time, not by its stored text: "05Z" sorts after "05.1Z".
+	for _, refs := range out {
+		slices.SortStableFunc(refs, func(a, b domain.DecisionReference) int { return a.At.Compare(b.At) })
+	}
 	return out, err
 }
 

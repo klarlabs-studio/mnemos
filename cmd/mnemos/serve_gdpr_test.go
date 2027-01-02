@@ -12,6 +12,7 @@ import (
 	"go.klarlabs.de/mnemos/internal/auth"
 	"go.klarlabs.de/mnemos/internal/domain"
 	"go.klarlabs.de/mnemos/internal/store"
+	"go.klarlabs.de/mnemos/internal/testhome"
 )
 
 // gdprFixture wires the same JWT plumbing the write tests use plus a
@@ -30,7 +31,7 @@ func newGDPRFixture(t *testing.T) gdprFixture {
 		secret[i] = byte(i + 7)
 	}
 	t.Setenv("MNEMOS_JWT_SECRET", hex.EncodeToString(secret))
-	t.Setenv("HOME", t.TempDir())
+	testhome.Set(t, t.TempDir())
 
 	_, conn := openTestStore(t)
 	if err := conn.Users.Create(context.Background(), domain.User{

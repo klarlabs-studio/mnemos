@@ -15,6 +15,7 @@ import (
 	"go.klarlabs.de/mnemos/internal/domain"
 	"go.klarlabs.de/mnemos/internal/store"
 	"go.klarlabs.de/mnemos/internal/store/sqlite"
+	"go.klarlabs.de/mnemos/internal/testhome"
 )
 
 // setupJWTTestEnv wires a per-test JWT secret so newServerMux boots a
@@ -27,7 +28,7 @@ func setupJWTTestEnv(t *testing.T) (secret []byte, cleanupDir string) {
 		secret[i] = byte(i + 1)
 	}
 	t.Setenv("MNEMOS_JWT_SECRET", hex.EncodeToString(secret))
-	t.Setenv("HOME", t.TempDir()) // contain DefaultSecretPath if it's consulted
+	testhome.Set(t, t.TempDir())
 	return secret, t.TempDir()
 }
 

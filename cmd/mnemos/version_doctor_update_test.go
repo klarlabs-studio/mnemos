@@ -189,7 +189,7 @@ func TestRunDoctor_HumanAndJSONUpdateBehavior(t *testing.T) {
 }
 
 func TestUpdateCheckCachePath_IsAbsoluteAndUnderDataDir(t *testing.T) {
-	t.Setenv("XDG_DATA_HOME", "/tmp/xdg-update-test")
+	t.Setenv("XDG_DATA_HOME", t.TempDir())
 
 	got := updateCheckCachePath()
 	if !filepath.IsAbs(got) {
@@ -316,6 +316,7 @@ func TestVersionAndDoctorSubcommands_EndToEndNonInteractive(t *testing.T) {
 		cmd.Env = []string{
 			"PATH=" + os.Getenv("PATH"),
 			"HOME=" + home,
+			"USERPROFILE=" + home,
 			"USERPROFILE=" + home,
 			"XDG_DATA_HOME=" + filepath.Join(home, "xdg"),
 			"MNEMOS_DB_URL=memory://doctor-e2e",

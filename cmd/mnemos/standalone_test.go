@@ -40,7 +40,7 @@ func TestStandalone_TheWholeJobWithoutAnyOtherTool(t *testing.T) {
 		cmd := exec.CommandContext(ctx, bin, args...)
 		cmd.Dir = home
 		// A model on this machine would be used by itself, so it is turned off.
-		cmd.Env = []string{"PATH=" + systemPath, "HOME=" + home, "MNEMOS_LLM_PROVIDER=none"}
+		cmd.Env = []string{"PATH=" + systemPath, "HOME=" + home, "USERPROFILE=" + home, "MNEMOS_LLM_PROVIDER=none"}
 		cmd.Stdin = strings.NewReader(stdin)
 		var stderr strings.Builder
 		cmd.Stderr = &stderr

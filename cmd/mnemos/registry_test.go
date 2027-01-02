@@ -11,6 +11,7 @@ import (
 
 	"go.klarlabs.de/mnemos/internal/auth"
 	"go.klarlabs.de/mnemos/internal/domain"
+	"go.klarlabs.de/mnemos/internal/testhome"
 )
 
 func TestResolveRegistry_FlagWinsOverEnv(t *testing.T) {
@@ -41,7 +42,7 @@ func TestResolveRegistry_EnvWinsOverConfigFile(t *testing.T) {
 func TestResolveRegistry_ErrorsWhenNothingConfigured(t *testing.T) {
 	t.Setenv("MNEMOS_REGISTRY_URL", "")
 	t.Setenv("MNEMOS_REGISTRY_TOKEN", "")
-	t.Setenv("HOME", t.TempDir())
+	testhome.Set(t, t.TempDir())
 	t.Chdir(t.TempDir())
 	if _, _, err := resolveRegistry("", ""); err == nil {
 		t.Fatal("expected error when no source configures a URL")

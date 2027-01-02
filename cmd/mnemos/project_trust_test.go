@@ -1,6 +1,7 @@
 package main
 
 import (
+	"encoding/json"
 	"os"
 	"regexp"
 	"strings"
@@ -252,7 +253,11 @@ func TestTrust_BriefAndCaptureSkipAnUnconfirmedAddress(t *testing.T) {
 	if err := os.WriteFile(transcript, []byte(strings.Repeat(line+"\n", 4)), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	input := `{"session_id":"s1","transcript_path":"` + transcript + `","source":"startup","reason":"other"}`
+	path, err := json.Marshal(transcript) // a Windows path has backslashes
+	if err != nil {
+		t.Fatal(err)
+	}
+	input := `{"session_id":"s1","transcript_path":` + string(path) + `,"source":"startup","reason":"other"}`
 	for _, hook := range []string{"brief", "capture"} {
 		before, _ := mine.took()
 		out, code := w.feed(input, []string{"MNEMOS_CAPTURE_STRATEGY=end"}, "hook", hook)

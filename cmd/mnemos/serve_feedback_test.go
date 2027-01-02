@@ -15,6 +15,7 @@ import (
 	"go.klarlabs.de/mnemos/internal/beliefops"
 	"go.klarlabs.de/mnemos/internal/domain"
 	"go.klarlabs.de/mnemos/internal/store"
+	"go.klarlabs.de/mnemos/internal/testhome"
 )
 
 // feedbackFixture mirrors the gdprFixture shape. Centralising the
@@ -33,7 +34,7 @@ func newFeedbackFixture(t *testing.T) feedbackFixture {
 		secret[i] = byte(i + 13)
 	}
 	t.Setenv("MNEMOS_JWT_SECRET", hex.EncodeToString(secret))
-	t.Setenv("HOME", t.TempDir())
+	testhome.Set(t, t.TempDir())
 
 	_, conn := openTestStore(t)
 	if err := conn.Users.Create(context.Background(), domain.User{

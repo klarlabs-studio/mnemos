@@ -1,6 +1,7 @@
 package main
 
 import (
+	"runtime"
 	"strings"
 	"testing"
 )
@@ -8,7 +9,11 @@ import (
 // The question says that a path outside the project was not looked at, and what
 // a yes then covers.
 func TestTrust_SaysThatAPathOutsideIsCoveredAsWritten(t *testing.T) {
-	for _, file := range []string{"auth:\n  dir: /net/host/auth\n", "db:\n  url: sqlite:////net/host/a.db\n"} {
+	dir, url := "/net/host/auth", "sqlite:////net/host/a.db"
+	if runtime.GOOS == "windows" { // absolute there only with a drive
+		dir, url = "C:/net/host/auth", "sqlite://C:/net/host/a.db"
+	}
+	for _, file := range []string{"auth:\n  dir: " + dir + "\n", "db:\n  url: " + url + "\n"} {
 		w := newWorkstation(t)
 		w.projectFile(yamlFile, file)
 		shown, _ := w.run(nil, "trust")

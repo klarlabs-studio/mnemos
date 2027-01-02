@@ -5,6 +5,8 @@ import (
 	"path/filepath"
 	"slices"
 	"testing"
+
+	"go.klarlabs.de/mnemos/internal/testhome"
 )
 
 // confirmedProject writes yaml into a fresh project, confirms it and applies it
@@ -12,7 +14,7 @@ import (
 func confirmedProject(t *testing.T, yaml, own string, env map[string]string) Report {
 	t.Helper()
 	home, project := t.TempDir(), t.TempDir()
-	t.Setenv("HOME", home)
+	testhome.Set(t, home)
 	t.Setenv("XDG_CONFIG_HOME", filepath.Join(home, ".config"))
 	for _, g := range gates {
 		t.Setenv(g.env, "") // restored after the test
@@ -102,7 +104,7 @@ func TestApply_ModelKeysStayHome(t *testing.T) {
 // embedding as before.
 func TestApply_OwnFileLeavesTheEmbeddingFallback(t *testing.T) {
 	home := t.TempDir()
-	t.Setenv("HOME", home)
+	testhome.Set(t, home)
 	t.Setenv("XDG_CONFIG_HOME", filepath.Join(home, ".config"))
 	for _, g := range gates {
 		t.Setenv(g.env, "")
@@ -129,7 +131,7 @@ func TestApply_OwnFileLeavesTheEmbeddingFallback(t *testing.T) {
 // return with the model and timeout written beside them.
 func TestApply_ABlockComesFromOneFile(t *testing.T) {
 	home, project := t.TempDir(), t.TempDir()
-	t.Setenv("HOME", home)
+	testhome.Set(t, home)
 	t.Setenv("XDG_CONFIG_HOME", filepath.Join(home, ".config"))
 	names := []string{"MNEMOS_LLM_PROVIDER", "MNEMOS_LLM_BASE_URL", "MNEMOS_LLM_MODEL", "MNEMOS_LLM_TIMEOUT",
 		"MNEMOS_EMBED_MODEL", "MNEMOS_LOG_LEVEL", EnvConfigPath}
@@ -199,7 +201,7 @@ func TestApply_BothNameTheProvider(t *testing.T) {
 // The person's own file steps in only where a project's value was held back.
 func TestApply_NothingOfThePersonsStepsInUnasked(t *testing.T) {
 	home, project := t.TempDir(), t.TempDir()
-	t.Setenv("HOME", home)
+	testhome.Set(t, home)
 	t.Setenv("XDG_CONFIG_HOME", filepath.Join(home, ".config"))
 	names := []string{"MNEMOS_DB_URL", "MNEMOS_URL", "MNEMOS_LLM_PROVIDER", "MNEMOS_LLM_MODEL", EnvConfigPath}
 	for _, n := range names {

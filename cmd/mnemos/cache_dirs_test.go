@@ -15,13 +15,14 @@ import (
 // Asserting absoluteness is asserting that a cache cannot be created inside a
 // user's project again.
 func TestDurabilityCacheDir_IsAbsoluteAndUnderDataDir(t *testing.T) {
-	t.Setenv("XDG_DATA_HOME", "/tmp/xdg-test")
+	data := t.TempDir()
+	t.Setenv("XDG_DATA_HOME", data)
 
 	got := durabilityCacheDir()
 	if !filepath.IsAbs(got) {
 		t.Fatalf("durabilityCacheDir() = %q, must be absolute or it lands in the CWD", got)
 	}
-	if want := "/tmp/xdg-test/mnemos/cache/durability"; got != want {
+	if want := filepath.Join(data, "mnemos", "cache", "durability"); got != want {
 		t.Errorf("durabilityCacheDir() = %q, want %q", got, want)
 	}
 }

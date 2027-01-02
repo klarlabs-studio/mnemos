@@ -2,15 +2,17 @@ package libsql
 
 import (
 	"net/url"
+	"runtime"
 	"strings"
 	"testing"
 
 	"go.klarlabs.de/mnemos/internal/config"
+	"go.klarlabs.de/mnemos/internal/dbaddress"
 )
 
 // A project's address that is accepted leads where the store then opens.
 func FuzzPlainAddressIsReadAlike(f *testing.F) {
-	for _, seed := range []string{"libsql://db.example.com:443?authToken=a.b-c&namespace=x", "libsql://h/brain", "libsql:///tmp/a b/brain.db?namespace=team", "libsql://[::1]:8080"} {
+	for _, seed := range []string{`libsql://C:/x/brain.db`, "libsql://db.example.com:443?authToken=a.b-c&namespace=x", "libsql://h/brain", "libsql:///tmp/a b/brain.db?namespace=team", "libsql://[::1]:8080"} {
 		f.Add(seed)
 	}
 	f.Fuzz(func(t *testing.T, raw string) {
@@ -28,7 +30,7 @@ func FuzzPlainAddressIsReadAlike(f *testing.F) {
 		}
 		if file, local := read["file"]; local {
 			opened, _, _ := strings.Cut(strings.TrimPrefix(driverDSN, "file:"), "?")
-			if !strings.HasPrefix(driverDSN, "file:") || file != opened {
+			if !strings.HasPrefix(driverDSN, "file:") || file != dbaddress.Opened(runtime.GOOS, opened) {
 				t.Fatalf("%q: shown as %v, opened as %q", raw, parts, driverDSN)
 			}
 			return

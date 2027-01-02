@@ -7,6 +7,7 @@ import (
 	"os"
 	"path/filepath"
 	"reflect"
+	"runtime"
 	"sort"
 	"strings"
 	"testing"
@@ -337,7 +338,7 @@ func TestIndexFilesAreClosedToOthersAndHoldNoText(t *testing.T) {
 		if d.IsDir() {
 			want = 0o700
 		}
-		if info.Mode().Perm() != want {
+		if runtime.GOOS != "windows" && info.Mode().Perm() != want { // Windows has no such modes
 			t.Errorf("%s has mode %v", p, info.Mode().Perm())
 		}
 		if !d.IsDir() {
@@ -396,9 +397,7 @@ func TestARootReplacedByALinkIsNotFollowed(t *testing.T) {
 	if err := os.Rename(dir, dir+".moved"); err != nil {
 		t.Fatal(err)
 	}
-	if err := os.Symlink(other, dir); err != nil {
-		t.Fatal(err)
-	}
+	symlink(t, other, dir)
 	if _, err := s.Index(v, Options{}); err == nil {
 		t.Error("indexed the folder the link points to")
 	}

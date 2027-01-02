@@ -7,11 +7,12 @@ import (
 	"testing"
 
 	"go.klarlabs.de/mnemos/internal/query"
+	"go.klarlabs.de/mnemos/internal/testhome"
 )
 
 func TestRepoBrainDSN(t *testing.T) {
 	home := t.TempDir()
-	t.Setenv("HOME", home)
+	testhome.Set(t, home)
 	t.Setenv("MNEMOS_URL", "") // not hosted
 	// An opted-in repo below home.
 	repo := filepath.Join(home, "proj")
@@ -50,7 +51,7 @@ func TestRepoBrainDSN(t *testing.T) {
 
 func TestRepoBrainDSN_HostedIsGlobalOnly(t *testing.T) {
 	home := t.TempDir()
-	t.Setenv("HOME", home)
+	testhome.Set(t, home)
 	repo := filepath.Join(home, "proj")
 	if err := os.MkdirAll(filepath.Join(repo, ".mnemos"), 0o755); err != nil {
 		t.Fatal(err)
@@ -66,7 +67,7 @@ func TestRepoBrainDSN_HostedIsGlobalOnly(t *testing.T) {
 // its git-remote-derived tenant, and neither yields "".
 func TestHostedWorkspaceTenant(t *testing.T) {
 	home := t.TempDir()
-	t.Setenv("HOME", home)
+	testhome.Set(t, home)
 	t.Setenv("XDG_CONFIG_HOME", filepath.Join(home, ".config"))
 
 	// A named workspace over one folder.

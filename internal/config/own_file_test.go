@@ -4,12 +4,14 @@ import (
 	"os"
 	"path/filepath"
 	"testing"
+
+	"go.klarlabs.de/mnemos/internal/testhome"
 )
 
 // A file of the person's that cannot be read is said once.
 func TestApply_ABrokenOwnFileIsReportedOnce(t *testing.T) {
 	home, project := t.TempDir(), t.TempDir()
-	t.Setenv("HOME", home)
+	testhome.Set(t, home)
 	t.Setenv("XDG_CONFIG_HOME", filepath.Join(home, ".config"))
 	t.Setenv(EnvConfigPath, "")
 	_ = os.Unsetenv(EnvConfigPath)

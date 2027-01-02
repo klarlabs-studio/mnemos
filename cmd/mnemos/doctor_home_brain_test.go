@@ -4,6 +4,8 @@ import (
 	"os"
 	"path/filepath"
 	"testing"
+
+	"go.klarlabs.de/mnemos/internal/testhome"
 )
 
 // writeHomeBrain creates a non-empty $HOME/.mnemos/mnemos.db under the given
@@ -23,7 +25,7 @@ func writeHomeBrain(t *testing.T, home string) string {
 
 func TestProbeHomeBrainShadow_WarnsWhenOrphaned(t *testing.T) {
 	home := t.TempDir()
-	t.Setenv("HOME", home)
+	testhome.Set(t, home)
 	writeHomeBrain(t, home)
 	// Active brain is somewhere else entirely.
 	t.Setenv("MNEMOS_DB_URL", "sqlite:///somewhere/else/mnemos.db")
@@ -39,7 +41,7 @@ func TestProbeHomeBrainShadow_WarnsWhenOrphaned(t *testing.T) {
 
 func TestProbeHomeBrainShadow_QuietWhenHomeBrainIsActive(t *testing.T) {
 	home := t.TempDir()
-	t.Setenv("HOME", home)
+	testhome.Set(t, home)
 	p := writeHomeBrain(t, home)
 	// The home brain IS the active brain — not orphaned, so no warning.
 	t.Setenv("MNEMOS_DB_URL", "sqlite://"+p)
@@ -51,7 +53,7 @@ func TestProbeHomeBrainShadow_QuietWhenHomeBrainIsActive(t *testing.T) {
 
 func TestProbeHomeBrainShadow_QuietWhenAbsent(t *testing.T) {
 	home := t.TempDir()
-	t.Setenv("HOME", home)
+	testhome.Set(t, home)
 	t.Setenv("MNEMOS_DB_URL", "sqlite:///somewhere/else/mnemos.db")
 
 	if _, present := probeHomeBrainShadow(); present {
@@ -61,7 +63,7 @@ func TestProbeHomeBrainShadow_QuietWhenAbsent(t *testing.T) {
 
 func TestProbeHomeBrainShadow_QuietWhenEmpty(t *testing.T) {
 	home := t.TempDir()
-	t.Setenv("HOME", home)
+	testhome.Set(t, home)
 	dir := filepath.Join(home, ".mnemos")
 	if err := os.MkdirAll(dir, 0o755); err != nil {
 		t.Fatalf("mkdir: %v", err)
