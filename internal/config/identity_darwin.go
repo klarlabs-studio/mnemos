@@ -5,12 +5,11 @@ import (
 	"syscall"
 )
 
-// fileIdentity tells the file at path from another one put at the same name:
-// device, file number and time of birth.
-func fileIdentity(path string) (string, error) {
+func readFileFacts(path string) (fileFacts, error) {
 	var st syscall.Stat_t
 	if err := syscall.Lstat(path, &st); err != nil {
-		return "", err
+		return fileFacts{}, err
 	}
-	return fmt.Sprintf("%d:%d:%d.%d", st.Dev, st.Ino, st.Birthtimespec.Sec, st.Birthtimespec.Nsec), nil
+	born := fmt.Sprintf("%d.%d", st.Birthtimespec.Sec, st.Birthtimespec.Nsec)
+	return fileFacts{device: uint64(st.Dev), number: st.Ino, born: born}, nil //nolint:gosec // G115: a device number, never compared
 }

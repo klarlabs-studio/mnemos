@@ -2,17 +2,12 @@
 
 package config
 
-import (
-	"fmt"
-	"syscall"
-)
+import "syscall"
 
-// fileIdentity tells the file at path from another one put at the same name:
-// device and file number.
-func fileIdentity(path string) (string, error) {
+func readFileFacts(path string) (fileFacts, error) {
 	var st syscall.Stat_t
 	if err := syscall.Lstat(path, &st); err != nil {
-		return "", err
+		return fileFacts{}, err
 	}
-	return fmt.Sprintf("%d:%d", st.Dev, st.Ino), nil
+	return fileFacts{device: uint64(st.Dev), number: uint64(st.Ino)}, nil //nolint:unconvert,gosec // the types differ between systems
 }
