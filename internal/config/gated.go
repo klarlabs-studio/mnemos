@@ -38,8 +38,9 @@ const (
 	// safe leaves nothing more open than the file asked: something is not sent,
 	// not switched on or refused.
 	safe heldBack = iota + 1
-	// opens leaves a server more open than the file asked, or serving what the
-	// file did not name. No server starts so.
+	// opens leaves a server more open than the file asked, serving what the file
+	// did not name, or writing without the record it asks for. No server starts
+	// so.
 	opens
 )
 
@@ -67,7 +68,7 @@ var gates = []gate{
 	{env: "MNEMOS_TLS_KEY_FILE", yaml: "serve.tls_key_file", allows: "a server started here uses this key", held: opens},
 	{env: "MNEMOS_MTLS_CLIENT_CA_FILE", yaml: "serve.mtls_client_ca_file", allows: "a server started here accepts clients signed by it", held: opens},
 	{env: "MNEMOS_FEDERATION_ENABLED", yaml: "federation.enabled", allows: "a server started here hands out playbooks", needed: switchedOn, held: safe},
-	{env: "MNEMOS_AXI_EVIDENCE_LOG", yaml: "kernel.evidence_log", allows: "every write is appended to this file", needed: outsideFile, held: safe},
+	{env: "MNEMOS_AXI_EVIDENCE_LOG", yaml: "kernel.evidence_log", allows: "every write is appended to this file", needed: outsideFile, held: opens},
 	{env: "MNEMOS_FLOATBACK_ON_CAPTURE", yaml: "floatback.on_capture", allows: "copies what this project teaches into your own brain", needed: switchedOn, held: safe},
 }
 

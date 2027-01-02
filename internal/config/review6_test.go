@@ -51,7 +51,7 @@ func TestEveryGateSaysWhatHoldingItBackDoes(t *testing.T) {
 	// Without these a server is more open than the file asked, or serves what
 	// the file did not name.
 	opening := map[string]bool{"db.url": true, "auth.jwt_secret": true, "auth.dir": true,
-		"serve.tls_cert_file": true, "serve.tls_key_file": true, "serve.mtls_client_ca_file": true}
+		"serve.tls_cert_file": true, "serve.tls_key_file": true, "serve.mtls_client_ca_file": true, "kernel.evidence_log": true}
 	for _, g := range gates {
 		if g.held != safe && g.held != opens {
 			t.Errorf("%s does not say what holding it back does", g.yaml)
