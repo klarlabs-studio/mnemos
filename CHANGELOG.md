@@ -34,6 +34,8 @@ notable changes.
 
 ### Fixed
 
+- A MySQL address with an IPv6 host and no port (`mysql://[::1]/db`) connects, to port 3306.
+
 - **`mnemos vault` follows wiki links that differ only in case (#674).** An exact match wins.
   A single match without case is marked in links and backlinks. Several matches are listed as
   ambiguous.
