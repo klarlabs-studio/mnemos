@@ -42,7 +42,7 @@ func TestReadAddressGrammar(t *testing.T) {
 		"mysql://u:p@db.example.com/brain?tls=true",
 		"libsql://brain.example.com?authToken=abc.def-g",
 		"sqlite:///Users/me/Library/Application Support/brain.db",
-		`sqlite:///C:\Users\me\brain.db?namespace=team`, "memory://",
+		`sqlite:///C:\Users\me\brain.db?namespace=team`, "memory://", "mysql://[::1]/db",
 	} {
 		if _, err := ReadAddress(plain); err != nil {
 			t.Errorf("refused %q: %v", plain, err)
@@ -54,7 +54,7 @@ func TestReadAddressGrammar(t *testing.T) {
 		"postgres://h/db?sslmode=disable", "mysql://h/db?allowAllFiles=true", "https://u:p@h.invalid",
 		"https://h.invalid/?x=1", "https://h.invalid/#f", "https://h.invalid/a b", "https://\u0430pi.openai.com",
 		"sqlite://relative/a.db", "sqlite:///a.db?_pragma=x", "sqlite:///a%2e.db", "ftp://h/x",
-		"https://h.invalid:70000", "https://[000]:1", "mysql://[::1]/db", "sqlite:///a.db?namespace=a&namespace=b",
+		"https://h.invalid:70000", "https://[000]:1", "sqlite:///a.db?namespace=a&namespace=b",
 	} {
 		if parts, err := ReadAddress(other); err == nil {
 			t.Errorf("accepted %q: %v", other, parts)

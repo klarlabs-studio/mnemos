@@ -124,10 +124,6 @@ func ReadAddress(raw string) ([]AddressPart, error) {
 	if !ok {
 		return nil, errNotPlain
 	}
-	// The MySQL store needs the port beside an IPv6 host.
-	if port == "" && kind == "mysql" && strings.Contains(host, ":") {
-		return nil, errNotPlain
-	}
 	if port == "" {
 		port = map[string]string{"http": "80", "https": "443", "postgres": "5432", "mysql": "3306", "libsql": "443"}[kind] + " (the default)"
 	} else if n, err := strconv.Atoi(port); err != nil || n > 65535 {

@@ -1,8 +1,8 @@
 package config
 
 import (
-	"maps"
 	"errors"
+	"maps"
 	"os"
 	"slices"
 )
