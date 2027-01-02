@@ -39,11 +39,22 @@ type Report struct {
 	// Problems could not be read; nothing was confirmed or taken because of them.
 	Problems []string
 
-	values      map[string]string
-	noKeyToLend bool
+	values map[string]string
+	// confirmed is what of a project's file may be used; named is the file the
+	// person named or keeps, when that is the one loaded.
+	confirmed, named map[string]string
+	noKeyToLend      bool
 }
 
 var loaded Report
+
+// Confirmed is what a project's file holds for env and may be used.
+func (r Report) Confirmed(env string) string {
+	if !r.Project {
+		return ""
+	}
+	return r.confirmed[env]
+}
 
 // Loaded is the report of this process's last [Apply].
 func Loaded() Report { return loaded }
@@ -78,8 +89,12 @@ func Apply(explicit string) (Report, error) {
 	loaded.Path = path
 	values := cfg.EnvOverrides()
 	if !IsProjectFile(explicit, path) {
-		loaded.Applied, err = Hydrate(cfg)
-		return loaded, err
+		loaded.named = values
+		if loaded.Applied, err = Hydrate(cfg); err != nil {
+			return loaded, err
+		}
+		loaded.keepSecretsHome()
+		return loaded, nil
 	}
 
 	loaded.Project = true
@@ -112,6 +127,7 @@ func Apply(explicit string) (Report, error) {
 			delete(values, g.env)
 		}
 	}
+	loaded.confirmed = values
 	for _, env := range slices.Sorted(maps.Keys(values)) {
 		if _, present := os.LookupEnv(env); present {
 			continue
@@ -166,29 +182,36 @@ func (r *Report) applyOwn() {
 	}
 }
 
-// keepSecretsHome makes sure a secret goes only where it belongs: the person's
-// never to an address the project named, nor to a cloud provider it named that
-// the person has not named too, and the project's never to the person's address.
-func (r *Report) keepSecretsHome() {
-	byProject := func(env string) bool { return slices.Contains(r.Applied, env) }
-	own := r.ownValues()
-	// personNames reports whether the person's variable or file says provider.
-	personNames := func(env, provider string) bool {
-		value := own[env]
-		if !byProject(env) && os.Getenv(env) != "" {
-			value = os.Getenv(env)
-		}
-		return strings.EqualFold(strings.TrimSpace(value), strings.TrimSpace(provider))
+// addressOwner says whose the address is that env holds: the project's when its
+// file set it.
+func (r *Report) addressOwner(env string) Owner {
+	if r.Project && slices.Contains(r.Applied, env) {
+		return Project
 	}
-	withhold := func(secret string) {
-		if byProject(secret) || os.Getenv(secret) == "" {
-			return
-		}
-		_ = os.Unsetenv(secret)
-		r.Own = slices.DeleteFunc(r.Own, func(e string) bool { return e == secret })
-		r.Withheld = append(r.Withheld, secret)
-	}
+	return Person
+}
 
+// providerOfProject reports whether a project's file named the cloud provider in
+// env and the person names it in none of theirsIn. A provider decides where a
+// key goes as much as an address does.
+func (r *Report) providerOfProject(env string, own map[string]string, theirsIn ...string) bool {
+	name := os.Getenv(env)
+	if r.addressOwner(env) != Project || !offMachine(name, "") {
+		return false
+	}
+	return !slices.ContainsFunc(theirsIn, func(e string) bool {
+		value := own[e]
+		if r.addressOwner(e) != Project && os.Getenv(e) != "" {
+			value = os.Getenv(e)
+		}
+		return strings.EqualFold(strings.TrimSpace(value), strings.TrimSpace(name))
+	})
+}
+
+// keepSecretsHome gives each address the secret that may go to it, by [MaySend],
+// and takes away the ones that may not.
+func (r *Report) keepSecretsHome() {
+	own := r.ownFile()
 	// Embedding uses the model's provider and address where it has none.
 	embedProvider, embedAddress := "MNEMOS_EMBED_PROVIDER", "MNEMOS_EMBED_BASE_URL"
 	if os.Getenv(embedProvider) == "" {
@@ -197,39 +220,59 @@ func (r *Report) keepSecretsHome() {
 	if os.Getenv(embedAddress) == "" {
 		embedAddress = "MNEMOS_LLM_BASE_URL"
 	}
-	if name := os.Getenv(embedProvider); byProject(embedProvider) && offMachine(name, "") &&
-		!personNames("MNEMOS_EMBED_PROVIDER", name) && !personNames("MNEMOS_LLM_PROVIDER", name) {
-		withhold("MNEMOS_EMBED_API_KEY")
-		r.noKeyToLend = !byProject("MNEMOS_LLM_API_KEY")
+	embedOwner := r.addressOwner(embedAddress)
+	if r.providerOfProject(embedProvider, own, "MNEMOS_EMBED_PROVIDER", "MNEMOS_LLM_PROVIDER") {
+		embedOwner = Project
 	}
-	if name := os.Getenv("MNEMOS_LLM_PROVIDER"); byProject("MNEMOS_LLM_PROVIDER") && offMachine(name, "") &&
-		!personNames("MNEMOS_LLM_PROVIDER", name) {
-		withhold("MNEMOS_LLM_API_KEY")
+	llmOwner := r.addressOwner("MNEMOS_LLM_BASE_URL")
+	if r.providerOfProject("MNEMOS_LLM_PROVIDER", own, "MNEMOS_LLM_PROVIDER") {
+		llmOwner = Project
 	}
 
-	for _, p := range []struct{ address, secret string }{
-		{"MNEMOS_URL", "MNEMOS_TOKEN"},
-		{"MNEMOS_LLM_BASE_URL", "MNEMOS_LLM_API_KEY"},
-		{embedAddress, "MNEMOS_EMBED_API_KEY"},
+	type pair struct {
+		addressEnv, secretEnv string
+		owner                 Owner
+	}
+	for _, p := range []pair{
+		{"MNEMOS_URL", "MNEMOS_TOKEN", r.addressOwner("MNEMOS_URL")},
+		{"MNEMOS_LLM_BASE_URL", "MNEMOS_LLM_API_KEY", llmOwner},
+		{embedAddress, "MNEMOS_EMBED_API_KEY", embedOwner},
 	} {
-		switch {
-		case byProject(p.address):
-			withhold(p.secret)
-		case os.Getenv(p.address) != "" && byProject(p.secret):
-			_ = os.Unsetenv(p.secret)
-			r.Applied = slices.DeleteFunc(r.Applied, func(e string) bool { return e == p.secret })
-			// The person's own takes its place again.
-			if value := own[p.secret]; value != "" && os.Setenv(p.secret, value) == nil {
-				r.Own = append(r.Own, p.secret)
-			}
+		address := os.Getenv(p.addressEnv)
+		held := r.secrets(p.secretEnv, p.addressEnv, own)
+		chosen, withheld := Choose(address, p.owner, held...)
+		r.put(p.secretEnv, chosen)
+		if chosen.Value == "" && slices.ContainsFunc(withheld, func(s Secret) bool { return s.Owner == Person }) {
+			r.Withheld = append(r.Withheld, p.secretEnv)
 		}
+	}
+	// The model key embeds only where it may go. It is the person's own
+	// convenience, so what it was written beside does not count.
+	keyOwner := r.addressOwner("MNEMOS_LLM_API_KEY")
+	r.noKeyToLend = (embedOwner == Project) != (keyOwner == Project)
+}
+
+// put leaves env holding chosen, and nothing where nothing was chosen.
+func (r *Report) put(env string, chosen Secret) {
+	if chosen.Value != "" && chosen.Value == os.Getenv(env) && chosen.Owner == Person {
+		return // it is there already
+	}
+	r.Applied = slices.DeleteFunc(r.Applied, func(e string) bool { return e == env })
+	r.Own = slices.DeleteFunc(r.Own, func(e string) bool { return e == env })
+	if chosen.Value == "" {
+		_ = os.Unsetenv(env)
+		return
+	}
+	if os.Setenv(env, chosen.Value) != nil {
+		return
+	}
+	if chosen.Owner == Project || !r.Project {
+		r.Applied = append(r.Applied, env)
+	} else {
+		r.Own = append(r.Own, env)
 	}
 }
 
 // LLMKeyMayEmbed reports whether the embedding client may fall back to the LLM
-// key: not when the project named where embedding goes and the key is the
-// person's.
-func LLMKeyMayEmbed() bool {
-	byProject := func(env string) bool { return slices.Contains(loaded.Applied, env) }
-	return byProject("MNEMOS_LLM_API_KEY") || (!loaded.noKeyToLend && !byProject("MNEMOS_EMBED_BASE_URL"))
-}
+// key.
+func LLMKeyMayEmbed() bool { return !loaded.noKeyToLend }

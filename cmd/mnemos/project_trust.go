@@ -48,7 +48,7 @@ func heldLine(report config.Report) string {
 		parts = append(parts, "data goes to "+destination()+" instead")
 	}
 	if len(report.Withheld) > 0 {
-		parts = append(parts, strings.Join(report.Withheld, ", ")+" is not sent to an address or provider the project named")
+		parts = append(parts, strings.Join(report.Withheld, ", ")+" is not sent: it belongs to another address or provider than the one in use")
 	}
 	return strings.Join(parts, "; ")
 }
@@ -127,19 +127,26 @@ func showGated(report config.Report, code string) {
 	}
 }
 
+// revokeTrust takes back what was confirmed here: for the folder of the
+// mnemos.yaml and for the project a registry was connected in, which may be one
+// below it.
 func revokeTrust(report config.Report) {
-	folder := report.Folder
-	if folder == "" {
-		_, root, ok := findProjectDB()
-		if !ok {
-			exitWithMnemosError(false, NewUserError("no project here"))
-			return
-		}
-		folder = root
+	var folders []string
+	if report.Folder != "" {
+		folders = append(folders, report.Folder)
 	}
-	if err := config.Revoke(folder); err != nil {
-		exitWithMnemosError(false, NewSystemError(err, "revoke"))
+	if _, root, ok := findProjectDB(); ok && !slices.Contains(folders, config.RealPath(root)) {
+		folders = append(folders, root)
+	}
+	if len(folders) == 0 {
+		exitWithMnemosError(false, NewUserError("no project here"))
 		return
 	}
-	fmt.Println("Nothing is confirmed for " + config.Visible(folder) + " any more.")
+	for _, folder := range folders {
+		if err := config.Revoke(folder); err != nil {
+			exitWithMnemosError(false, NewSystemError(err, "revoke"))
+			return
+		}
+		fmt.Println("Nothing is confirmed for " + config.Visible(folder) + " any more.")
+	}
 }

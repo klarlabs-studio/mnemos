@@ -144,39 +144,39 @@ func chooseRegistry(flagURL, flagToken string) (registryChoice, error) {
 }
 
 // tokenFor returns the token that belongs to an address from the given place,
-// and what was left out.
+// and what was left out. [config.MaySend] decides; this only says where the
+// tokens are held.
 func tokenFor(address string, from source, flagToken string, connected registryConfig, hasConnection bool) (string, []string) {
-	if flagToken != "" {
-		return flagToken, nil
+	owner := config.Person
+	if from.ofProject() {
+		owner = config.Project
 	}
-	held, heldFrom := setting(envRegistryToken)
-	if !from.ofProject() {
-		switch heldFrom {
-		case fromVariable:
-			return held, nil
-		case fromOwnConfig:
-			if named, src := setting(envRegistryURL); src == fromOwnConfig && registryAddress(named) != address {
-				return "", []string{"registry.token in your config was not sent: it belongs to the address in that file"}
-			}
-			return held, nil
-		case fromProjectYAML:
-			return "", []string{"the token in this project's mnemos.yaml was not sent: the address is yours, not the project's"}
-		}
-		return "", nil
+	secrets := append([]config.Secret{{Value: flagToken, Owner: config.Typed}},
+		config.Secrets(envRegistryToken, envRegistryURL)...)
+	if hasConnection {
+		secrets = append(secrets, config.Secret{Value: connected.Registry.Token, Owner: config.Project, Beside: connected.Registry.URL})
 	}
+	chosen, withheld := config.Choose(address, owner, secrets...)
 
-	var token string
-	switch {
-	case from == fromProjectYAML && heldFrom == fromProjectYAML:
-		token = held
-	case hasConnection && registryAddress(connected.Registry.URL) == address:
-		token = connected.Registry.Token
+	var notes []string
+	say := func(note string) {
+		if !slices.Contains(notes, note) {
+			notes = append(notes, note)
+		}
 	}
-	if heldFrom == fromVariable || heldFrom == fromOwnConfig {
-		return token, []string{fmt.Sprintf("your token (%s or registry.token) was not sent: the address comes from this project. Save one for it with 'mnemos registry connect %s --token <token>', or set %s to the address yourself",
-			envRegistryToken, address, envRegistryURL)}
+	for _, s := range withheld {
+		switch {
+		case s.Owner == config.Person && owner == config.Project:
+			say(fmt.Sprintf("your token (%s or registry.token) was not sent: the address comes from this project. Save one for it with `mnemos registry connect` and --token, giving the address yourself, or set %s to the address",
+				envRegistryToken, envRegistryURL))
+		case chosen.Value != "":
+		case s.Owner == config.Person:
+			say("registry.token in your config was not sent: it belongs to the address in that file")
+		case owner == config.Person && s.Value == config.Loaded().Confirmed(envRegistryToken):
+			say("the token in this project's mnemos.yaml was not sent: the address is yours, not the project's")
+		}
 	}
-	return token, nil
+	return chosen.Value, notes
 }
 
 // projectOf is the folder of the project an address came with.

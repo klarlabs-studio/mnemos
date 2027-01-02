@@ -65,9 +65,9 @@ func TestApply_ModelKeysStayHome(t *testing.T) {
 		llm, embed      string
 		llmMayEmbed     bool
 	}{
-		{"the project's model address", llm, "", keys, "", "", true},
+		{"the project's model address", llm, "", keys, "", "", false},
 		{"the project's embedding address", embed, "", keys, "mine-llm", "", false},
-		{"keys from the person's own file", llm, "llm:\n  api_key: own\n", nil, "", "", true},
+		{"keys from the person's own file", llm, "llm:\n  api_key: own\n", nil, "", "", false},
 		{"the project's address and key", llm + "  api_key: theirs\n", "llm:\n  api_key: own\n", nil, "theirs", "", true},
 		{"the project's key for the person's address", "llm:\n  api_key: theirs\n", "",
 			map[string]string{"MNEMOS_LLM_BASE_URL": "https://mine.invalid"}, "", "", true},
@@ -94,5 +94,32 @@ func TestApply_ModelKeysStayHome(t *testing.T) {
 				t.Errorf("model key may embed: %v", !tc.llmMayEmbed)
 			}
 		})
+	}
+}
+
+// Without a project everything is the person's, and the model key serves the
+// embedding as before.
+func TestApply_OwnFileLeavesTheEmbeddingFallback(t *testing.T) {
+	home := t.TempDir()
+	t.Setenv("HOME", home)
+	t.Setenv("XDG_CONFIG_HOME", filepath.Join(home, ".config"))
+	for _, g := range gates {
+		t.Setenv(g.env, "")
+		_ = os.Unsetenv(g.env)
+	}
+	t.Setenv(EnvConfigPath, "")
+	t.Setenv("MNEMOS_LLM_API_KEY", "mine")
+	if err := os.MkdirAll(filepath.Dir(UserFile()), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(UserFile(), []byte("embed:\n  base_url: https://mine.invalid\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	t.Chdir(t.TempDir())
+	if _, err := Apply(""); err != nil {
+		t.Fatal(err)
+	}
+	if !LLMKeyMayEmbed() {
+		t.Error("the person's own values block the person's own key")
 	}
 }
