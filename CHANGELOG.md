@@ -13,6 +13,8 @@ notable changes.
 - On Windows the default database could not be opened: `doctor`, `metrics` and every other command
   that reads it stopped with `invalid port`. A database named by a drive or share path now opens,
   as `sqlite://C:\…` and `libsql://C:\…`, and a project may name its own this way.
+- A decision's links are listed oldest first also when several are made within one tick of the clock,
+  as happens on Windows, and with `sqlite` when a time falls on a whole fraction of a second.
 
 ## [0.146.0] — 2027-01-02
 
