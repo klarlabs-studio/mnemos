@@ -10,27 +10,28 @@ notable changes.
 
 ## [0.146.0] — 2027-01-02
 
-**A security release, and some projects need one command after it.** A project's `.mnemos` folder no
-longer decides on its own where your data and tokens go: what it sets for that waits until you confirm
-it with `mnemos trust`. Read Upgrading below before you upgrade a server. The schema stays at v44 and
-the hooks `init` installs are the same as in 0.145.0.
+**A security release, and some projects need one command after it.** It closes three ways a project
+folder you did not write could act against you. What a project sets or brings for that now waits until
+you confirm it with `mnemos trust`. Read Upgrading below before you upgrade a server. The schema stays
+at v44 and the hooks `init` installs are the same as in 0.145.0.
 
 ### Security
 
-- **A project's folder could decide where your data and tokens went.** Settings in a project's
-  `.mnemos` folder were used without asking, so a folder you did not write could direct sessions,
-  knowledge or a push to another server, receive your tokens or keys, or change how a server started
-  there is protected. Affected: 0.5.0 to 0.145.0 (`config.json`), 0.77.0 to 0.145.0 (`mnemos.yaml`).
-  If such a folder named a server you do not know, replace the tokens and keys you had set.
+All three are rated high. They took running Mnemos, or its editor hooks, in such a folder.
 
-- **A project's folder could make Mnemos write over files outside it.** Files Mnemos opens or writes by
-  itself in a project were followed wherever they led, so a folder you did not write could have a file of
-  yours overwritten, with text it supplied, when a session started there. Affected: 0.82.0 to 0.145.0,
-  with supplied text from 0.133.0. If you started sessions in such a folder, check your shell start-up
+- **Where your data goes.** Settings in the folder were used without asking, so it could direct
+  sessions, knowledge or a push to another server, receive your tokens or keys, or change how a server
+  started there is protected. Affected: 0.5.0 to 0.145.0 (registry connection), 0.77.0 to 0.145.0
+  (project settings). If such a folder named a server you do not know, replace the tokens and keys you
+  had set.
+
+- **Overwriting a file.** A session started in the folder could overwrite a file of yours outside it.
+  Affected: 0.82.0 to 0.145.0; from 0.133.0 with text the folder supplies. Check your shell start-up
   files and other files that are run.
 
-- **A server took its keys and users from whatever the project folder held.** `serve` and `mcp --http`
-  used a project's `jwt-secret` and database as found.
+- **A login key or user list that came with the folder.** A server started there could accept logins by
+  a key, or take its users from a list, that the folder supplied. Affected: 0.6.0 to 0.145.0. If you ran
+  one, issue a new signing secret and check its users.
 
 ### Upgrading
 
