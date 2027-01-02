@@ -52,7 +52,7 @@ func TestAShareHoldsOnlyItsOwnPaths(t *testing.T) {
 	here := func() (string, error) { return folder, nil }
 	for path, want := range map[string]bool{
 		`//server/share/proj/a.db`: true, `\\SERVER\share\proj\a.db`: true, `a.db`: true,
-		`\\server\other\proj\a.db`: false, `\\another\share\proj\a.db`: false, `C:\proj\a.db`: false,
+		`\\server\public\proj\a.db`: false, `\\another\share\proj\a.db`: false, `C:\proj\a.db`: false,
 	} {
 		if got := insideOn("windows", path, folder, here, asWritten); got != want {
 			t.Errorf("inside(%q) = %v, want %v", path, got, want)

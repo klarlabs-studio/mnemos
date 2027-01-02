@@ -150,12 +150,13 @@ func handleRegistryConnect(args []string) {
 	}
 	fmt.Printf("connected to registry: %s\n", cfg.Registry.URL)
 	fmt.Printf("config saved: %s\n", written)
-	if dropped {
+	switch {
+	case dropped:
 		fmt.Println("auth: this project's config.json held a token you did not confirm; it was not kept. " +
 			"To use yours, give it with --token, or set MNEMOS_REGISTRY_URL next to MNEMOS_REGISTRY_TOKEN.")
-	} else if token != "" {
+	case token != "":
 		fmt.Println("auth: bearer token configured")
-	} else {
+	default:
 		fmt.Println("auth: no token (registry must allow open writes)")
 	}
 	confirmConnected(address, token)
