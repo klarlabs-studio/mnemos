@@ -13,7 +13,7 @@ import (
 // A project's address that is accepted is one the driver reads with the same
 // host, port and database.
 func FuzzPlainAddressIsReadAlike(f *testing.F) {
-	for _, seed := range []string{"mysql://u:p%40ss@db.example.com:3307/brain?tls=true", "mariadb://h?namespace=x", "mysql://u:%40tcp%28o%29%2F@h/db", "mysql://[::1]/db", "mysql://h"} {
+	for _, seed := range []string{"mysql://u:p%40ss@db.example.com:3307/brain?tls=true", "mariadb://h.invalid?namespace=x&tls=true", "mysql://u:%40tcp%28o%29%2F@h/db", "mysql://[::1]:3306/db", "mysql://127.0.0.1"} {
 		f.Add(seed)
 	}
 	f.Fuzz(func(t *testing.T, raw string) {

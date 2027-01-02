@@ -120,8 +120,8 @@ func ReadAddress(raw string) ([]AddressPart, error) {
 	if !ok {
 		return nil, errNotPlain
 	}
-	// Without TLS only to this Mac.
-	if mode := options["sslmode"]; (mode == "disable" || mode == "prefer") && host != "127.0.0.1" && host != "::1" && host != "localhost" {
+	tls, ok := transportSecurity(kind, scheme, host, options)
+	if !ok {
 		return nil, errNotPlain
 	}
 	// The MySQL store needs the port beside an IPv6 host.
@@ -162,8 +162,39 @@ func ReadAddress(raw string) ([]AddressPart, error) {
 			out = append(out, AddressPart{key, value})
 		}
 	}
+	out = append(out, AddressPart{"TLS", tls})
 	if p["at"] != "" {
 		out = append(out, AddressPart{"sign-in", "a user name or password is in it (not shown)"})
 	}
 	return out, nil
+}
+
+// transportSecurity says whether what is sent is encrypted. A database on
+// another machine needs TLS asked for: both drivers would otherwise send in
+// plain text, at once or when the server offers nothing else.
+func transportSecurity(kind, scheme, host string, options map[string]string) (string, bool) {
+	local := host == "127.0.0.1" || host == "::1" || host == "localhost"
+	switch kind {
+	case "postgres":
+		switch options["sslmode"] {
+		case "require":
+			return "required; the server's certificate is not checked", true
+		case "verify-ca":
+			return "required, certificate checked against its authority", true
+		case "verify-full":
+			return "required, certificate and name checked", true
+		case "disable":
+			return "off", local
+		}
+		return "only if the server offers it", local
+	case "mysql":
+		if options["tls"] == "true" {
+			return "required, certificate and name checked", true
+		}
+		return "off, sent in plain text", local
+	}
+	if scheme == "http" {
+		return "off, sent in plain text", true
+	}
+	return "on, the certificate is checked", true
 }

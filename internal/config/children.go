@@ -1,6 +1,7 @@
 package config
 
 import (
+	"maps"
 	"errors"
 	"os"
 	"slices"
@@ -43,14 +44,26 @@ func ConfirmWritten(path string, written map[string]string, person bool) (confir
 	folder := projectFolder(path)
 	gated := map[string]string{}
 	asked := true
-	for env, value := range cfg.EnvOverrides() {
+	values := cfg.EnvOverrides()
+	typed := maps.Clone(values)
+	fromFolder(values, folder)
+	for env, value := range values {
 		if !waits(env, value, folder) {
 			continue
 		}
 		gated[env] = value
 		for _, g := range gates {
-			if g.env == env && written[g.yaml] != value {
+			if g.env != env {
+				continue
+			}
+			if written[g.yaml] != typed[env] {
 				asked = false
+			}
+			// An address that is never used is not called confirmed.
+			if g.address {
+				if _, err := ReadAddress(value); err != nil {
+					person = false
+				}
 			}
 		}
 	}

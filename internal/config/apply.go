@@ -119,6 +119,7 @@ func Apply(explicit string) (Report, error) {
 
 	loaded.Project = true
 	loaded.Folder = projectFolder(path)
+	fromFolder(values, loaded.Folder)
 	loaded.values = maps.Clone(values)
 	gated := map[string]string{}
 	for env, value := range values {

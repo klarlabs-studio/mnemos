@@ -6,6 +6,7 @@ import (
 	"encoding/hex"
 	"fmt"
 	"maps"
+	"path/filepath"
 	"slices"
 	"strings"
 	"unicode"
@@ -87,6 +88,18 @@ var harmless = []string{
 	"MNEMOS_CAPTURE_STRATEGY", "MNEMOS_CAPTURE_TIMEOUT", "MNEMOS_NARRATION_FILTER", "MNEMOS_CAPTURE_DURABILITY",
 	"MNEMOS_PLASTICITY_SENSITIVITY", "MNEMOS_EPISODIC_EVENTS", "MNEMOS_TASK_STATE",
 	"MNEMOS_METRICS_SAMPLE_INTERVAL", "MNEMOS_LOG_LEVEL", "MNEMOS_PRECEDENCE", "MNEMOS_UPDATE_CHECK",
+}
+
+// fromFolder makes each relative path of a project's file one file: it is read
+// from the project's folder, wherever in the project a run starts.
+func fromFolder(values map[string]string, folder string) {
+	for _, g := range gates {
+		value := values[g.env]
+		if g.path && folder != "" && value != "" && !filepath.IsAbs(value) {
+			// Not Join: ".." means what it means after the links before it.
+			values[g.env] = folder + string(filepath.Separator) + value
+		}
+	}
 }
 
 // waits reports whether a project's value for env is held back until confirmed.
