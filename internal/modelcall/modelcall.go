@@ -22,6 +22,8 @@ import (
 	"sync"
 	"sync/atomic"
 	"time"
+
+	"go.klarlabs.de/mnemos/internal/filelock"
 )
 
 // Chat and Embedding are the kinds of call.
@@ -43,7 +45,8 @@ const (
 const (
 	// maxBytes is when the log moves to its one older file.
 	maxBytes = 5 << 20
-	// stillRunning is how long a start without an end may be a call under way.
+	// stillRunning is how long a start without an end may be a call under way,
+	// where the call had no time limit of its own.
 	stillRunning = 10 * time.Minute
 )
 
@@ -57,7 +60,10 @@ type line struct {
 	Sent     int64     `json:"sent,omitempty"`
 	Received int64     `json:"received,omitempty"`
 	Millis   int64     `json:"ms,omitempty"`
-	Status   int       `json:"status,omitempty"`
+	// Limit is how long the caller waits at most, on the line a call starts
+	// with.
+	Limit  int64 `json:"timeout_ms,omitempty"`
+	Status int   `json:"status,omitempty"`
 	// Outcome is empty on the line a call starts with.
 	Outcome string `json:"outcome,omitempty"`
 }
@@ -120,7 +126,11 @@ func (t transport) RoundTrip(req *http.Request) (*http.Response, error) {
 	start := time.Now()
 	entry := line{Time: start.UTC(), ID: hex.EncodeToString(id[:]), Caller: callerOf(req.Context()),
 		Kind: t.kind, Provider: t.provider, Model: t.model, Sent: max(req.ContentLength, 0)}
-	write(path, entry)
+	begin := entry
+	if deadline, ok := req.Context().Deadline(); ok {
+		begin.Limit = max(deadline.Sub(start).Milliseconds(), 1)
+	}
+	write(path, begin)
 	end := func(status int, received int64, err error) {
 		done := entry
 		done.Time, done.Status, done.Received = time.Now().UTC(), status, received
@@ -195,15 +205,33 @@ func write(path string, entry line) {
 	if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
 		return
 	}
-	if info, err := os.Stat(path); err == nil && info.Size() >= maxBytes {
-		_ = os.Rename(path, path+".1")
-	}
+	rotate(path)
 	f, err := os.OpenFile(path, os.O_APPEND|os.O_CREATE|os.O_WRONLY, 0o600) //nolint:gosec // G304: the log's own path
 	if err != nil {
 		return
 	}
 	_, _ = f.Write(append(raw, '\n'))
 	_ = f.Close()
+}
+
+// rotate moves a full log to the one older file, unless another run is doing
+// so: a call never waits for the log.
+func rotate(path string) {
+	if info, err := os.Stat(path); err != nil || info.Size() < maxBytes {
+		return
+	}
+	lock, err := os.OpenFile(path+".lock", os.O_CREATE|os.O_RDWR, 0o600) //nolint:gosec // G304: beside the log
+	if err != nil {
+		return
+	}
+	defer func() { _ = lock.Close() }()
+	if filelock.TryLock(lock) != nil {
+		return
+	}
+	// The size again: it may have been moved while the lock was taken.
+	if info, err := os.Stat(path); err == nil && info.Size() >= maxBytes {
+		_ = os.Rename(path, path+".1")
+	}
 }
 
 // Counts is how the calls of one caller ended. Calls is all of them, those that
@@ -217,7 +245,7 @@ type Counts struct {
 func (c Counts) GaveUp() int { return c.Deadline + c.Cancelled + c.Unfinished }
 
 // Summary counts by caller the calls recorded since since. A start with no end
-// counts once it is too old to be under way at now.
+// counts once its time limit has passed at now.
 func Summary(path string, since, now time.Time) map[string]Counts {
 	started, ended := map[string]line{}, map[string]line{}
 	for _, p := range []string{path + ".1", path} {
@@ -259,7 +287,11 @@ func Summary(path string, since, now time.Time) map[string]Counts {
 		out[l.Caller] = c
 	}
 	for _, l := range started {
-		if now.Sub(l.Time) < stillRunning {
+		limit := stillRunning
+		if l.Limit > 0 {
+			limit = time.Duration(l.Limit) * time.Millisecond
+		}
+		if now.Sub(l.Time) <= limit {
 			continue
 		}
 		c := out[l.Caller]

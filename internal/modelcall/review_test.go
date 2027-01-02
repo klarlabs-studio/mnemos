@@ -1,0 +1,72 @@
+package modelcall
+
+import (
+	"context"
+	"net/http"
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+	"time"
+
+	"go.klarlabs.de/mnemos/internal/filelock"
+)
+
+// A call has given up only once its own time limit has passed.
+func TestAStartCountsOnlyAfterItsOwnTimeLimit(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "model-calls.jsonl")
+	at := func(ago time.Duration) string { return time.Now().Add(-ago).UTC().Format(time.RFC3339Nano) }
+	lines := `{"time":"` + at(30*time.Minute) + `","id":"a","caller":"long","timeout_ms":3600000}` + "\n" +
+		`{"time":"` + at(time.Minute) + `","id":"b","caller":"short","timeout_ms":1000}` + "\n"
+	if err := os.WriteFile(path, []byte(lines), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	got := Summary(path, time.Now().Add(-24*time.Hour), time.Now())
+	if got["long"].Calls != 0 || got["short"].Unfinished != 1 {
+		t.Errorf("%+v", got)
+	}
+}
+
+// The log moves only while nobody else is moving it; a call never waits long.
+func TestTheLogMovesUnderTheLock(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "model-calls.jsonl")
+	if err := os.WriteFile(path, make([]byte, maxBytes), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	f, err := os.OpenFile(path+".lock", os.O_CREATE|os.O_RDWR, 0o600)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = f.Close() }()
+	if err := filelock.TryLock(f); err != nil {
+		t.Fatal(err)
+	}
+	Install(path)
+	t.Cleanup(func() { Install("") })
+	call(context.Background(), t, "http://127.0.0.1:1/nothing")
+	if _, err := os.Stat(path + ".1"); err == nil {
+		t.Fatal("moved while another run held the lock")
+	}
+	if err := f.Close(); err != nil {
+		t.Fatal(err)
+	}
+	call(context.Background(), t, "http://127.0.0.1:1/nothing")
+	if _, err := os.Stat(path + ".1"); err != nil {
+		t.Error("not moved once the lock is free")
+	}
+}
+
+// The limit of the HTTP client is written on the line a call starts with.
+func TestAStartCarriesTheClientsTimeLimit(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "model-calls.jsonl")
+	Install(path)
+	t.Cleanup(func() { Install("") })
+	client := &http.Client{Timeout: 7 * time.Second, Transport: Transport(Chat, "p", "m", nil)}
+	if resp, err := client.Get("http://127.0.0.1:1/x"); err == nil {
+		_ = resp.Body.Close()
+	}
+	raw, err := os.ReadFile(path)
+	if err != nil || !strings.Contains(string(raw), `"timeout_ms":6`) && !strings.Contains(string(raw), `"timeout_ms":7000`) {
+		t.Errorf("%v %s", err, raw)
+	}
+}
