@@ -50,7 +50,8 @@ confirmed instead with `mnemos registry connect <url> --token <token>`.
   trust` shows where it leads. An `AGENTS.md` or project document that leads out is not read at all.
 - `serve` and `mcp --http` in a project with its own database or `jwt-secret` need `mnemos trust` once
   after this upgrade, also where Mnemos made them: before, nothing recorded that. The same holds for
-  token commands with a project's `jwt-secret`.
+  token commands with a project's `jwt-secret`. It asks again when another file is put there, by a
+  checkout, a copy or a restored backup.
 - Hooks and commands use your own brain, server and models instead of the project's. A command prints
   one line saying so; your editor may not show a hook's, so run `mnemos doctor` in the project.
 - `serve` and `mcp --http` do not start while one of these waits: `db.url`, the TLS and client CA

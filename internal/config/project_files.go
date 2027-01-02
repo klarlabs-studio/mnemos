@@ -292,26 +292,40 @@ func madeKey(root, name string) string {
 	return filepath.Join(RealPath(root), filepath.FromSlash(name))
 }
 
+// madeRecord is what is remembered of the file: which file it is, not only what
+// it is called, so that a checkout that puts another there has another record.
+func madeRecord(root, name string, content []byte) (string, error) {
+	_, leads, _ := place(root, name)
+	identity, err := fileIdentity(leads)
+	if err != nil {
+		return "", err
+	}
+	return identity + " " + hashed(strings.TrimSpace(string(content))), nil
+}
+
 // NoteMadeHere records, in the person's folder, that mnemos made the file name
-// of the project in root on this machine, or that the person confirmed it. With
-// content, that holds for this content only.
+// of the project in root on this machine, or that the person confirmed it. That
+// holds for this file, and with content for this content only.
 func NoteMadeHere(root, name string, content []byte) error {
-	key, sum := madeKey(root, name), hashed(strings.TrimSpace(string(content)))
+	record, err := madeRecord(root, name, content)
+	if err != nil {
+		return err
+	}
 	return changeTrust(func(l *TrustList) {
 		if l.Made == nil {
 			l.Made = map[string]string{}
 		}
-		l.Made[key] = sum
+		l.Made[madeKey(root, name)] = record
 	})
 }
 
-// MadeHere reports whether [NoteMadeHere] was called for the file with this
+// MadeHere reports whether [NoteMadeHere] was called for this file with this
 // content.
 func MadeHere(root, name string, content []byte) bool {
 	list, err := ReadTrust()
 	if err != nil {
 		return false
 	}
-	sum, ok := list.Made[madeKey(root, name)]
-	return ok && sum == hashed(strings.TrimSpace(string(content)))
+	record, err := madeRecord(root, name, content)
+	return err == nil && list.Made[madeKey(root, name)] == record
 }

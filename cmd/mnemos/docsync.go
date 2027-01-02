@@ -353,6 +353,10 @@ func docBaselinePath(repoRoot, fileName string) (string, error) {
 // writeDocBaseline records inner as the block sync-back compares against: its
 // hash (has anything changed?) and its text (what changed?).
 func writeDocBaseline(repoRoot, fileName, inner string) {
+	// Without a `.mnemos` folder there is nothing to keep them in.
+	if !config.HasProject(repoRoot) {
+		return
+	}
 	inner = strings.TrimSpace(inner)
 	writeStoredDocHash(repoRoot, fileName, blockHash(inner))
 	config.Tell(config.WriteProjectFile(repoRoot, ".mnemos/."+fileName+".block", []byte(inner+"\n"), 0o644))

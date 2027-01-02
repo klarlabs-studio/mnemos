@@ -3,6 +3,7 @@ package main
 import (
 	"errors"
 	"fmt"
+	"io/fs"
 	"os"
 	"path/filepath"
 	"slices"
@@ -21,6 +22,16 @@ func init() {
 func noteNewDatabase(path string) {
 	for _, root := range []string{config.Loaded().Folder, first(projectHere())} {
 		if name, ok := nameIn(root, path); ok {
+			// Made here, so that there is a file to remember; SQLite takes an
+			// empty one as new.
+			file, err := os.OpenFile(path, os.O_CREATE|os.O_EXCL|os.O_WRONLY, 0o644) //nolint:gosec // G304: the database being made
+			if err == nil {
+				err = file.Close()
+			}
+			if err != nil && !errors.Is(err, fs.ErrExist) {
+				config.Tell(err)
+				return
+			}
 			config.Tell(config.NoteMadeHere(root, name, nil))
 		}
 	}
@@ -312,8 +323,8 @@ func projectWritable(p initPlan) error {
 		if !filepath.IsAbs(path) {
 			path = filepath.Join(root, path)
 		}
-		rel, err := filepath.Rel(root, path)
-		if err != nil || rel == ".." || strings.HasPrefix(rel, ".."+string(filepath.Separator)) {
+		rel, ok := belowFolder(root, path)
+		if !ok {
 			continue // not a file of the project
 		}
 		if err := config.CheckProjectFile(root, filepath.ToSlash(rel)); err != nil {
@@ -321,4 +332,28 @@ func projectWritable(p initPlan) error {
 		}
 	}
 	return config.CheckProjectBrain(root)
+}
+
+// belowFolder is path from the folder root on, by whatever name path reaches the
+// folder; what follows the folder stays as written, links and all.
+func belowFolder(root, path string) (string, bool) {
+	folder, err := os.Stat(root)
+	if err != nil {
+		return "", false
+	}
+	var above []string
+	for dir := filepath.Dir(path); ; dir = filepath.Dir(dir) {
+		above = append(above, dir)
+		if filepath.Dir(dir) == dir {
+			break
+		}
+	}
+	// From the top, so that no link inside the folder is taken for it.
+	for i := len(above) - 1; i >= 0; i-- {
+		if info, err := os.Stat(above[i]); err == nil && os.SameFile(folder, info) {
+			rel, err := filepath.Rel(above[i], path)
+			return rel, err == nil
+		}
+	}
+	return "", false
 }

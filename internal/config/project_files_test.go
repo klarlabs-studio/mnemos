@@ -112,6 +112,9 @@ func TestWritingAProjectFileWritesThroughNoLink(t *testing.T) {
 func TestMadeHere(t *testing.T) {
 	project, _ := linkFarm(t)
 	const secret = ".mnemos/jwt-secret"
+	if err := os.WriteFile(filepath.Join(project, secret), []byte("abc"), 0o600); err != nil {
+		t.Fatal(err)
+	}
 	if MadeHere(project, secret, []byte("abc")) {
 		t.Error("nothing was made yet")
 	}
