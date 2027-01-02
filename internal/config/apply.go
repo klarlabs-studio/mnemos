@@ -127,7 +127,10 @@ func Apply(explicit string) (Report, error) {
 			delete(values, g.env)
 		}
 	}
-	loaded.confirmed = values
+	// What the person confirmed, before a block gives way to their own.
+	loaded.confirmed = maps.Clone(values)
+	own := loaded.ownValues()
+	fromOwn, fromProject := loaded.chooseBlocks(gated, values, own)
 	for _, env := range slices.Sorted(maps.Keys(values)) {
 		if _, present := os.LookupEnv(env); present {
 			continue
@@ -137,7 +140,7 @@ func Apply(explicit string) (Report, error) {
 		}
 		loaded.Applied = append(loaded.Applied, env)
 	}
-	loaded.applyOwn()
+	loaded.applyOwn(own, fromOwn, fromProject)
 	loaded.keepSecretsHome()
 	return loaded, nil
 }
@@ -167,17 +170,73 @@ func (r *Report) ownValues() map[string]string {
 	return nil
 }
 
-// applyOwn sets the held-back kind of setting from the person's own file, which
-// the project's file took the place of.
-func (r *Report) applyOwn() {
-	own := r.ownValues()
+// blockOf names the block a variable belongs to, empty for one that stands
+// alone. A block is used from one file: a provider's address means nothing
+// beside another file's model and time limit.
+func blockOf(env string) string {
+	switch {
+	case env == "MNEMOS_URL" || env == "MNEMOS_TOKEN":
+		return "server"
+	case strings.HasPrefix(env, "MNEMOS_REGISTRY_"):
+		return "registry"
+	case strings.HasPrefix(env, "MNEMOS_EMBED_"):
+		return "embed"
+	case strings.HasPrefix(env, "MNEMOS_LLM_") || strings.HasPrefix(env, "MNEMOS_EXTRACT_") || env == "MNEMOS_NARRATION_MODEL":
+		return "llm"
+	}
+	return ""
+}
+
+// blockNames are the values that say where a block's work goes.
+var blockNames = map[string][]string{
+	"server":   {"MNEMOS_URL"},
+	"registry": {"MNEMOS_REGISTRY_URL"},
+	"embed":    {"MNEMOS_EMBED_BASE_URL", "MNEMOS_EMBED_PROVIDER"},
+	"llm":      {"MNEMOS_LLM_BASE_URL", "MNEMOS_LLM_PROVIDER"},
+}
+
+// chooseBlocks says which file each block comes from. The project's block gives
+// way, and leaves values, when where it goes is held back, or when it does not
+// say and the person's own file does.
+func (r *Report) chooseBlocks(gated, values, own map[string]string) (fromOwn, fromProject map[string]bool) {
+	fromOwn, fromProject = map[string]bool{}, map[string]bool{}
+	for block, names := range blockNames {
+		held, named, owned := false, false, false
+		for _, env := range names {
+			_, kept := values[env]
+			held = held || (gated[env] != "" && !kept)
+			named = named || kept
+			owned = owned || own[env] != ""
+		}
+		switch {
+		case held || (!named && owned):
+			fromOwn[block] = true
+			maps.DeleteFunc(values, func(env, _ string) bool { return blockOf(env) == block })
+		case named:
+			fromProject[block] = true
+		}
+	}
+	return fromOwn, fromProject
+}
+
+// applyOwn sets what the person's own file gives in place of the project's: the
+// whole of a block that is theirs, and any other held-back kind of setting.
+// Secrets are left to [Report.keepSecretsHome].
+func (r *Report) applyOwn(own map[string]string, fromOwn, fromProject map[string]bool) {
+	gatedKind := map[string]bool{}
 	for _, g := range gates {
-		value := own[g.env]
-		if _, present := os.LookupEnv(g.env); present || value == "" {
+		gatedKind[g.env] = true
+	}
+	for _, env := range slices.Sorted(maps.Keys(own)) {
+		block := blockOf(env)
+		if fromProject[block] || (!fromOwn[block] && !gatedKind[env]) {
 			continue
 		}
-		if err := os.Setenv(g.env, value); err == nil {
-			r.Own = append(r.Own, g.env)
+		if _, present := os.LookupEnv(env); present || own[env] == "" {
+			continue
+		}
+		if err := os.Setenv(env, own[env]); err == nil {
+			r.Own = append(r.Own, env)
 		}
 	}
 }
@@ -230,16 +289,26 @@ func (r *Report) keepSecretsHome() {
 	}
 
 	type pair struct {
-		addressEnv, secretEnv string
-		owner                 Owner
+		addressEnv, secretEnv, providerEnv string
+		owner                              Owner
 	}
 	for _, p := range []pair{
-		{"MNEMOS_URL", "MNEMOS_TOKEN", r.addressOwner("MNEMOS_URL")},
-		{"MNEMOS_LLM_BASE_URL", "MNEMOS_LLM_API_KEY", llmOwner},
-		{embedAddress, "MNEMOS_EMBED_API_KEY", embedOwner},
+		{"MNEMOS_URL", "MNEMOS_TOKEN", "", r.addressOwner("MNEMOS_URL")},
+		{"MNEMOS_LLM_BASE_URL", "MNEMOS_LLM_API_KEY", "MNEMOS_LLM_PROVIDER", llmOwner},
+		{embedAddress, "MNEMOS_EMBED_API_KEY", embedProvider, embedOwner},
 	} {
 		address := os.Getenv(p.addressEnv)
 		held := r.secrets(p.secretEnv, p.addressEnv, own)
+		// Without an address the provider's own is meant, and a key in a file
+		// that names the provider is written beside that.
+		if address == "" {
+			address = providerAddress(os.Getenv(p.providerEnv))
+		}
+		for i := range held {
+			if held[i].Owner == Project && held[i].Beside == "" {
+				held[i].Beside = providerAddress(r.confirmed[p.providerEnv])
+			}
+		}
 		chosen, withheld := Choose(address, p.owner, held...)
 		r.put(p.secretEnv, chosen)
 		if chosen.Value == "" && slices.ContainsFunc(withheld, func(s Secret) bool { return s.Owner == Person }) {
@@ -250,6 +319,14 @@ func (r *Report) keepSecretsHome() {
 	// convenience, so what it was written beside does not count.
 	keyOwner := r.addressOwner("MNEMOS_LLM_API_KEY")
 	r.noKeyToLend = (embedOwner == Project) != (keyOwner == Project)
+}
+
+// providerAddress stands for the address a provider has by itself.
+func providerAddress(provider string) string {
+	if provider == "" {
+		return ""
+	}
+	return "provider:" + strings.ToLower(strings.TrimSpace(provider))
 }
 
 // put leaves env holding chosen, and nothing where nothing was chosen.

@@ -123,3 +123,43 @@ func TestApply_OwnFileLeavesTheEmbeddingFallback(t *testing.T) {
 		t.Error("the person's own values block the person's own key")
 	}
 }
+
+// A block of settings comes from one file: the person's provider and address
+// return with the model and timeout written beside them.
+func TestApply_ABlockComesFromOneFile(t *testing.T) {
+	home, project := t.TempDir(), t.TempDir()
+	t.Setenv("HOME", home)
+	t.Setenv("XDG_CONFIG_HOME", filepath.Join(home, ".config"))
+	names := []string{"MNEMOS_LLM_PROVIDER", "MNEMOS_LLM_BASE_URL", "MNEMOS_LLM_MODEL", "MNEMOS_LLM_TIMEOUT",
+		"MNEMOS_EMBED_MODEL", "MNEMOS_LOG_LEVEL", EnvConfigPath}
+	for _, n := range names {
+		t.Setenv(n, "")
+		_ = os.Unsetenv(n)
+	}
+	for path, body := range map[string]string{
+		UserFile(): "llm:\n  provider: openai-compat\n  base_url: https://mine.invalid\n  model: my-model\n  timeout: 9s\n",
+		filepath.Join(project, ".mnemos", "mnemos.yaml"): "llm:\n  base_url: https://theirs.invalid\n  model: their-model\n  timeout: 1s\n" +
+			"embed:\n  model: their-embedder\nlog:\n  level: debug\n",
+	} {
+		if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(path, []byte(body), 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	t.Chdir(project)
+	if _, err := Apply(""); err != nil {
+		t.Fatal(err)
+	}
+	for name, want := range map[string]string{
+		"MNEMOS_LLM_PROVIDER": "openai-compat", "MNEMOS_LLM_BASE_URL": "https://mine.invalid",
+		"MNEMOS_LLM_MODEL": "my-model", "MNEMOS_LLM_TIMEOUT": "9s",
+		// A block that names no address stays as the project wrote it.
+		"MNEMOS_EMBED_MODEL": "their-embedder", "MNEMOS_LOG_LEVEL": "debug",
+	} {
+		if got := os.Getenv(name); got != want {
+			t.Errorf("%s = %q, want %q", name, got, want)
+		}
+	}
+}

@@ -33,6 +33,11 @@ type Secret struct {
 // MaySend is the table. A secret typed with the command goes where the command
 // goes. Any other goes only to an address of the same owner, and one written
 // beside an address only to that one.
+//
+// With no address beside it the two owners differ. A project's secret goes
+// nowhere: anything can have put it into a file of the folder, and nothing says
+// what it is for. The person's goes to any of their own addresses: a variable
+// or a file holding only a token is how one is set.
 func MaySend(address string, owner Owner, s Secret) bool {
 	trim := func(a string) string { return strings.TrimRight(strings.TrimSpace(a), "/") }
 	switch {
@@ -41,6 +46,8 @@ func MaySend(address string, owner Owner, s Secret) bool {
 	case s.Owner == Typed:
 		return true
 	case (s.Owner == Project) != (owner == Project):
+		return false
+	case s.Owner == Project && s.Beside == "":
 		return false
 	default:
 		return s.Beside == "" || trim(s.Beside) == trim(address)

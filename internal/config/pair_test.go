@@ -17,7 +17,7 @@ func TestMaySend(t *testing.T) {
 		{Person, Project, false, false, false},
 		{Project, Typed, true, true, true},
 		{Project, Person, false, false, false},
-		{Project, Project, true, true, false},
+		{Project, Project, false, true, false},
 		{Typed, Typed, true, true, true},
 		{Typed, Person, true, true, false},
 		{Typed, Project, false, false, false},

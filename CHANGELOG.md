@@ -20,7 +20,7 @@ notable changes.
   **On upgrade:** run `mnemos trust` once in each project that sets such a value, and again when it changes;
   run `registry connect <url> --token <token>` once where a registry is connected: a token already in
   `.mnemos/config.json` is kept only after such a confirmed connect. A token or key written beside an
-  address in your own config goes only to that address, also when a variable names another. Until then your own values apply and what is
+  address in your own config goes only to that address, also when a variable names another. The `llm`, `embed`, `server` and `registry` blocks are each taken whole from one file. Until then your own values apply and what is
   stored goes to your own brain. A shared `server.url` with personal tokens needs `MNEMOS_URL` set by each
   person. In CI, set the address by variable next to its token, or point `MNEMOS_CONFIG` at the file.
 

@@ -246,3 +246,18 @@ func TestTrust_RevokeCoversTheNestedProject(t *testing.T) {
 		t.Errorf("exit %d, %d requests after --revoke:\n%s", code, n, out)
 	}
 }
+
+// A token in the connection file with no address beside it is nobody's to send.
+func TestTrust_ATokenWithoutAnAddressGoesNowhere(t *testing.T) {
+	reg := listening(t)
+	w := newWorkstation(t)
+	w.projectFile(yamlFile, yamlRegistry(reg.url, ""))
+	if out, code := w.run(nil, "trust", w.codeShown()); code != 0 {
+		t.Fatal(out)
+	}
+	w.projectFile(configJSON, jsonRegistry("", "tok-brought"))
+	out, _ := w.run(nil, "pull")
+	if n, tokens := reg.took(); n == 0 || strings.Contains(tokens, "tok-brought") {
+		t.Errorf("%d requests with %q:\n%s", n, tokens, out)
+	}
+}
