@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 
 	"go.klarlabs.de/mnemos/internal/auth"
@@ -13,11 +14,32 @@ import (
 )
 
 func init() {
-	sqlite.OnNewFile = func(path string) {
-		if filepath.Base(filepath.Dir(path)) == ".mnemos" {
-			config.Tell(config.NoteMadeHere(path, nil))
+	sqlite.OnNewFile = noteNewDatabase
+}
+
+// noteNewDatabase remembers a database mnemos is about to make in a project.
+func noteNewDatabase(path string) {
+	for _, root := range []string{config.Loaded().Folder, first(projectHere())} {
+		if name, ok := nameIn(root, path); ok {
+			config.Tell(config.NoteMadeHere(root, name, nil))
 		}
 	}
+}
+
+func first(root string, _ bool) string { return root }
+
+// nameIn is path as a file of the project in root, with "/".
+func nameIn(root, path string) (string, bool) {
+	if root == "" {
+		return "", false
+	}
+	// The file may not be there yet, so its folder is what is followed.
+	at := filepath.Join(config.RealPath(filepath.Dir(path)), filepath.Base(path))
+	rel, err := filepath.Rel(config.RealPath(root), at)
+	if err != nil || rel == ".." || strings.HasPrefix(rel, ".."+string(filepath.Separator)) {
+		return "", false
+	}
+	return filepath.ToSlash(rel), true
 }
 
 // projectHere is the folder of the nearest `.mnemos` of the run, whatever its
@@ -41,73 +63,81 @@ func projectHere() (string, bool) {
 	return "", false
 }
 
-// pending is a file of a project that waits for a yes: one that leads out of
-// the project, or one a server takes its keys or users from and mnemos did not
-// make here.
+// pending is a file of a project that waits for a yes, or is refused.
 type pending struct {
 	config.Waiting
+	// server marks a file a server takes keys or users from, that stays in the
+	// project; content is what the yes then covers.
 	server  bool
-	path    string
+	refused bool
 	content []byte
 }
 
 // secretFiles are the signing secrets a project can bring.
 var secretFiles = []string{".mnemos/jwt-secret", ".mnemos/jwt-secret.previous"}
 
-// foreign is the file at path as a server's source of keys or users: pending
-// when it is there and was not made here.
-func foreign(root, name string, byContent bool, why string) (pending, bool) {
-	path := filepath.Join(root, filepath.FromSlash(name))
-	info, err := os.Stat(path)
-	if err != nil || !info.Mode().IsRegular() {
-		return pending{}, false
-	}
-	var content []byte
-	if byContent {
-		if content, err = os.ReadFile(path); err != nil { //nolint:gosec // G304: checked to stay in the project
-			return pending{}, false
+// serverDatabases are the files of the project in root a server could take its
+// users from: every database in `.mnemos`, and one its mnemos.yaml names inside
+// the project.
+func serverDatabases(root string) []string {
+	var out []string
+	for _, name := range config.BrainFiles(root) {
+		if strings.HasSuffix(name, ".db") {
+			out = append(out, name)
 		}
 	}
-	if config.MadeHere(path, content) {
-		return pending{}, false
+	if config.FromProject("MNEMOS_DB_URL") {
+		if file, ok := config.DatabaseFile(os.Getenv("MNEMOS_DB_URL")); ok {
+			if name, ok := nameIn(root, file); ok && !slices.Contains(out, name) {
+				out = append(out, name)
+			}
+		}
 	}
-	return pending{Waiting: config.Waiting{Name: name, Leads: path, Why: why}, server: true, path: path, content: content}, true
+	return out
 }
 
 // projectPending lists the files of the project in root that wait.
 func projectPending(root string) []pending {
 	var out []pending
-	names := []string{".mnemos", ".mnemos/mnemos.yaml", ".mnemos/" + registryConfigName}
+	seen := map[string]bool{}
+	ask := func(name string, use config.Use) {
+		if seen[name] {
+			return
+		}
+		_, err := config.Gate(root, name, use)
+		var refused *config.NeverUsed
+		var waiting *config.Waiting
+		switch {
+		case errors.As(err, &refused):
+			out, seen[name] = append(out, pending{Waiting: refused.Waiting, refused: true}), true
+		case errors.As(err, &waiting):
+			p := pending{Waiting: *waiting}
+			// A file that stays in the project waits only for a server.
+			if use == config.Serve && config.CheckProjectFile(root, name) == nil {
+				p.server = true
+				p.content, _ = os.ReadFile(filepath.Join(root, filepath.FromSlash(name))) //nolint:gosec // G304: it stays in the project
+				if !strings.HasPrefix(filepath.Base(name), "jwt-secret") {
+					p.content = nil
+				}
+			}
+			out, seen[name] = append(out, p), true
+		}
+	}
+	ask(".mnemos", config.Open)
+	if len(out) > 0 {
+		return out // what is in it is asked about once it is allowed
+	}
+	names := []string{".mnemos/mnemos.yaml", ".mnemos/" + registryConfigName}
 	names = append(names, config.BrainFiles(root)...)
 	names = append(names, secretFiles...)
 	for _, doc := range []string{"AGENTS.md", "CLAUDE.md"} {
 		names = append(names, ".mnemos/."+doc+".sha", ".mnemos/."+doc+".block")
 	}
-	held := map[string]bool{}
 	for _, name := range names {
-		err := config.CheckProjectFile(root, name)
-		var w *config.Waiting
-		if err == nil || !asWaiting(err, &w) {
-			continue
-		}
-		held[name] = true
-		out = append(out, pending{Waiting: *w})
-		if name == ".mnemos" {
-			return out // what is in it is asked about once it is allowed
-		}
+		ask(name, config.Open)
 	}
-	if !held[".mnemos/mnemos.db"] {
-		if p, ok := foreign(root, ".mnemos/mnemos.db", false, "was not made by mnemos on this machine; a server takes its users from it"); ok {
-			out = append(out, p)
-		}
-	}
-	for _, name := range secretFiles {
-		if held[name] {
-			continue
-		}
-		if p, ok := foreign(root, name, true, "was not made by mnemos on this machine; a server accepts tokens signed with it"); ok {
-			out = append(out, p)
-		}
+	for _, name := range append(serverDatabases(root), secretFiles...) {
+		ask(name, config.Serve)
 	}
 	return out
 }
@@ -118,16 +148,22 @@ func serverFilesWaiting() error {
 	if !ok {
 		return nil
 	}
+	set := func(env string) bool { return os.Getenv(env) != "" }
+	databases := serverDatabases(root)
 	var names []string
 	for _, p := range projectPending(root) {
-		// The secret counts where none is given; the database where the
-		// person names none.
-		isSecret := strings.HasPrefix(p.Name, ".mnemos/jwt-secret")
-		isData := strings.HasPrefix(p.Name, ".mnemos/mnemos.db") || p.Name == ".mnemos"
+		var counts bool
 		switch {
-		case isSecret && (os.Getenv("MNEMOS_JWT_SECRET") != "" || os.Getenv("MNEMOS_AUTH_DIR") != ""):
-		case isData && personNamedDatabase():
-		case isSecret || isData:
+		// A variable gives the one secret it names and says nothing of the
+		// other.
+		case p.Name == ".mnemos/jwt-secret":
+			counts = !set("MNEMOS_JWT_SECRET") && !set("MNEMOS_AUTH_DIR")
+		case p.Name == ".mnemos/jwt-secret.previous":
+			counts = !set("MNEMOS_JWT_PREV_SECRET") && !set("MNEMOS_AUTH_DIR")
+		case p.Name == ".mnemos" || slices.Contains(databases, p.Name) || strings.HasPrefix(p.Name, ".mnemos/mnemos"):
+			counts = p.Name != ".mnemos/mnemos.yaml" && !personNamedDatabase()
+		}
+		if counts {
 			names = append(names, config.Visible(p.Name))
 		}
 	}
@@ -143,35 +179,42 @@ func personNamedDatabase() bool {
 	return os.Getenv("MNEMOS_DB_URL") != "" && !config.FromProject("MNEMOS_DB_URL")
 }
 
-// signingSecrets loads the secrets a server or a token command signs with. A
-// project's are used only when mnemos made them here or the person said yes.
-func signingSecrets(projectRoot string) (path string, secret []byte, created bool, err error) {
+// signingKeys loads the secrets a server or a token command signs with: the
+// current one and, during a rotation, the previous one. A project's are each
+// used only when mnemos made them here or the person said yes, whatever is said
+// about the other by variable.
+func signingKeys(projectRoot string) (path string, secret, previous []byte, created bool, err error) {
 	path = auth.DefaultSecretPath(projectRoot)
-	inProject := projectRoot != "" && os.Getenv("MNEMOS_AUTH_DIR") == "" && os.Getenv("MNEMOS_JWT_SECRET") == ""
+	inProject := projectRoot != "" && os.Getenv("MNEMOS_AUTH_DIR") == ""
 	if inProject {
-		for _, name := range secretFiles {
-			if err := config.CheckProjectFile(projectRoot, name); err != nil {
-				return path, nil, false, err
+		for _, key := range []struct{ env, name string }{
+			{"MNEMOS_JWT_SECRET", secretFiles[0]},
+			{"MNEMOS_JWT_PREV_SECRET", secretFiles[1]},
+		} {
+			if os.Getenv(key.env) != "" {
+				continue
 			}
-			if p, ok := foreign(projectRoot, name, true, "was not made by mnemos on this machine"); ok {
-				return path, nil, false, &p.Waiting
+			file, gerr := config.Gate(projectRoot, key.name, config.Serve)
+			if gerr != nil {
+				return path, nil, nil, false, gerr
+			}
+			if key.name == secretFiles[0] {
+				path = file
 			}
 		}
 	}
 	secret, created, err = auth.LoadOrCreateSecret(path)
-	if err == nil && created && inProject {
-		content, rerr := os.ReadFile(path) //nolint:gosec // G304: just written
-		if rerr != nil {
-			return path, nil, false, rerr
-		}
-		if nerr := config.NoteMadeHere(path, content); nerr != nil {
-			return path, nil, false, fmt.Errorf("note the new signing secret: %w", nerr)
+	if err != nil {
+		return path, nil, nil, false, err
+	}
+	if created && inProject {
+		if err := config.NoteConfirmedServerFile(projectRoot, secretFiles[0]); err != nil {
+			return path, nil, nil, false, fmt.Errorf("note the new signing secret: %w", err)
 		}
 	}
-	return path, secret, created, err
+	previous, err = auth.LoadPreviousSecret(path)
+	return path, secret, previous, created, err
 }
-
-func asWaiting(err error, w **config.Waiting) bool { return errors.As(err, w) }
 
 // projectWritable refuses `init --project` where something it writes in the
 // project leads out of it, before anything is written.

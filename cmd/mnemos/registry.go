@@ -4,12 +4,12 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"net/http"
 	"net/url"
 	"os"
-	"path/filepath"
 	"sort"
 	"strings"
 	"time"
@@ -46,19 +46,17 @@ func projectConfigPath() (string, error) {
 	if !ok {
 		return "", fmt.Errorf("no project (.mnemos/) found — run 'mnemos init' first")
 	}
-	return filepath.Join(root, ".mnemos", registryConfigName), nil
+	return config.Gate(root, ".mnemos/"+registryConfigName, config.Open)
 }
 
 func loadProjectConfig() (registryConfig, error) {
 	p, err := projectConfigPath()
 	if err != nil {
-		return registryConfig{}, err
-	}
-	if _, root, ok := findProjectDB(); ok {
-		if err := config.CheckProjectFile(root, ".mnemos/"+registryConfigName); err != nil {
+		var waiting *config.Waiting
+		if errors.As(err, &waiting) {
 			config.Tell(err)
-			return registryConfig{}, err
 		}
+		return registryConfig{}, err
 	}
 	data, err := os.ReadFile(p) //nolint:gosec // G304: project config in user-owned .mnemos directory
 	if err != nil {

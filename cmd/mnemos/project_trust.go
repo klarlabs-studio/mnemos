@@ -103,10 +103,13 @@ func handleProjectTrust(args []string) {
 	code := trustCodeFor(report, files)
 	if len(args) == 0 {
 		if settings {
-			showGated(report, code)
+			showGated(report)
 		}
 		showPending(root, files)
-		if !settings {
+		// Whatever waits, the code for it is printed.
+		waits := slices.ContainsFunc(report.Held, func(h config.Held) bool { return h.Refused == "" }) ||
+			slices.ContainsFunc(files, func(p pending) bool { return !p.refused })
+		if waits {
 			fmt.Println("To allow exactly this, run: mnemos trust " + code)
 		}
 		return
@@ -167,8 +170,11 @@ func showPending(root string, files []pending) {
 func confirmPending(root string, files []pending) error {
 	var links []config.Waiting
 	for _, f := range files {
+		if f.refused {
+			continue
+		}
 		if f.server {
-			if err := config.NoteMadeHere(f.path, f.content); err != nil {
+			if err := config.NoteConfirmedServerFile(root, f.Name); err != nil {
 				return err
 			}
 			continue
@@ -182,7 +188,7 @@ func confirmPending(root string, files []pending) error {
 }
 
 // showGated prints what confirming would allow. It changes nothing.
-func showGated(report config.Report, code string) {
+func showGated(report config.Report) {
 	fmt.Println("Project: " + config.Visible(report.Folder))
 	fmt.Println("File:    " + config.Visible(report.Path))
 	fmt.Println()
@@ -213,25 +219,26 @@ func showGated(report config.Report, code string) {
 	}
 	fmt.Println()
 	fmt.Println("Your own tokens and keys are not sent to an address this file names, nor to a cloud provider it names that you have not named yourself.")
-	if slices.ContainsFunc(report.Held, func(h config.Held) bool { return h.Refused == "" }) {
-		fmt.Println("To allow exactly this, run: mnemos trust " + code)
-	}
 }
 
-// revokeTrust takes back what was confirmed here: for the folder of the
-// mnemos.yaml and for the project a registry was connected in, which may be one
-// below it.
+// revokeTrust takes back what was confirmed here. It goes by the folders, so that
+// a file that waits stands in no way: the project's, the mnemos.yaml's, and
+// without either the folder the run is in.
 func revokeTrust(report config.Report) {
 	var folders []string
+	if root, ok := projectHere(); ok {
+		folders = append(folders, root)
+	}
 	if report.Folder != "" {
 		folders = append(folders, report.Folder)
 	}
-	if _, root, ok := findProjectDB(); ok && !slices.Contains(folders, config.RealPath(root)) {
-		folders = append(folders, root)
-	}
 	if len(folders) == 0 {
-		exitWithMnemosError(false, NewUserError("no project here"))
-		return
+		wd, err := os.Getwd()
+		if err != nil {
+			exitWithMnemosError(false, NewSystemError(err, "revoke"))
+			return
+		}
+		folders = append(folders, wd)
 	}
 	for _, folder := range folders {
 		if err := config.Revoke(folder); err != nil {

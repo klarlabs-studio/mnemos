@@ -346,7 +346,7 @@ func handleTokenRevoke(args []string) {
 // when one exists, otherwise the user's home directory.
 func loadJWTSecret() ([]byte, error) {
 	_, projectRoot, _ := findProjectDB()
-	path, secret, created, err := signingSecrets(projectRoot)
+	path, secret, _, created, err := signingKeys(projectRoot)
 	if err != nil {
 		return nil, err
 	}

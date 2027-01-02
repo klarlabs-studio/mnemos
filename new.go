@@ -286,15 +286,15 @@ func findProjectDB() (dbPath, projectRoot string, ok bool) {
 	home, _ := os.UserHomeDir()
 	dir := cwd
 	for {
-		candidate := filepath.Join(dir, ".mnemos", "mnemos.db")
-		if _, err := os.Lstat(filepath.Dir(candidate)); err == nil {
-			// A database that leads out of the project is not looked at.
+		// Looked for without following a link: a project's may lead anywhere.
+		if _, err := os.Lstat(filepath.Join(dir, ".mnemos")); err == nil {
 			if err := fileconfig.CheckProjectBrain(dir); err != nil {
 				fileconfig.Tell(err)
 				return "", "", false
 			}
-			if _, err := os.Stat(candidate); err == nil {
-				return candidate, dir, true
+			path, err := fileconfig.Gate(dir, ".mnemos/mnemos.db", fileconfig.Open)
+			if _, serr := os.Stat(path); err == nil && serr == nil {
+				return path, dir, true
 			}
 		}
 		parent := filepath.Dir(dir)

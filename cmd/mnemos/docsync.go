@@ -6,7 +6,6 @@ import (
 	"encoding/hex"
 	"fmt"
 	"os"
-	"path/filepath"
 	"regexp"
 	"sort"
 	"strings"
@@ -139,9 +138,9 @@ func syncRepoDocs(ctx context.Context, repoRoot, fileName, brainDSN string) (pat
 		return "", false, err
 	}
 
-	path = filepath.Join(repoRoot, fileName)
-	if lerr := config.CheckProjectFile(repoRoot, fileName); lerr != nil {
-		return path, false, lerr
+	path, err = config.Gate(repoRoot, fileName, config.Open)
+	if err != nil {
+		return "", false, err
 	}
 	existing := ""
 	if data, rerr := os.ReadFile(path); rerr == nil { //nolint:gosec // repo-local doc path
@@ -179,8 +178,8 @@ func ensureRepoGitignore(repoRoot string) {
 		".mnemos/.*.sha",
 		".mnemos/.*.block",
 	}
-	path := filepath.Join(repoRoot, ".gitignore")
-	if err := config.CheckProjectFile(repoRoot, ".gitignore"); err != nil {
+	path, err := config.Gate(repoRoot, ".gitignore", config.Open)
+	if err != nil {
 		config.Tell(err)
 		return
 	}
@@ -247,8 +246,8 @@ func handleRebuild(args []string, f Flags) {
 	if repoRoot == "" {
 		repoRoot = cwd
 	}
-	docPath := filepath.Join(repoRoot, fileName)
-	if err := config.CheckProjectFile(repoRoot, fileName); err != nil {
+	docPath, err := config.Gate(repoRoot, fileName, config.Open)
+	if err != nil {
 		exitWithMnemosError(f.Verbose, NewUserError("%s", err))
 		return
 	}
@@ -271,11 +270,20 @@ func handleRebuild(args []string, f Flags) {
 		exitWithMnemosError(f.Verbose, NewUserError("the mnemos block in %s has no learnings to rebuild from", fileName))
 		return
 	}
-	if err := os.MkdirAll(filepath.Join(repoRoot, ".mnemos"), 0o750); err != nil {
+	dot, err := config.Gate(repoRoot, ".mnemos", config.Open)
+	if err == nil {
+		err = os.MkdirAll(dot, 0o750)
+	}
+	if err != nil {
 		exitWithMnemosError(f.Verbose, NewSystemError(err, "create .mnemos dir"))
 		return
 	}
-	brainDSN := "sqlite://" + filepath.Join(repoRoot, ".mnemos", "mnemos.db")
+	brain, err := config.Gate(repoRoot, ".mnemos/mnemos.db", config.Open)
+	if err != nil {
+		exitWithMnemosError(f.Verbose, NewUserError("%s", err))
+		return
+	}
+	brainDSN := "sqlite://" + brain
 
 	ctx := context.Background()
 	withBrainDSN(brainDSN, func() {
@@ -316,15 +324,16 @@ func blockHash(inner string) string {
 
 // docHashPath is the sidecar that records the hash of the last mnemos-generated
 // block for a given doc. It lives under .mnemos/ (local, gitignored state).
-func docHashPath(repoRoot, fileName string) string {
-	return filepath.Join(repoRoot, ".mnemos", "."+fileName+".sha")
+func docHashPath(repoRoot, fileName string) (string, error) {
+	return config.Gate(repoRoot, ".mnemos/."+fileName+".sha", config.Open)
 }
 
 func readStoredDocHash(repoRoot, fileName string) string {
-	if config.CheckProjectFile(repoRoot, ".mnemos/."+fileName+".sha") != nil {
+	path, err := docHashPath(repoRoot, fileName)
+	if err != nil {
 		return ""
 	}
-	data, err := os.ReadFile(docHashPath(repoRoot, fileName)) //nolint:gosec // repo-local state file
+	data, err := os.ReadFile(path) //nolint:gosec // repo-local state file
 	if err != nil {
 		return ""
 	}
@@ -337,8 +346,8 @@ func writeStoredDocHash(repoRoot, fileName, hash string) {
 
 // docBaselinePath is the sidecar holding the block itself, beside its hash, so
 // sync-back can tell the lines mnemos wrote from the lines a human added (#391).
-func docBaselinePath(repoRoot, fileName string) string {
-	return filepath.Join(repoRoot, ".mnemos", "."+fileName+".block")
+func docBaselinePath(repoRoot, fileName string) (string, error) {
+	return config.Gate(repoRoot, ".mnemos/."+fileName+".block", config.Open)
 }
 
 // writeDocBaseline records inner as the block sync-back compares against: its
@@ -350,10 +359,11 @@ func writeDocBaseline(repoRoot, fileName, inner string) {
 }
 
 func readDocBaselineBlock(repoRoot, fileName string) string {
-	if config.CheckProjectFile(repoRoot, ".mnemos/."+fileName+".block") != nil {
+	path, err := docBaselinePath(repoRoot, fileName)
+	if err != nil {
 		return ""
 	}
-	data, err := os.ReadFile(docBaselinePath(repoRoot, fileName)) //nolint:gosec // repo-local state file
+	data, err := os.ReadFile(path) //nolint:gosec // repo-local state file
 	if err != nil {
 		return ""
 	}
@@ -411,11 +421,12 @@ func blockBulletsText(inner string) string {
 // (fast, rule-based). It NEVER rewrites the doc, so the human's text is left in
 // place (no data loss). Best-effort / fail-open.
 func syncBackFromDocs(ctx context.Context, repoRoot, fileName, brainDSN string, useLLM bool) {
-	if err := config.CheckProjectFile(repoRoot, fileName); err != nil {
+	docPath, err := config.Gate(repoRoot, fileName, config.Open)
+	if err != nil {
 		config.Tell(err)
 		return
 	}
-	data, err := os.ReadFile(filepath.Join(repoRoot, fileName)) //nolint:gosec // repo-local doc
+	data, err := os.ReadFile(docPath) //nolint:gosec // repo-local doc
 	if err != nil {
 		return
 	}

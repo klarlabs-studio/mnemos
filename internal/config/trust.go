@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"io/fs"
+	"maps"
 	"os"
 	"path/filepath"
 	"slices"
@@ -119,18 +120,16 @@ func ConfirmAddress(project, url, token string) error {
 	})
 }
 
-// Revoke takes back everything confirmed for project.
+// Revoke takes back everything confirmed for the folder project and what lies
+// in it. Nothing of the project is opened for that.
 func Revoke(project string) error {
 	return changeTrust(func(l *TrustList) {
 		p := RealPath(project)
-		delete(l.Settings, p)
-		delete(l.Files, p)
-		for path := range l.Made {
-			if strings.HasPrefix(path, p+string(filepath.Separator)) {
-				delete(l.Made, path)
-			}
-		}
-		l.Addresses = slices.DeleteFunc(l.Addresses, func(a TrustedAddress) bool { return a.Project == p })
+		under := func(path string) bool { return path == p || strings.HasPrefix(path, p+string(filepath.Separator)) }
+		maps.DeleteFunc(l.Settings, func(folder, _ string) bool { return under(folder) })
+		maps.DeleteFunc(l.Files, func(folder string, _ map[string]string) bool { return under(folder) })
+		maps.DeleteFunc(l.Made, func(path, _ string) bool { return under(path) })
+		l.Addresses = slices.DeleteFunc(l.Addresses, func(a TrustedAddress) bool { return under(a.Project) })
 	})
 }
 

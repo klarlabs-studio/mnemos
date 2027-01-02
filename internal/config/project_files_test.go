@@ -111,14 +111,14 @@ func TestWritingAProjectFileWritesThroughNoLink(t *testing.T) {
 // What was made here is remembered in the person's folder, by its content.
 func TestMadeHere(t *testing.T) {
 	project, _ := linkFarm(t)
-	secret := filepath.Join(project, ".mnemos", "jwt-secret")
-	if MadeHere(secret, []byte("abc")) {
+	const secret = ".mnemos/jwt-secret"
+	if MadeHere(project, secret, []byte("abc")) {
 		t.Error("nothing was made yet")
 	}
-	if err := NoteMadeHere(secret, []byte("abc")); err != nil {
+	if err := NoteMadeHere(project, secret, []byte("abc")); err != nil {
 		t.Fatal(err)
 	}
-	if !MadeHere(secret, []byte("abc")) || MadeHere(secret, []byte("abd")) {
+	if !MadeHere(project, secret, []byte("abc")) || MadeHere(project, secret, []byte("abd")) {
 		t.Error("goes by the content")
 	}
 	if _, err := os.Stat(filepath.Join(project, ".mnemos", "trusted-projects.json")); err == nil {

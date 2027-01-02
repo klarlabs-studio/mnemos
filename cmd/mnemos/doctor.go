@@ -203,6 +203,13 @@ func probeJWTSecret() healthCheck {
 
 	_, projectRoot, _ := findProjectDB()
 	path := auth.DefaultSecretPath(projectRoot)
+	if projectRoot != "" && os.Getenv("MNEMOS_AUTH_DIR") == "" {
+		file, err := config.Gate(projectRoot, secretFiles[0], config.Open)
+		if err != nil {
+			return healthCheck{Name: "jwt_secret", Status: "failed", Detail: err.Error()}
+		}
+		path = file
+	}
 	if path == "" {
 		return healthCheck{Name: "jwt_secret", Status: "skipped", Detail: "no $HOME, no project root, no MNEMOS_AUTH_DIR — set MNEMOS_JWT_SECRET to use auth"}
 	}

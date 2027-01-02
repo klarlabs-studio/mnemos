@@ -500,20 +500,17 @@ func walkUpForConfig() (string, bool) {
 	home, _ := os.UserHomeDir()
 	dir := cwd
 	for {
-		candidate := filepath.Join(dir, ".mnemos", "mnemos.yaml")
-		// The person's own file in their home is no project's.
-		held := error(nil)
-		if dir != home {
-			if held = CheckProjectFile(dir, ".mnemos"); held == nil {
-				held = CheckProjectFile(dir, ".mnemos/mnemos.yaml")
+		// Looked for without following a link: a project's may lead anywhere.
+		if _, err := os.Lstat(filepath.Join(dir, ".mnemos")); err == nil {
+			// The person's own file in their home is no project's.
+			if dir == home {
+				candidate := filepath.Join(dir, ".mnemos", "mnemos.yaml")
+				if info, err := os.Stat(candidate); err == nil && !info.IsDir() {
+					return candidate, true
+				}
+			} else if path, ok := projectYAML(dir); ok {
+				return path, true
 			}
-		}
-		if held != nil {
-			if _, err := os.Lstat(filepath.Join(dir, ".mnemos")); err == nil {
-				Tell(held)
-			}
-		} else if info, err := os.Stat(candidate); err == nil && !info.IsDir() {
-			return candidate, true
 		}
 		if home != "" && dir == home {
 			return "", false
@@ -524,6 +521,22 @@ func walkUpForConfig() (string, bool) {
 		}
 		dir = parent
 	}
+}
+
+// projectYAML is the mnemos.yaml of the project in dir, where there is one that
+// may be read.
+func projectYAML(dir string) (string, bool) {
+	if _, err := Gate(dir, ".mnemos", Open); err != nil {
+		Tell(err)
+		return "", false
+	}
+	path, err := Gate(dir, ".mnemos/mnemos.yaml", Open)
+	if err != nil {
+		Tell(err)
+		return "", false
+	}
+	info, err := os.Stat(path)
+	return path, err == nil && !info.IsDir()
 }
 
 // xdgConfigPath returns ~/.config/mnemos/config.yaml, honoring XDG_CONFIG_HOME.

@@ -67,6 +67,15 @@ func globalDBPath() string {
 	return filepath.Join(dataHome, "mnemos", "mnemos.db")
 }
 
+// projectBrain is the database of the project in dir, from the gate. A `.mnemos`
+// that is a plain file is none.
+func projectBrain(dir string) (string, error) {
+	if err := config.CheckProjectBrain(dir); err != nil {
+		return "", err
+	}
+	return config.Gate(dir, ".mnemos/mnemos.db", config.Open)
+}
+
 // findProjectDB walks up from the current working directory looking for a
 // .mnemos directory. When found, returns the path to mnemos.db inside it,
 // the project root (the directory containing .mnemos), and true. Stops at
@@ -100,13 +109,14 @@ func findProjectDBFrom(startDir string) (dbPath, projectRoot string, ok bool) {
 		if home != "" && dir == home {
 			return "", "", false
 		}
-		candidate := filepath.Join(dir, ".mnemos")
-		if info, err := os.Stat(candidate); err == nil && info.IsDir() {
-			if err := config.CheckProjectBrain(dir); err != nil {
+		// Looked for without following a link: a project's may lead anywhere.
+		if _, err := os.Lstat(filepath.Join(dir, ".mnemos")); err == nil {
+			path, err := projectBrain(dir)
+			if err != nil {
 				config.Tell(err)
 				return "", "", false
 			}
-			return filepath.Join(candidate, "mnemos.db"), dir, true
+			return path, dir, true
 		}
 		parent := filepath.Dir(dir)
 		if parent == dir {

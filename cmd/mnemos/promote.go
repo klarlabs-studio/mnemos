@@ -495,7 +495,7 @@ func verifyCuratorToken(ctx context.Context, tokenStr, revocationDSN string) err
 	}
 
 	_, projectRoot, _ := findProjectDB()
-	_, secret, _, err := signingSecrets(projectRoot)
+	_, secret, _, _, err := signingKeys(projectRoot)
 	if err != nil {
 		return NewSystemError(err, "load JWT secret to verify curator token")
 	}
