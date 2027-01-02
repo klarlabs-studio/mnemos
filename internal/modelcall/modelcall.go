@@ -25,6 +25,7 @@ import (
 	"time"
 
 	"go.klarlabs.de/mnemos/internal/filelock"
+	"go.klarlabs.de/mnemos/internal/userdir"
 )
 
 // Chat and Embedding are the kinds of call.
@@ -77,15 +78,11 @@ func Install(path string) { installed.Store(path) }
 // DefaultPath is the log in the person's state folder, empty where they have
 // none. A relative folder counts as none.
 func DefaultPath() string {
-	base := os.Getenv("XDG_STATE_HOME")
-	if !filepath.IsAbs(base) {
-		home, err := os.UserHomeDir()
-		if err != nil || !filepath.IsAbs(home) {
-			return ""
-		}
-		base = filepath.Join(home, ".local", "state")
+	path, err := userdir.Path("XDG_STATE_HOME", []string{".local", "state"}, "mnemos", "model-calls.jsonl")
+	if err != nil {
+		return ""
 	}
-	return filepath.Join(base, "mnemos", "model-calls.jsonl")
+	return path
 }
 
 type callerKey struct{}
@@ -261,6 +258,9 @@ func (c Counts) GaveUp() int { return c.Deadline + c.Cancelled + c.Unfinished }
 // Summary counts by caller the calls recorded since since. A start with no end
 // counts once its time limit has passed at now.
 func Summary(path string, since, now time.Time) map[string]Counts {
+	if !filepath.IsAbs(path) {
+		return map[string]Counts{}
+	}
 	started, ended := map[string]line{}, map[string]line{}
 	for _, p := range []string{path + ".1", path} {
 		f, err := os.Open(p) //nolint:gosec // G304: the log's own path

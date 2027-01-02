@@ -28,9 +28,14 @@ func recordModelCalls() {
 }
 
 // probeModelCalls reports the last day's calls by caller, and warns where a
-// quarter of them were given up. It is absent while there are none.
+// quarter of them were given up. It is absent while there are none, and says so
+// where there is no log.
 func probeModelCalls(now time.Time) (healthCheck, bool) {
-	counts := modelcall.Summary(modelcall.DefaultPath(), now.Add(-24*time.Hour), now)
+	path := modelcall.DefaultPath()
+	if path == "" {
+		return healthCheck{Name: "model calls", Status: "skipped", Detail: "no log: neither XDG_STATE_HOME nor HOME names an absolute folder"}, true
+	}
+	counts := modelcall.Summary(path, now.Add(-24*time.Hour), now)
 	if len(counts) == 0 {
 		return healthCheck{}, false
 	}
@@ -38,7 +43,7 @@ func probeModelCalls(now time.Time) (healthCheck, bool) {
 	var parts []string
 	for _, caller := range slices.Sorted(maps.Keys(counts)) {
 		c := counts[caller]
-		part := fmt.Sprintf("%s %d", caller, c.Calls)
+		part := fmt.Sprintf("%s %d", printable(caller), c.Calls)
 		var ends []string
 		for _, e := range []struct {
 			n    int

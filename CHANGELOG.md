@@ -13,7 +13,8 @@ notable changes.
 - **Every model call is recorded (#680).** Caller, model, sizes, duration and how it ended, never its
   text, in `~/.local/state/mnemos/model-calls.jsonl`; `mnemos doctor` shows the last day by caller and
   warns when a caller gives up on a quarter of them. `log.model_calls: off` switches it off. It keeps 5 MB
-  and one older file, so old lines are dropped. Nothing else changes, and a program using the Go library writes nothing.
+  and one older file, so old lines are dropped. Nothing else changes, and a program using the Go library writes nothing. Where
+  neither `XDG_STATE_HOME` nor `HOME` names an absolute folder, there is no log and `doctor` says so.
 
 - **`mnemos decision link --suggest [<id>]` finds links in a decision's text (#633).** It reads GitHub
   addresses, `owner/repo#n` and `owner/repo@<commit>`, and stores them as `suggested`: a search leaves them
